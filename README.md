@@ -2,9 +2,27 @@
 
 An expressive AI desk companion inspired by the drones in [Capshots](https://github.com/steffhe/Capshots).
 
-This first build is an **offline desktop simulator**. It animates the face without recording audio, calling a model or saving conversations. Listening and speaking are visual simulations.
+**[Open Glint in your browser](https://steffhe.github.io/Glint/)** on desktop or mobile. No installation or sign-in is needed.
 
-## Run
+Glint is a face simulator. It animates the face without recording audio, calling a model or saving conversations. Listening and speaking are visual simulations.
+
+## Browser controls
+
+Tap the face to celebrate or wake Glint. Drag to guide the eyes. Choose an expression, play the demo or try **Chase sparkle**. **Face only** fills the screen where supported or hides the controls in the current tab. Tap to reveal the exit button, double-tap or press Escape to return. Motion starts off when your device requests reduced motion.
+
+The browser project shares the desktop renderer, expressions and behavior. GitHub Actions tests the published site on a desktop and two phone layouts before deploying pushes to `main`. Pull requests only run the checks. Pages uses GitHub Actions as its source.
+
+To test the WebAssembly build locally with the .NET 10 SDK and Python 3, run
+
+```sh
+dotnet workload install wasm-tools
+dotnet publish Browser/Glint.Browser.csproj -c Release
+python3 -m http.server 8028 --bind 127.0.0.1 --directory Browser/bin/Release/net10.0-browser/publish/wwwroot
+```
+
+Open http://127.0.0.1:8028/ in a browser. Anything shipped to the browser is public. Keep API keys out of the build.
+
+## Desktop
 
 Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), then run these commands from the repository root.
 
