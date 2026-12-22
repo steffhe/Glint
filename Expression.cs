@@ -10,7 +10,7 @@ internal readonly record struct Pose(double Left, double Right, double Joy = 0,
     public static Pose For(Mood mood) => mood switch
     {
         Mood.Listening => new(1.08, 1.08, Listen: 1),
-        Mood.Thinking => new(.68, .92, Think: 1),
+        Mood.Thinking => new(1, 1.04, Think: 1),
         Mood.Speaking => new(1, 1, Speak: 1),
         Mood.Happy => new(1, 1, Joy: 1),
         Mood.Sleeping => new(.12, .12, Doze: 1),
@@ -137,6 +137,7 @@ internal sealed class Expression
             dy = pointerY;
             tilt = dx * .065;
         }
+        if (mood == Mood.Listening && !following) tilt = .05;
         if (mood == Mood.Thinking) { dx = .75; dy = -.9; tilt = -.045; }
         if (mood is Mood.Sleeping or Mood.Happy or Mood.Surprised) dx = dy = tilt = 0;
 

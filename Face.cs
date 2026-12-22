@@ -17,9 +17,11 @@ internal sealed class Face : Control
     private static readonly IBrush Dim = Brush("#67859F");
     private static readonly IBrush Halo = Brush("#0E9CDFFF");
     private static readonly IBrush Aura = Brush("#1AFFCD62");
-    private static readonly Pen Smile = new(Light, 92, lineCap: PenLineCap.Round);
-    private static readonly Pen Lid = new(Dim, 38, lineCap: PenLineCap.Round);
-    private static readonly Pen Mouth = new(Light, 22);
+    private static readonly Pen Smile = new(Light, 80, lineCap: PenLineCap.Round);
+    private static readonly Pen Lid = new(Dim, 34, lineCap: PenLineCap.Round);
+    private static readonly Pen Mouth = new(Light, 24, lineCap: PenLineCap.Round);
+    private static readonly Pen Snore = new(Light, .24, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
+    private static readonly Geometry Zed = Geometry.Parse("M -.5,-.6 L .5,-.6 L -.5,.6 L .5,.6");
     private static readonly Point Origin = new(0, 0);
     private static readonly Geometry Star = Geometry.Parse(
         "M 0,-1 C .13,-.25 .21,-.15 .82,0 C .21,.15 .13,.25 0,1 " +
@@ -112,35 +114,37 @@ internal sealed class Face : Control
         {
             if (smile <= .001)
             {
+                // Thinking lowers a flat lid over the doubtful eye.
+                double lid = side < 0 ? .42 * p.Think : 0;
+                using var brow = dc.PushClip(new Rect(cx - rx - 20, cy - ry - 20 + lid * (2 * ry + 20),
+                    2 * rx + 40, 2 * ry + 40));
                 dc.DrawEllipse(Halo, null, eye, rx + 9, ry + 9);
                 dc.DrawEllipse(Light, null, eye, rx, ry);
             }
-            else DrawChevron(dc, cx, cy, rx, ry, smile);
+            else DrawArch(dc, cx, cy, rx, ry, smile);
             if (p.Surprise > .001)
             {
-                dc.DrawEllipse(Glass, null, eye, 93.5 * p.Surprise, ry * .794 * p.Surprise);
-                dc.DrawEllipse(Light, null, eye, 38.5 * p.Surprise, ry * .265 * p.Surprise);
+                dc.DrawEllipse(Glass, null, new Point(cx, cy + 14), 72 * p.Surprise, ry * .56 * p.Surprise);
+                dc.DrawEllipse(Light, null, new Point(cx + 24, cy - 34), 25 * p.Surprise, 31 * p.Surprise);
             }
         }
         if (p.Doze <= .001) return;
         using var fade = dc.PushOpacity(p.Doze);
-        dc.DrawLine(Lid, new Point(cx - 112, cy), new Point(cx + 112, cy));
-        dc.DrawEllipse(Dim, null, new Point(cx, cy + 63 * p.Doze), 102, 22);
+        dc.DrawGeometry(null, Lid, Curve(new Point(cx - 108, cy), new Point(cx, cy + 104), new Point(cx + 108, cy)));
     }
 
-    // The oval first squashes to a narrow bar, then bends up into a round-ended chevron.
-    private static void DrawChevron(DrawingContext dc, double x, double y, double rx, double ry, double amount)
+    // The oval first squashes to a narrow bar, then bends up into a soft arch.
+    private static void DrawArch(DrawingContext dc, double x, double y, double rx, double ry, double amount)
     {
-        const double radius = 46;
+        const double radius = 40;
         double bend = Ease((amount - .38) / .62);
         double squeeze = Ease(amount / .55);
         double scaleX = 1 + (rx / radius - 1) * (1 - squeeze);
         double scaleY = 1 + (ry / radius - 1) * (1 - squeeze);
-        double span = Max(.01, (rx + (202 - rx) * amount) / scaleX - radius);
+        double span = Max(.01, (rx + (180 - rx) * amount) / scaleX - radius);
         using var transform = dc.PushTransform(new Matrix(scaleX, 0, 0, scaleY, x, y));
-        var peak = new Point(0, -52 * bend);
-        dc.DrawLine(Smile, peak, new Point(-span, 46 * bend));
-        dc.DrawLine(Smile, peak, new Point(span, 46 * bend));
+        dc.DrawGeometry(null, Smile, Curve(new Point(-span, 50 * bend),
+            new Point(0, -170 * bend), new Point(span, 50 * bend)));
     }
 
     // The outgoing indicator disappears before the incoming one occupies the same space.
@@ -157,45 +161,75 @@ internal sealed class Face : Control
         if (p.Surprise > .001)
         {
             using var opacity = dc.PushOpacity(Visibility(p.Surprise));
-            dc.DrawEllipse(null, Mouth, new Point(motion.X / 2, 209 + motion.Y / 2), 30, 36);
+            dc.DrawEllipse(null, Mouth, new Point(motion.X / 2, 212 + motion.Y / 2), 38, 46);
         }
-        if (p.Listen > .001 && buddy.Voice is double voice && !buddy.Playing && !Reduced)
-        {
-            // With a live microphone, volume opens the rings instead of the clock.
-            for (int i = 0; i < 3; i++)
-            {
-                double radius = 14 + (i + 1) / 3.0 * 70 * voice;
-                using var opacity = dc.PushOpacity((1 - .3 * i) * Visibility(p.Listen));
-                dc.DrawEllipse(null, Mouth, new Point(0, 226), radius, radius);
-            }
-        }
-        else if (p.Listen > .001)
-        {
-            for (int i = 0; i < 3; i++)
-            {
-                double phase = (t * .9 + i / 3.0) % 1;
-                using var opacity = dc.PushOpacity((1 - phase) * Visibility(p.Listen));
-                dc.DrawEllipse(null, Mouth, new Point(0, 226), 11 + 73 * phase, 11 + 73 * phase);
-            }
-        }
+        if (p.Listen > .001) SoundWaves(dc, Visibility(p.Listen), t);
         if (p.Think > .001)
         {
+            // A sideways mouth, and a thought drifting up from the raised eye.
             using var opacity = dc.PushOpacity(Visibility(p.Think));
-            for (int i = -1; i <= 1; i++)
+            dc.DrawLine(Mouth, new Point(6, 214), new Point(104, 196));
+            for (int i = 0; i < 3; i++)
             {
-                double wave = Max(0, Sin(6 * t - 1.4 * i));
-                dc.DrawEllipse(Gold, null, new Point(70 * i, 218 - 22 * wave), 18 + 9 * wave, 18 + 9 * wave);
+                double wave = Max(0, Sin(4 * t - 1.1 * i));
+                double r = 15 + 9 * i + 5 * wave;
+                dc.DrawEllipse(Gold, null, new Point(470 + 56 * i, -188 - 38 * i - 12 * wave), r, r);
             }
         }
         if (p.Speak > .001)
         {
+            // Two unrelated rhythms open and round the mouth like syllables.
             using var opacity = dc.PushOpacity(Visibility(p.Speak));
-            for (int i = -4; i <= 4; i++)
+            double open = Abs(Sin(8.5 * t) * Cos(3.1 * t));
+            double w = 96 - 34 * open + 14 * Sin(5.3 * t), h = 15 + 62 * open;
+            dc.DrawRectangle(Light, null, new Rect(-w, 214 - h, 2 * w, 2 * h), Min(w, h), Min(w, h));
+        }
+        if (p.Doze > .001)
+        {
+            using var opacity = dc.PushOpacity(Visibility(p.Doze));
+            double breath = 1 + .22 * Sin(t * 1.7);
+            dc.DrawEllipse(Dim, null, new Point(0, 206), 27 * breath, 19 * breath);
+            for (int i = 0; i < 2; i++)
             {
-                double h = 18 + (64 - 10 * Abs(i)) * Abs(Sin(10 * t + i * .78) * Cos(4 * t - i));
-                dc.DrawRectangle(Light, null, new Rect(46 * i - 13, 218 - h, 26, 2 * h), 13, 13);
+                double phase = Reduced ? .35 + .4 * i : (t * .28 + .5 * i) % 1;
+                double size = 26 + 34 * phase;
+                using var fade = dc.PushOpacity(Sin(PI * phase));
+                using var move = dc.PushTransform(new Matrix(size, 0, 0, size,
+                    410 + 170 * phase + 14 * Sin(6 * phase), -110 - 190 * phase));
+                dc.DrawGeometry(null, Snore, Zed);
             }
         }
+    }
+
+    // Arcs beside the eyes. A live microphone lights them from the inside out.
+    private void SoundWaves(DrawingContext dc, double amount, double t)
+    {
+        double? voice = buddy.Playing || Reduced ? null : buddy.Voice;
+        for (int i = 0; i < 3; i++)
+        {
+            double glow = voice is double v ? .16 + .84 * Ease(3.2 * v - i)
+                : Reduced ? 1 - .28 * i
+                : .25 + .75 * Max(0, Sin(4.5 * t - 1.1 * i));
+            double radius = 190 + 62 * i + 14 * (voice ?? 0);
+            using var opacity = dc.PushOpacity(glow * amount);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                double x = side * (285 + radius * Cos(.56)), y = radius * Sin(.56);
+                double bulge = side * (285 + radius * (2 - Cos(.56)));
+                dc.DrawGeometry(null, Mouth, Curve(new Point(x, EyeY - y),
+                    new Point(bulge, EyeY), new Point(x, EyeY + y)));
+            }
+        }
+    }
+
+    private static StreamGeometry Curve(Point from, Point control, Point to)
+    {
+        var path = new StreamGeometry();
+        using var pen = path.Open();
+        pen.BeginFigure(from, false);
+        pen.QuadraticBezierTo(control, to);
+        pen.EndFigure(false);
+        return path;
     }
 
     private void Celebrate(DrawingContext dc, double amount)
