@@ -1,0 +1,28 @@
+name: Check hosted Glint
+on:
+  push:
+    branches: [glint-browser-pages]
+    paths: ['.github/workflows/verify-hosted.yml']
+permissions:
+  contents: read
+jobs:
+  hosted:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Test public GitHub Pages URL in Chrome
+        env:
+          GLINT_URL: https://steffhe.github.io/Glint/
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install playwright==1.55.0
+          .venv/bin/python Browser/check.py
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: hosted-screens
+          path: screens/
+          retention-days: 7
