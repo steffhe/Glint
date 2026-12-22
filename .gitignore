@@ -19,3 +19,4 @@ secrets.json
 *.db-*
 recordings/
 *.log
+/previews/

@@ -9,7 +9,9 @@ internal sealed class Companion
     public bool Playing { get; private set; }
     public double Since { get; private set; }
     public int Revision { get; private set; }
-    private double demoStart;
+    private double demoStart, lastActivity;
+
+    public void Activity(double now) => lastActivity = now;
     private double? returnAt;
 
     public void Select(Mood mood, double now)
@@ -45,7 +47,7 @@ internal sealed class Companion
             else if (elapsed >= 2.6) EnterIfChanged(Mood.Thinking, demoStart + 2.6);
         }
         else if (returnAt is double end && now >= end) Select(Mood.Classic, now);
-        else if (MoodNow == Mood.Classic && now - Since >= 120) Select(Mood.Sleeping, now);
+        else if (MoodNow == Mood.Classic && now - Math.Max(Since, lastActivity) >= 120) Select(Mood.Sleeping, now);
     }
 
     private void EnterIfChanged(Mood mood, double now)

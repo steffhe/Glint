@@ -18,6 +18,12 @@ public sealed class Program : Application
     public static int Main(string[] args)
     {
         if (args.Contains("--self-test")) return Checks.Run();
+        if (args.Contains("--preview-frames"))
+        {
+            AppBuilder.Configure<Program>().UsePlatformDetect().SetupWithoutStarting();
+            Preview.Render();
+            return 0;
+        }
         return AppBuilder.Configure<Program>().UsePlatformDetect().StartWithClassicDesktopLifetime(args);
     }
 
@@ -141,6 +147,7 @@ internal sealed class Simulator : Window
         else if (e.Key == Key.Escape && !header.IsVisible) ToggleFaceOnly();
         else if (e.Key == Key.Escape) Select(Mood.Classic);
         else if (e.Key == Key.F || e.Key == Key.F11) ToggleFaceOnly();
+        else if (e.Key == Key.C) { face.Chase(clock.Elapsed.TotalSeconds); Tick(); }
         else if (e.Key == Key.M) ToggleMotion();
         else if (e.Key == Key.D || (e.Key == Key.Space && face.IsFocused)) ToggleDemo();
         else return;
