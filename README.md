@@ -4,11 +4,13 @@ An expressive AI desk companion inspired by the drones in [Capshots](https://git
 
 **[Open Glint in your browser](https://steffhe.github.io/Glint/)** on desktop or mobile. No installation or sign-in is needed.
 
-Glint is a face simulator. It animates the face without recording audio, calling a model or saving conversations. Listening and speaking are visual simulations.
+Glint is a face simulator. It animates the face without recording audio, calling a model or saving conversations. In the browser it can react to your voice through the microphone. Thinking and speaking are visual simulations.
 
 ## Browser controls
 
 Tap the face to celebrate or wake Glint. Drag to guide the eyes. Choose an expression, play the demo or try **Chase sparkle**. **Face only** fills the screen where supported or hides the controls in the current tab. Tap to reveal the exit button, double-tap or press Escape to return. Motion starts off when your device requests reduced motion.
+
+Turn on **Mic** (or press V) and talk. Glint listens while you speak, its rings follow your volume, and speech wakes it from sleep. The page only measures loudness. Audio is never recorded and never leaves your device. The microphone starts off and turns off when you hide the tab. With motion off, Glint still switches to listening but the rings stay still.
 
 The browser project shares the desktop renderer, expressions and behavior. GitHub Actions tests the published site on a desktop and two phone layouts before deploying pushes to `main`. Pull requests only run the checks. Pages uses GitHub Actions as its source.
 
@@ -55,7 +57,7 @@ dotnet build -c Release
 dotnet run --no-build -c Release -- --self-test
 ```
 
-Next, connect real speech and model events to the same states, then try the interface on a Raspberry Pi touchscreen. Keep provider keys outside source control.
+Next, connect speech recognition, a model and spoken replies to the same states, then try the interface on a Raspberry Pi touchscreen. Keep provider keys outside source control.
 
 ## Preview motion
 

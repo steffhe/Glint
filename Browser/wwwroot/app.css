@@ -35,6 +35,8 @@ output{font-weight:600;font-size:15px;color:var(--gold)}
 .actions button{height:48px;flex:1;max-width:245px}
 #demo{background:var(--sky);color:#102235}
 .hint{font-size:13px;color:#9caec3}
+.hint.problem{color:var(--gold)}
+#mic[aria-pressed=true]{color:var(--sky);background:#20374a;border-color:#89d5ff9c}
 body.bare,body.bare main{background:var(--ink);overflow:hidden}
 .bare main{min-height:0;max-width:none;display:block;padding:0}
 .bare header,.bare footer{display:none}
@@ -42,14 +44,16 @@ body.bare,body.bare main{background:var(--ink);overflow:hidden}
 @media(max-width:590px){
   .choices{grid-template-columns:repeat(3,1fr)}
   header{gap:6px}button{font-size:13px;padding:0 10px}
+  .extra{display:none}
   .actions button{padding:0 4px;gap:5px}
   footer{gap:11px}.choices button{padding:7px 2px}
   main{min-height:534px}
 }
 @media(max-height:520px) and (orientation:landscape){
   main{grid-template-rows:auto 1fr;grid-template-columns:1fr min(38vw,310px);column-gap:12px;min-height:300px;padding-block:6px}
-  header{grid-column:1/-1}footer{gap:8px}.hint{display:none}
+  header{grid-column:1/-1}footer{gap:8px}.hint:not(.problem){display:none}
   .choices{grid-template-columns:repeat(3,1fr);gap:5px}
   .choices button{padding:3px;gap:1px;font-size:12px}
+  .extra{display:none}
   .actions{gap:4px}.actions button{font-size:12px;padding:0 2px;gap:3px}
 }

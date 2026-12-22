@@ -57,6 +57,15 @@ public sealed partial class WebApp : Application
         Motion.Follow(x, y, now);
     }
 
+    // A negative amplitude means the microphone is off.
+    [JSExport]
+    public static void Hear(double rms)
+    {
+        double now = Clock.Elapsed.TotalSeconds;
+        if (rms < 0) Buddy.Deafen(now);
+        else Buddy.Hear(rms, now);
+    }
+
     [JSExport]
     public static void Options(bool reduced, bool bare)
     {

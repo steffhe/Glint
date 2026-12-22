@@ -14,6 +14,7 @@
     <symbol id="open" viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></symbol>
     <symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M6 4Q6 2 8 3L21 11Q22 12 21 13L8 21Q6 22 6 20Z"/></symbol>
     <symbol id="stop" viewBox="0 0 24 24"><rect fill="currentColor" stroke="none" x="5" y="5" width="14" height="14" rx="3"/></symbol>
+    <symbol id="mic-icon" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
   </svg>
   <main>
     <header>
@@ -43,9 +44,10 @@
       </div>
       <div class="actions">
         <button id="demo" disabled><svg><use href="#play"/></svg><span>Play demo</span></button>
-        <button id="chase" disabled><svg><use href="#star"/></svg>Chase sparkle</button>
+        <button id="chase" disabled><svg><use href="#star"/></svg><span>Chase<span class="extra"> sparkle</span></span></button>
+        <button id="mic" aria-pressed="false" title="React to your voice (V)" disabled><svg><use href="#mic-icon"/></svg><span>Mic off</span></button>
       </div>
-      <div class="hint">Tap to celebrate · Drag to guide the eyes</div>
+      <div id="hint" class="hint" role="status">Tap to celebrate · Drag to guide the eyes</div>
     </footer>
   </main>
   <noscript>Enable JavaScript to run Glint.</noscript>
