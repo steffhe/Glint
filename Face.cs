@@ -11,19 +11,11 @@ internal sealed class Face : Control
 {
     private static readonly IBrush Glass = Brush("#0A0D14");
     private static readonly IBrush Rim = Brush("#2A3B50");
-    private static readonly IBrush Edge = Brush("#50657A");
     private static readonly IBrush Light = Brush("#A7CBE2");
     private static readonly IBrush Gold = Brush("#FFF0C2");
-    private static readonly IBrush Halo = Brush("#0E9CDFFF");
-    private static readonly IBrush Aura = Brush("#1AFFCD62");
-    private static readonly IBrush Visor = Radial(("#172234", 0), ("#0D121C", .62), ("#0A0D14", 1));
-    private static readonly IBrush Water = Vertical(("#D3EDFF", 0), ("#A7CBE2", .5), ("#6FA9D6", 1));
-    private static readonly IBrush Rose = Vertical(("#FFC4D6", 0), ("#FF8FB0", .55), ("#EE6793", 1));
-    private static readonly IBrush Tongue = Vertical(("#FF9DB4", 0), ("#EC6F92", 1));
-    private static readonly IBrush Cheek = Radial(("#80FF86A6", 0), ("#38FF86A6", .5), ("#00FF86A6", 1));
+    private static readonly IBrush Pink = Brush("#FF8FB0");
+    private static readonly IBrush Cheek = Brush("#5C3348");
     private const int Samples = Skin.Points;
-    private static readonly Pen Glow = new(Halo, 18, lineJoin: PenLineJoin.Round);
-    private static readonly IBrush Haze = Radial(("#4A7CC4FF", 0), ("#3A7CC4FF", .45), ("#127CC4FF", .75), ("#007CC4FF", 1));
     private static readonly Pen Wave = new(Light, 24, lineCap: PenLineCap.Round);
     private static readonly Pen Snore = new(Light, .24, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
     private static readonly Geometry Zed = Geometry.Parse("M -.5,-.6 L .5,-.6 L -.5,.6 L .5,.6");
@@ -61,23 +53,6 @@ internal sealed class Face : Control
 
     private static IBrush Brush(string hex) => new SolidColorBrush(Color.Parse(hex));
 
-    private static GradientStops Stops((string Hex, double At)[] colors)
-    {
-        var stops = new GradientStops();
-        foreach (var (hex, at) in colors) stops.Add(new GradientStop(Color.Parse(hex), at));
-        return stops;
-    }
-
-    private static IBrush Vertical(params (string, double)[] colors) => new LinearGradientBrush
-    {
-        StartPoint = new RelativePoint(.5, 0, RelativeUnit.Relative),
-        EndPoint = new RelativePoint(.5, 1, RelativeUnit.Relative),
-        GradientStops = Stops(colors)
-    }.ToImmutable();
-
-    private static IBrush Radial(params (string, double)[] colors) =>
-        new RadialGradientBrush { GradientStops = Stops(colors) }.ToImmutable();
-
     public void Chase(double now)
     {
         if (Reduced) return;
@@ -104,11 +79,9 @@ internal sealed class Face : Control
         using var centered = dc.PushTransform(new Matrix(scale, 0, 0, scale, Bounds.Width / 2, Bounds.Height / 2));
         if (!Bare)
         {
-            dc.DrawEllipse(Edge, null, Origin, VisorX + 23, VisorY + 23);
-            dc.DrawEllipse(Rim, null, new Point(0, 4), VisorX + 20, VisorY + 19);
+            dc.DrawEllipse(Rim, null, Origin, VisorX + 23, VisorY + 23);
             dc.DrawEllipse(Glass, null, Origin, VisorX, VisorY);
         }
-        dc.DrawEllipse(Visor, null, Origin, VisorX, VisorY);
 
         Pose pose = motion.Current;
         double t = motion.Time;
@@ -192,7 +165,12 @@ internal sealed class Face : Control
         }
         using var dim = dc.PushOpacity(1 - .38 * Clamp(p.Doze, 0, 1));
         var shape = Blob(outline);
-        Bloom(dc, shape, p.Love);
+        dc.DrawGeometry(Light, null, shape);
+        if (p.Love > .01)
+        {
+            using var warm = dc.PushOpacity(Min(1, p.Love));
+            dc.DrawGeometry(Pink, null, shape);
+        }
 
         double pupil = Clamp(p.Surprise, 0, 1.2);
         if (pupil > .02)
@@ -200,19 +178,7 @@ internal sealed class Face : Control
             var hole = new Point(cx + .25 * gazeX, cy + 10 + .25 * gazeY);
             dc.DrawEllipse(Glass, null, hole, 74 * pupil * wide, 104 * pupil * tall);
             dc.DrawEllipse(Brushes.White, null, hole + new Point(25, -46) * pupil, 25 * pupil, 31 * pupil);
-            dc.DrawEllipse(Light, null, hole + new Point(-24, 48) * pupil, 11 * pupil, 13 * pupil);
         }
-
-        // A wet highlight slides against the movement, as if the light stayed still.
-        double shine = (1 - Clamp(Max(Max(p.Joy, wink), Max(p.Doze, p.Surprise)), 0, 1)) * (1 - shut);
-        if (shine < .02) return;
-        double drop = side < 0 ? 96 * Max(0, p.Think) : 0;
-        var glint = new Point(cx - 40 - .16 * gazeX + (side < 0 ? 26 : 10) * p.Sad - 14 * p.Love,
-            cy - 78 - .16 * gazeY + drop + (side < 0 ? 66 : 48) * p.Sad + 22 * p.Love);
-        using var inside = dc.PushGeometryClip(shape);
-        using var fade = dc.PushOpacity(.8 * shine);
-        using var place = dc.PushTransform(Matrix.CreateRotation(.42) * Matrix.CreateTranslation(glint.X, glint.Y));
-        dc.DrawEllipse(Brushes.White, null, Origin, 17 * wide, 30 * tall * (1 - .4 * Max(0, p.Think)));
     }
 
     // Weights settle towards zero without reaching it. Skip the invisible remainder.
@@ -228,18 +194,7 @@ internal sealed class Face : Control
         double y = -8.6 * (13 * Cos(a) - 5 * Cos(2 * a) - 2 * Cos(3 * a) - Cos(4 * a)) - 14;
         // Blunt the tip, so it looks like a drop and not a thorn.
         double tip = y - 104;
-        return new(8.4 * 16 * s * s * s, y - .5 * (Sqrt(tip * tip + 500) + tip));
-    }
-
-    // Lit liquid: a wide halo, a soft edge and a body that is brighter at the top.
-    private static void Bloom(DrawingContext dc, Geometry shape, double love = 0)
-    {
-        Rect box = shape.Bounds;
-        dc.DrawEllipse(Haze, null, box.Center, .62 * box.Width + 62, .62 * box.Height + 62);
-        dc.DrawGeometry(Water, Glow, shape);
-        if (love <= .01) return;
-        using var warm = dc.PushOpacity(Min(1, love));
-        dc.DrawGeometry(Rose, null, shape);
+        return new(8.4 * 16 * s * s * s, y - .5 * (Sqrt(tip * tip + 1500) + tip));
     }
 
     // A rounded bar bent into an arch (negative bend) or a closed lid (positive bend).
@@ -336,17 +291,15 @@ internal sealed class Face : Control
         if (size < 2) return;
         using var dim = dc.PushOpacity(1 - .38 * Min(1, doze));
         var shape = Blob(outline);
-        Bloom(dc, shape);
         // A stroke in the same paint rounds the corners.
-        if (doze < .95) dc.DrawGeometry(null, new Pen(Water, 12 * (1 - doze), lineJoin: PenLineJoin.Round), shape);
+        dc.DrawGeometry(Light, new Pen(Light, 12 * (1 - Min(1, doze)), lineJoin: PenLineJoin.Round), shape);
         double hollow = gasp * gasp * (1 - Min(1, speak));
         if (hollow > .02) dc.DrawEllipse(Glass, null, new Point(cx, cy), 27 * hollow * wide, 36 * hollow / wide);
         // An open, happy mouth shows its tongue.
         double tongue = Clamp((low - high - 46) / 50, 0, 1) * Min(1, joy + speak * grin);
         if (tongue < .02) return;
         using var inside = dc.PushGeometryClip(shape);
-        using var soft = dc.PushOpacity(tongue);
-        dc.DrawEllipse(Tongue, null, new Point(cx, cy + low + 6), .56 * size, .5 * (low - high));
+        dc.DrawEllipse(Pink, null, new Point(cx, cy + low + 6 + .5 * (1 - tongue) * (low - high)), .56 * size, .5 * (low - high));
     }
 
     // Two unrelated rhythms open and round the mouth like syllables.
@@ -362,7 +315,7 @@ internal sealed class Face : Control
         {
             using var warm = dc.PushOpacity(Min(1, p.Blush));
             for (int side = -1; side <= 1; side += 2)
-                dc.DrawEllipse(Cheek, null, new Point(side * 420 + .7 * motion.TrailX, 78 + .7 * motion.TrailY), 104, 66);
+                dc.DrawEllipse(Cheek, null, new Point(side * 420 + .7 * motion.TrailX, 78 + .7 * motion.TrailY), 62, 34);
         }
         if (p.Listen > .01) SoundWaves(dc, Min(1, p.Listen), t);
         if (p.Think > .01) Ponder(dc, Clamp(p.Think, 0, 1.15), t);
@@ -399,8 +352,6 @@ internal sealed class Face : Control
         }
         double wobble = Reduced ? 0 : .06 * Sin(7 * t), size = (44 + 7 * (Reduced ? 0 : swell)) * amount;
         dc.DrawEllipse(Light, null, thought, size * (1 + wobble), size * (1 - wobble));
-        using var fade = dc.PushOpacity(.85 * Min(1, amount));
-        dc.DrawEllipse(Brushes.White, null, thought + new Point(-.32, -.36) * size, .2 * size, .2 * size);
     }
 
     // A tear gathers under one eye, stretches and lets go.
@@ -423,7 +374,7 @@ internal sealed class Face : Control
             pen.CubicBezierTo(at + new Point(-r, -.55 * r), at + new Point(-.25 * r, -.9 * r), at + new Point(0, -tip));
             pen.EndFigure(true);
         }
-        if (r > 1) dc.DrawGeometry(Light, Glow, drop);
+        if (r > 1) dc.DrawGeometry(Light, null, drop);
     }
 
     // The bridge between two drops that are close enough to touch. It thins until it snaps.
@@ -519,7 +470,6 @@ internal sealed class Face : Control
         if (size < .5) return;
         using var move = dc.PushTransform(Matrix.CreateTranslation(x, y));
         using var turn = dc.PushTransform(Matrix.CreateRotation(angle));
-        dc.DrawEllipse(Aura, null, Origin, .7 * size, .7 * size);
         using var scale = dc.PushTransform(Matrix.CreateScale(size, size));
         dc.DrawGeometry(paint, null, Star);
     }
