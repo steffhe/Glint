@@ -1,0 +1,62 @@
+name: Browser and Pages
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet workload install wasm-tools --skip-manifest-update
+      - run: dotnet publish Browser/Glint.Browser.csproj -c Release
+      - name: Test published files on desktop and mobile
+        run: |
+          mkdir -p site/Glint
+          cp -R Browser/bin/Release/net10.0-browser/publish/wwwroot/. site/Glint/
+          test -s site/Glint/index.html
+          python3 -m venv .venv
+          .venv/bin/pip install playwright==1.55.0
+          python3 -m http.server 8028 --bind 127.0.0.1 --directory site > /tmp/glint-http.log 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          .venv/bin/python Browser/check.py
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: browser-screens
+          path: screens/
+          retention-days: 7
+      - uses: actions/upload-pages-artifact@v4
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          path: site/Glint
+
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: browser
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: glint-pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - name: Publish Glint
+        id: pages
+        uses: actions/deploy-pages@v4
