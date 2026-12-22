@@ -20,11 +20,18 @@ jobs:
           dotnet-version: '10.0.x'
       - run: dotnet build -c Release
       - run: dotnet run --no-build -c Release -- --self-test
+      - name: Render the chase, conversation and wake-up sequence
+        run: |
+          command -v xvfb-run || sudo apt-get install -y xvfb
+          xvfb-run -a dotnet bin/Release/net10.0/Glint.Simulator.dll --preview-frames
+          test "$(find previews/motion -name '*.png' | wc -l)" -eq 540
+          sha256sum previews/motion/{0000,0048,0103,0380,0470,0496}.png | cut -d ' ' -f1 > poses
+          test "$(sort -u poses | wc -l)" -eq 6
       - name: Verify the desktop window and six expressions
         run: |
-          sudo apt-get update -qq
+          sudo timeout 45s apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=10 -o Acquire::https::Timeout=10 update || echo 'Using cached package lists'
           sudo apt-get install -y -qq xvfb xdotool imagemagick
-          mkdir previews
+          mkdir -p previews
           xvfb-run -a bash -eu <<'SH'
           dotnet bin/Release/net10.0/Glint.Simulator.dll &
           pid=$!
@@ -46,5 +53,5 @@ jobs:
         if: always()
         with:
           name: glint-expressions
-          path: previews/*.png
+          path: previews/
           retention-days: 7

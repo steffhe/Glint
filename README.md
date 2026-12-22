@@ -12,12 +12,13 @@ Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), th
 dotnet run --project Glint.Simulator.csproj
 ```
 
-Try **Play demo** to see a 9.5-second conversation. Move the pointer over the visor to guide the eyes. Tap to celebrate, or select **Sleep** and tap to wake Glint. After two minutes in Classic, Glint falls asleep.
+Try **Play demo** to see a 9.5-second conversation. Move the pointer over the visor to guide the eyes. Tap to celebrate, or select **Sleep** and tap to wake Glint. While idle, Glint follows a wandering sparkle and winks. Moving the pointer takes priority. After two minutes without input in Classic, Glint falls asleep.
 
 | Action | Shortcut |
 | --- | --- |
 | Classic, listen, think, speak, happy or sleep | 1–6 |
 | Start or interrupt the demo | D |
+| Replay the sparkle chase and wink (motion on) | C |
 | Toggle motion | M |
 | Show only the face, full screen | F or F11 |
 | Leave full screen | Esc or double-tap |
@@ -29,7 +30,7 @@ Try **Play demo** to see a 9.5-second conversation. Move the pointer over the vi
 
 ## Development
 
-The simulator uses C# and Avalonia. `Companion.cs` owns the state and timing, `Face.cs` renders the visor and `Program.cs` wires up the desktop controls. The deterministic checks in `Checks.cs` run without opening a window. A nonzero exit code indicates failure.
+The simulator uses C# and Avalonia. `Companion.cs` owns the state and timing, `Expression.cs` controls gaze and blends poses, `Face.cs` renders the visor and `Program.cs` wires up the desktop controls. The deterministic checks in `Checks.cs` run without opening a window. A nonzero exit code indicates failure.
 
 ```sh
 dotnet build -c Release
@@ -37,3 +38,7 @@ dotnet run --no-build -c Release -- --self-test
 ```
 
 Next, connect real speech and model events to the same states, then try the interface on a Raspberry Pi touchscreen. Keep provider keys outside source control.
+
+## Preview motion
+
+Run `dotnet run -- --preview-frames` on a desktop display to render a repeatable 18-second sequence at 30 fps. This writes 540 numbered PNGs in `previews/motion/` and replaces frames with matching names. The sequence shows Classic, the chase, a simulated conversation, a celebration, sleep and a tap to wake. It uses a fixed random seed and the same face renderer as the interactive simulator.
