@@ -33,8 +33,16 @@ output{font-weight:600;font-size:15px;color:var(--gold)}
 .choices svg{height:25px;width:38px;stroke-width:3.3}
 .choices circle,.choices ellipse{stroke:none;fill:currentColor}
 .actions button{height:48px;flex:1;max-width:245px}
-#demo{background:var(--sky);color:#102235}
+#demo,#talk,.primary{background:var(--sky);color:#102235}
+#talk:not([hidden])~#demo{background:var(--panel);color:#d5e3f6}
+#talk[aria-pressed=true]{background:var(--gold)}
 .hint{font-size:13px;color:#9caec3}
+dialog{max-width:min(360px,calc(100vw - 32px));padding:22px;border:1px solid #ffffff1c;border-radius:20px;background:#141d2b;color:inherit}
+dialog::backdrop{background:#060a12b8}
+dialog h2{margin:0 0 8px;font-size:20px}dialog p{margin:0 0 16px;font-size:14px;color:#acb7c8}
+dialog label{display:grid;gap:6px;font-size:14px}
+dialog input{font:inherit;padding:11px 12px;border:1px solid #ffffff2e;border-radius:12px;background:#0c121c;color:inherit}
+dialog .actions{margin-top:18px}
 .hint.problem{color:var(--gold)}
 #mic[aria-pressed=true]{color:var(--sky);background:#20374a;border-color:#89d5ff9c}
 body.bare,body.bare main{background:var(--ink);overflow:hidden}
@@ -45,15 +53,18 @@ body.bare,body.bare main{background:var(--ink);overflow:hidden}
   .choices{grid-template-columns:repeat(3,1fr)}
   header{gap:6px}button{font-size:13px;padding:0 10px}
   .extra{display:none}
+  footer .actions{flex-wrap:wrap}#talk{flex-basis:100%;max-width:none}
   .actions button{padding:0 4px;gap:5px}
   footer{gap:11px}.choices button{padding:7px 2px}
   main{min-height:534px}
 }
 @media(max-height:520px) and (orientation:landscape){
   main{grid-template-rows:auto 1fr;grid-template-columns:1fr min(38vw,310px);column-gap:12px;min-height:300px;padding-block:6px}
-  header{grid-column:1/-1}footer{gap:8px}.hint:not(.problem){display:none}
+  header{grid-column:1/-1}footer{gap:8px}.hint:not(.problem,.caption){display:none}
   .choices{grid-template-columns:repeat(3,1fr);gap:5px}
   .choices button{padding:3px;gap:1px;font-size:12px}
   .extra{display:none}
+  footer .actions{flex-wrap:wrap}#talk{flex-basis:100%;max-width:none}
+  .hint.caption{display:block}
   .actions{gap:4px}.actions button{font-size:12px;padding:0 2px;gap:3px}
 }

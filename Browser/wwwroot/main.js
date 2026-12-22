@@ -1,3 +1,5 @@
+import { Talk } from './talk.js';
+
 const $ = id => document.getElementById(id);
 const choices = [...document.querySelectorAll('[data-mood]')];
 const touch = $('touch');
@@ -10,7 +12,7 @@ function options() {
   api.Options(reduced, bare);
   $('motion').setAttribute('aria-pressed', String(!reduced));
   $('motion').querySelector('span').textContent = reduced ? 'off' : 'on';
-  $('chase').disabled = reduced;
+  $('chase').disabled = reduced || Boolean(talk);
 }
 
 // The microphone feeds a volume meter in this tab. Audio is never recorded or sent.
@@ -63,7 +65,76 @@ async function micOn() {
   }
 }
 
+// Conversations go through the voice server, which holds the API key and checks a passcode.
+let talk;
+const voiceServer = document.querySelector('meta[name=glint-voice]').content;
+const problems = {
+  passcode: 'That passcode didn’t work.',
+  attempts: 'Too many tries. Wait a minute.',
+  setup: 'The voice server needs its API key and passcode.',
+  quota: 'The free voice limit is used up. Try again in a minute.',
+  server: 'Couldn’t reach the voice server.',
+  microphone: 'The microphone was disconnected.',
+  quiet: 'It got quiet, so Glint stopped listening.',
+  NotAllowedError: 'Microphone blocked. Allow it in your browser’s site settings.',
+  NotFoundError: 'No microphone found.'
+};
+
+function showTalk(state, message, problem) {
+  $('talk').querySelector('span').textContent = { off: 'Talk', wait: 'Connecting…', on: 'End talk' }[state];
+  $('talk').setAttribute('aria-pressed', String(state === 'on'));
+  $('talk').disabled = state === 'wait';
+  for (const button of [...choices, $('demo'), $('mic')]) button.disabled = state !== 'off';
+  $('chase').disabled = reduced || state !== 'off';
+  $('hint').textContent = message || hint;
+  $('hint').classList.toggle('problem', Boolean(problem));
+  $('hint').classList.toggle('caption', state === 'on');
+}
+
+function talkOff(reason) {
+  talk = null;
+  api.Hear(-1);
+  showTalk('off', reason && (problems[reason] ?? 'The conversation was cut off.'), reason);
+}
+
+// Keep the newest words of a long reply in view.
+function caption(text) {
+  $('hint').textContent = text.length > 110 ? '…' + text.slice(-108).replace(/^\S*\s/, '') : text;
+}
+
+async function talkOn(passcode) {
+  micOff();
+  showTalk('wait', 'Waking Glint’s voice…');
+  const next = talk = new Talk(voiceServer, passcode, { onCaption: caption, onEnd: talkOff });
+  try {
+    await next.start();
+    localStorage.setItem('glint-passcode', passcode);
+    if (document.hidden) next.stop();
+    else showTalk('on', 'Say hello · Your voice goes to Google Gemini');
+  } catch (error) {
+    console.warn(error);
+    const reason = error.code && typeof error.code === 'string' ? error.code : error.name;
+    if (reason === 'passcode') localStorage.removeItem('glint-passcode');
+    talkOff(reason);
+  }
+}
+
+function toggleTalk() {
+  if (talk) return talk.stop();
+  const saved = localStorage.getItem('glint-passcode');
+  if (saved) return talkOn(saved);
+  $('passcode').value = '';
+  $('ask').returnValue = '';
+  $('ask').showModal();
+}
+
 function hear() {
+  if (talk?.ready) {
+    // Reading the levels can also end a conversation that went quiet.
+    const levels = talk.levels();
+    if (talk) api.Converse(...levels);
+    return;
+  }
   if (!mic) return;
   mic.meter.getFloatTimeDomainData(samples);
   let sum = 0;
@@ -132,6 +203,13 @@ function connect() {
   $('mic').onclick = () => mic ? micOff() : micOn();
   // Glint can't react in a hidden tab, so don't keep the microphone open there.
   document.addEventListener('visibilitychange', () => { if (document.hidden && mic) micOff(); });
+  $('talk').hidden = !voiceServer;
+  $('talk').onclick = toggleTalk;
+  // Start inside the tap itself, so Safari allows the sound.
+  $('ask').querySelector('form').onsubmit = e => {
+    if (e.submitter?.value !== 'cancel') talkOn($('passcode').value);
+  };
+  document.addEventListener('visibilitychange', () => { if (document.hidden && talk?.ready) talk.stop(); });
   $('full').onclick = () => faceOnly(true);
   exit.onclick = () => faceOnly(false);
   document.addEventListener('fullscreenchange', () => {
@@ -168,12 +246,14 @@ function connect() {
     lastTap = now;
   };
   document.addEventListener('keydown', e => {
+    if ($('ask').open) return;
     if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
     const key = e.key.toLowerCase();
     if (/^[1-6]$/.test(key)) choices[Number(key) - 1].click();
     else if (key === 'd') $('demo').click();
     else if (key === 'c') $('chase').click();
     else if (key === 'm') $('motion').click();
+    else if (key === 't') $('talk').click();
     else if (key === 'v') $('mic').click();
     else if (key === 'f') faceOnly(!bare);
     else if (key === 'escape') bare ? faceOnly(false) : act('Classic');

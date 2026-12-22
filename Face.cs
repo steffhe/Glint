@@ -211,7 +211,7 @@ internal sealed class Face : Control
     {
         double joy = Max(0, p.Joy), gasp = Max(0, p.Surprise), think = Max(0, p.Think);
         double speak = Max(0, p.Speak), doze = Max(0, p.Doze);
-        double open = Syllable(t), breath = 1 + .22 * Sin(t * 1.7);
+        double open = Reduced ? .5 : buddy.Speech ?? Syllable(t), breath = 1 + .22 * Sin(t * 1.7);
         double talkX = 92 - 36 * open + 12 * Sin(5.3 * t), talkY = 15 + 60 * open;
         double cx = 55 * think + .55 * motion.TrailX;
         double cy = 208 - 16 * joy - 3 * think + 6 * speak + .55 * motion.TrailY;

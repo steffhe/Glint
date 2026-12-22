@@ -4,7 +4,7 @@ An expressive AI desk companion inspired by the drones in [Capshots](https://git
 
 **[Open Glint in your browser](https://steffhe.github.io/Glint/)** on desktop or mobile. No installation or sign-in is needed.
 
-Glint is a face simulator. It animates the face without recording audio, calling a model or saving conversations. In the browser it can react to your voice through the microphone. Thinking and speaking are visual simulations.
+Glint animates a face and can react to your voice in the browser. With the optional voice server below, you can also hold a real conversation with it. Without that server, thinking and speaking are visual simulations and nothing leaves your device.
 
 ## Browser controls
 
@@ -23,6 +23,23 @@ python3 -m http.server 8028 --bind 127.0.0.1 --directory Browser/bin/Release/net
 ```
 
 Open http://127.0.0.1:8028/ in a browser. Anything shipped to the browser is public. Keep API keys out of the build.
+
+## Real conversation
+
+**Talk** connects the browser to [Gemini Live](https://aistudio.google.com/docs/models/gemini-4-live). Glint listens, thinks and answers out loud, and its mouth follows the real voice. You can interrupt it. Your voice is sent to Google while you talk. The conversation ends when you press **End talk**, hide the tab or stay quiet for three minutes.
+
+A small Cloudflare Worker in `Server/` holds the API key. It checks your passcode and gives the page a token that can only open this one kind of voice session. Audio goes straight to Google and does not pass through the Worker.
+
+To set it up once:
+
+1. Create a key in [Google AI Studio](https://aistudio.google.com/apikey). Leave billing off to stay on the free tier.
+2. In the [Cloudflare dashboard](https://dash.cloudflare.com/), open **Workers & Pages**, create an application from this GitHub repository, name it `glint-voice` and set the root directory to `Server`.
+3. In the Worker's **Settings**, under **Variables and Secrets**, add two entries of type **Secret**: `GEMINI_API_KEY` and `PASSCODE`. Choose a long passcode.
+4. Put the Worker's `workers.dev` address in the `glint-voice` tag in `Browser/wwwroot/index.html`. The address is not a secret. **Talk** stays hidden while the tag is empty.
+
+Google's [terms](https://ai.google.dev/gemini-api/terms) require the paid tier for apps offered to other people in the EEA, Switzerland or the UK, so keep the passcode to yourself on the free tier. Free limits can change.
+
+`npm test --prefix Server` checks the Worker. The browser check uses a stand-in for both services and needs no key.
 
 ## Desktop
 
@@ -59,7 +76,7 @@ dotnet build -c Release
 dotnet run --no-build -c Release -- --self-test
 ```
 
-Next, connect speech recognition, a model and spoken replies to the same states, then try the interface on a Raspberry Pi touchscreen. Keep provider keys outside source control.
+Next, try the interface on a Raspberry Pi touchscreen. Keep provider keys outside source control.
 
 ## Preview motion
 

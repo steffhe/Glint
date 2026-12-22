@@ -19,6 +19,7 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
+      - run: npm test --prefix Server
       - run: dotnet workload install wasm-tools --skip-manifest-update
       - run: dotnet publish Browser/Glint.Browser.csproj -c Release
       - name: Test published files on desktop and mobile

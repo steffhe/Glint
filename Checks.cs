@@ -40,7 +40,47 @@ internal static class Checks
             throw new InvalidOperationException("Classic proportions changed.");
         Motion();
         Voice();
+        Conversation();
         return 0;
+    }
+
+    private static void Conversation()
+    {
+        const double quiet = .001, voice = .1;
+        var c = new Companion();
+        double now = 0;
+        void Talk(double seconds, double rms, double speech, Mood mood, string message)
+        {
+            for (double end = now + seconds; now < end; now += .016)
+            {
+                c.Converse(rms, speech, now);
+                c.Update(now);
+            }
+            if (c.MoodNow != mood) throw new InvalidOperationException($"{message} Got {c.MoodNow}.");
+        }
+
+        Talk(1, quiet, -1, Mood.Classic, "A silent conversation did not rest.");
+        Talk(1.5, voice, -1, Mood.Listening, "Glint did not listen.");
+        Talk(.4, quiet, -1, Mood.Listening, "A short pause ended the turn.");
+        Talk(.4, quiet, -1, Mood.Thinking, "Glint did not think about a sentence.");
+        Talk(1, quiet, .12, Mood.Speaking, "Glint did not speak.");
+        if (c.Speech is not > .5) throw new InvalidOperationException("The mouth ignored the voice.");
+        Talk(.4, quiet, 0, Mood.Speaking, "A pause between words ended the reply.");
+        if (c.Speech is not < .1) throw new InvalidOperationException("The mouth stayed open.");
+        Talk(1, voice, .12, Mood.Speaking, "An echo interrupted the reply.");
+        Talk(.05, quiet, -1, Mood.Classic, "The reply did not end.");
+        Talk(.5, voice, -1, Mood.Listening, "Glint did not hear an interruption.");
+        Talk(1, quiet, -1, Mood.Thinking, "Glint forgot the interruption.");
+        Talk(8, quiet, -1, Mood.Classic, "Glint waited forever.");
+        Talk(.2, voice, -1, Mood.Listening, "Glint ignored a cough.");
+        Talk(.8, quiet, -1, Mood.Classic, "Glint pondered a cough.");
+        c.Tap(now);
+        Talk(1, quiet, -1, Mood.Happy, "A tap was ignored.");
+        Talk(130, quiet, -1, Mood.Classic, "Glint fell asleep mid-conversation.");
+        Talk(.5, quiet, .1, Mood.Speaking, "Glint did not speak first.");
+        c.Deafen(now);
+        if (c.MoodNow != Mood.Classic || c.Conversing || c.Speech != null || c.Voice != null)
+            throw new InvalidOperationException("The conversation did not end.");
     }
 
     private static void Voice()
