@@ -13,7 +13,66 @@ function options() {
   $('chase').disabled = reduced;
 }
 
+// The microphone feeds a volume meter in this tab. Audio is never recorded or sent.
+let mic;
+const samples = new Float32Array(2048);
+const hint = $('hint').textContent;
+
+function showMic(on, problem) {
+  $('mic').setAttribute('aria-pressed', String(on));
+  $('mic').querySelector('span').textContent = on ? 'Mic on' : 'Mic off';
+  $('hint').textContent = problem || (on ? 'Say something · Audio stays on this device' : hint);
+  $('hint').classList.toggle('problem', Boolean(problem));
+}
+
+function micOff(problem) {
+  if (mic) {
+    for (const track of mic.stream.getTracks()) track.stop();
+    mic.context.close();
+    mic = null;
+    api.Hear(-1);
+  }
+  showMic(false, problem);
+}
+
+async function micOn() {
+  if (!navigator.mediaDevices?.getUserMedia)
+    return showMic(false, 'This browser can’t share a microphone.');
+  $('mic').disabled = true;
+  // Safari only starts audio that is created directly inside the tap.
+  const context = new AudioContext();
+  try {
+    context.resume();
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false }
+    });
+    const meter = context.createAnalyser();
+    meter.fftSize = samples.length;
+    const source = context.createMediaStreamSource(stream);
+    source.connect(meter);
+    mic = { context, stream, source, meter };
+    stream.getAudioTracks()[0].onended = () => micOff('The microphone was disconnected.');
+    if (document.hidden) micOff();
+    else showMic(true);
+  } catch (error) {
+    context.close();
+    showMic(false, error.name === 'NotAllowedError' ? 'Microphone blocked. Allow it in your browser’s site settings.'
+      : error.name === 'NotFoundError' ? 'No microphone found.' : 'The microphone couldn’t start.');
+  } finally {
+    $('mic').disabled = false;
+  }
+}
+
+function hear() {
+  if (!mic) return;
+  mic.meter.getFloatTimeDomainData(samples);
+  let sum = 0;
+  for (const sample of samples) sum += sample * sample;
+  api.Hear(Math.sqrt(sum / samples.length));
+}
+
 function update() {
+  hear();
   const state = api.Tick();
   if (!state) return;
   const playing = state.startsWith('demo:');
@@ -71,6 +130,9 @@ function connect() {
   $('demo').onclick = () => act('demo');
   $('chase').onclick = () => act('chase');
   $('motion').onclick = () => { reduced = !reduced; options(); update(); };
+  $('mic').onclick = () => mic ? micOff() : micOn();
+  // Glint can't react in a hidden tab, so don't keep the microphone open there.
+  document.addEventListener('visibilitychange', () => { if (document.hidden && mic) micOff(); });
   $('full').onclick = () => faceOnly(true);
   exit.onclick = () => faceOnly(false);
   document.addEventListener('fullscreenchange', () => {
@@ -113,6 +175,7 @@ function connect() {
     else if (key === 'd') $('demo').click();
     else if (key === 'c') $('chase').click();
     else if (key === 'm') $('motion').click();
+    else if (key === 'v') $('mic').click();
     else if (key === 'f') faceOnly(!bare);
     else if (key === 'escape') bare ? faceOnly(false) : act('Classic');
     else return;

@@ -1,12 +1,26 @@
 """Smoke-test the published site under the same project subpath as GitHub Pages."""
+import math
 import os
+import struct
+import wave
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
 base = os.getenv("GLINT_URL", "http://127.0.0.1:8028/Glint/")
 Path("screens").mkdir(exist_ok=True)
+
+# Chrome loops this file as its microphone: two seconds of quiet, then two of a voice-like buzz.
+voice = Path("screens/voice.wav").resolve()
+with wave.open(str(voice), "wb") as out:
+    out.setparams((1, 2, 48000, 0, "NONE", ""))
+    out.writeframes(b"".join(
+        struct.pack("<h", 0 if i < 96000 else int(9000 * (.6 + .4 * math.sin(i / 1900)) *
+                    sum(math.sin(2 * math.pi * 150 * k * i / 48000) / k for k in range(1, 6)) / 2))
+        for i in range(192000)))
 with sync_playwright() as pw:
-    browser = pw.chromium.launch(channel="chrome")
+    browser = pw.chromium.launch(channel="chrome", args=[
+        "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream",
+        f"--use-file-for-fake-audio-capture={voice}"])
     for name, width, height in [("desktop", 1280, 800), ("phone", 390, 844), ("landscape", 844, 390)]:
         page = browser.new_page(viewport=dict(width=width, height=height),
                                 has_touch=name != "desktop", is_mobile=name != "desktop")
@@ -47,6 +61,21 @@ with sync_playwright() as pw:
             expect(status).to_have_text("Listening")
             press("#chase")
             expect(status).to_have_text("Classic")
+            press("#mic")
+            expect(page.locator("#mic")).to_have_text("Mic on")
+            expect(status).to_have_text("Listening", timeout=10000)
+            page.wait_for_timeout(500)
+            page.screenshot(path=f"screens/{name}-voice.png")
+            expect(status).to_have_text("Classic", timeout=10000)
+            expect(status).to_have_text("Listening", timeout=10000)
+            press("#mic")
+            expect(page.locator("#mic")).to_have_text("Mic off")
+            expect(status).to_have_text("Classic")
+            page.evaluate("""() => { navigator.mediaDevices.getUserMedia =
+                () => Promise.reject(new DOMException('', 'NotAllowedError')); }""")
+            press("#mic")
+            expect(page.locator("#hint")).to_contain_text("Microphone blocked")
+            expect(page.locator("#mic")).to_be_enabled()
             press("#full")
             expect(page.locator("footer")).to_be_hidden()
             press("#exit")

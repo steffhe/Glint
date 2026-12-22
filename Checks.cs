@@ -39,7 +39,53 @@ internal static class Checks
             Companion.EyeX / Companion.VisorX != .3 || Companion.EyeY != -88)
             throw new InvalidOperationException("Classic proportions changed.");
         Motion();
+        Voice();
         return 0;
+    }
+
+    private static void Voice()
+    {
+        const double quiet = .001, hum = .02, speech = .1;
+        var c = new Companion();
+        double now = 0;
+        void Hear(double seconds, double rms, Mood mood, string message)
+        {
+            for (double end = now + seconds; now < end; now += .016)
+            {
+                c.Hear(rms, now);
+                c.Update(now);
+            }
+            if (c.MoodNow != mood) throw new InvalidOperationException($"{message} Got {c.MoodNow}.");
+        }
+
+        Hear(1, quiet, Mood.Classic, "Silence started listening.");
+        Hear(.06, speech, Mood.Classic, "A click started listening.");
+        Hear(.5, quiet, Mood.Classic, "A click started listening.");
+        Hear(.5, speech, Mood.Listening, "Speech was ignored.");
+        double loud = c.Voice!.Value;
+        Hear(.7, quiet, Mood.Listening, "A short pause ended listening.");
+        if (loud < .8 || c.Voice > .1) throw new InvalidOperationException("Volume did not rise and fall.");
+        Hear(.7, quiet, Mood.Classic, "Silence did not end listening.");
+
+        c.Select(Mood.Sleeping, now);
+        Hear(.3, speech, Mood.Surprised, "Speech did not wake Glint.");
+        Hear(1.2, speech, Mood.Listening, "Glint woke without listening.");
+        c.Deafen(now);
+        if (c.MoodNow != Mood.Classic || c.Voice != null)
+            throw new InvalidOperationException("Listening outlived the microphone.");
+
+        Hear(1, hum, Mood.Classic, "Background hum counted as speech.");
+        Hear(.5, 8 * hum, Mood.Listening, "Speech over a hum was ignored.");
+        Hear(1.5, hum, Mood.Classic, "A hum held Glint's attention.");
+        Hear(1, quiet, Mood.Classic, "Quiet started listening.");
+        Hear(30, hum, Mood.Classic, "A new steady hum was never ignored.");
+
+        c.Select(Mood.Thinking, now);
+        Hear(1, 8 * hum, Mood.Thinking, "Speech overrode a chosen expression.");
+        c.Select(Mood.Listening, now);
+        Hear(3, quiet, Mood.Listening, "Silence overrode a chosen expression.");
+        c.ToggleDemo(now);
+        Hear(4, speech, Mood.Thinking, "Speech interrupted the demo.");
     }
 
     private static void Motion()

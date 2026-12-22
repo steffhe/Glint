@@ -159,7 +159,17 @@ internal sealed class Face : Control
             using var opacity = dc.PushOpacity(Visibility(p.Surprise));
             dc.DrawEllipse(null, Mouth, new Point(motion.X / 2, 209 + motion.Y / 2), 30, 36);
         }
-        if (p.Listen > .001)
+        if (p.Listen > .001 && buddy.Voice is double voice && !buddy.Playing && !Reduced)
+        {
+            // With a live microphone, volume opens the rings instead of the clock.
+            for (int i = 0; i < 3; i++)
+            {
+                double radius = 14 + (i + 1) / 3.0 * 70 * voice;
+                using var opacity = dc.PushOpacity((1 - .3 * i) * Visibility(p.Listen));
+                dc.DrawEllipse(null, Mouth, new Point(0, 226), radius, radius);
+            }
+        }
+        else if (p.Listen > .001)
         {
             for (int i = 0; i < 3; i++)
             {

@@ -9,7 +9,12 @@ internal sealed class Companion
     public bool Playing { get; private set; }
     public double Since { get; private set; }
     public int Revision { get; private set; }
+    // Smoothed microphone volume from 0 to 1, or null while the microphone is off.
+    public double? Voice { get; private set; }
     private double demoStart, lastActivity;
+    private double heardAt, quietSince, noise;
+    private double? voiceStart;
+    private bool hearing;
 
     public void Activity(double now) => lastActivity = now;
     private double? returnAt;
@@ -18,6 +23,8 @@ internal sealed class Companion
     {
         Playing = false;
         returnAt = null;
+        hearing = false;
+        voiceStart = null;
         Enter(mood, now);
     }
 
@@ -48,6 +55,51 @@ internal sealed class Companion
         }
         else if (returnAt is double end && now >= end) Select(Mood.Classic, now);
         else if (MoodNow == Mood.Classic && now - Math.Max(Since, lastActivity) >= 120) Select(Mood.Sleeping, now);
+    }
+
+    // Feed the microphone's RMS amplitude on every frame. Speech is judged against
+    // the quietest recent sound, so a steady fan or hum fades into the background.
+    public void Hear(double rms, double now)
+    {
+        double db = Math.Clamp(20 * Math.Log10(Math.Max(rms, 1e-5)), -70, 0);
+        if (Voice is null)
+        {
+            Voice = 0;
+            noise = Math.Min(db, -40);
+            heardAt = now;
+        }
+        double dt = Math.Clamp(now - heardAt, 0, .1);
+        heardAt = now;
+        noise = db < noise ? noise + (db - noise) * (1 - Math.Exp(-8 * dt)) : Math.Min(db, noise + 1.5 * dt);
+
+        double above = db - noise;
+        double level = Math.Clamp((above - 6) / 30, 0, 1);
+        Voice += (level - Voice) * (1 - Math.Exp(-(level > Voice ? 25 : 7) * dt));
+
+        if (above >= (hearing ? 6 : 12) && db > -55)
+        {
+            voiceStart ??= now;
+            quietSince = now;
+        }
+        else if (!hearing) voiceStart = null;
+
+        if (hearing && now - quietSince >= 1.2) Select(Mood.Classic, now);
+        else if (!hearing && !Playing && now - voiceStart >= .12)
+        {
+            if (MoodNow == Mood.Sleeping) Tap(now);
+            else if (MoodNow == Mood.Classic)
+            {
+                Select(Mood.Listening, now);
+                hearing = true;
+            }
+        }
+    }
+
+    public void Deafen(double now)
+    {
+        Voice = null;
+        voiceStart = null;
+        if (hearing) Select(Mood.Classic, now);
     }
 
     private void EnterIfChanged(Mood mood, double now)
