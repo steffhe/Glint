@@ -5,7 +5,30 @@ const persona = `You are Glint, a small desk companion with an expressive animat
 You are warm, curious and a little playful. You are talking out loud, so answer in one to
 three short sentences unless asked for more, and never use lists, markdown or emoji.
 Reply in the language you are spoken to, usually Norwegian or English.
-You can hear, but you cannot see, browse the web or control anything. Say so if asked.`;
+You can hear, but you cannot see, browse the web or control anything. Say so if asked.
+Your face shows what you feel through show_feeling. Call it as you begin a reply that has a
+clear feeling, and again if the feeling changes. Skip it for neutral replies. Never mention it
+or say a feeling's name because of it, and always speak your reply as well.`;
+
+// The page moves the face and reports back. It has no other effect.
+const showFeeling = {
+  name: 'show_feeling',
+  description: 'Shows a feeling on your face while you speak.',
+  behavior: 'NON_BLOCKING',
+  parameters: {
+    type: 'OBJECT',
+    properties: {
+      feeling: {
+        type: 'STRING',
+        enum: ['happy', 'amused', 'surprised', 'loving', 'sad', 'curious'],
+        description: 'happy: good news or a warm greeting. amused: a joke or something silly. ' +
+          'surprised: something unexpected. loving: thanks, praise or affection. ' +
+          'sad: bad news or sympathy. curious: asking about something that interests you.',
+      },
+    },
+    required: ['feeling'],
+  },
+};
 
 export default {
   async fetch(request, env) {
@@ -55,6 +78,7 @@ function setup(model, handle) {
     model: `models/${model}`,
     generationConfig: { responseModalities: ['AUDIO'] },
     systemInstruction: { parts: [{ text: persona }] },
+    tools: [{ functionDeclarations: [showFeeling] }],
     outputAudioTranscription: {},
     // Older turns are dropped early, which keeps long chats under the free per-minute limit.
     contextWindowCompression: { triggerTokens: 12000, slidingWindow: { targetTokens: 6000 } },

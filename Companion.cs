@@ -2,10 +2,14 @@ namespace Glint;
 
 internal enum Mood { Classic, Listening, Thinking, Speaking, Happy, Sleeping, Surprised }
 
+// How Glint feels about what it is saying. The mood still decides what the face is doing.
+internal enum Feeling { None, Happy, Amused, Surprised, Loving, Sad, Curious }
+
 // All input times are monotonic seconds. A manual action always interrupts the demo.
 internal sealed class Companion
 {
     public Mood MoodNow { get; private set; }
+    public Feeling Feeling { get; private set; }
     public bool Playing { get; private set; }
     public double Since { get; private set; }
     public int Revision { get; private set; }
@@ -15,7 +19,7 @@ internal sealed class Companion
     public double? Speech { get; private set; }
     // A live conversation follows both voices instead of the timed demo.
     public bool Conversing { get; private set; }
-    private double demoStart, lastActivity;
+    private double demoStart, lastActivity, feelUntil;
     private double heardAt, quietSince, noise;
     private double? voiceStart, waitingSince;
     private bool hearing;
@@ -24,6 +28,21 @@ internal sealed class Companion
     private double? returnAt;
 
     public void Select(Mood mood, double now)
+    {
+        Feeling = Feeling.None;
+        Shift(mood, now);
+    }
+
+    // A feeling colours the reply it belongs to and lingers a moment after the last word.
+    public void Feel(Feeling feeling, double now)
+    {
+        feelUntil = now + 3;
+        if (Feeling == feeling) return;
+        Feeling = feeling;
+        Revision++;
+    }
+
+    private void Shift(Mood mood, double now)
     {
         Playing = false;
         returnAt = null;
@@ -54,12 +73,21 @@ internal sealed class Companion
         {
             double elapsed = now - demoStart;
             if (elapsed >= 9.5) Select(Mood.Classic, now);
-            else if (elapsed >= 8) EnterIfChanged(Mood.Happy, demoStart + 8);
-            else if (elapsed >= 4.6) EnterIfChanged(Mood.Speaking, demoStart + 4.6);
+            else if (elapsed >= 8)
+            {
+                Feeling = Feeling.None;
+                EnterIfChanged(Mood.Happy, demoStart + 8);
+            }
+            else if (elapsed >= 4.6)
+            {
+                EnterIfChanged(Mood.Speaking, demoStart + 4.6);
+                Feel(elapsed < 5.5 ? Feeling.None : elapsed < 6.7 ? Feeling.Curious : Feeling.Loving, now);
+            }
             else if (elapsed >= 2.6) EnterIfChanged(Mood.Thinking, demoStart + 2.6);
         }
         else if (returnAt is double end && now >= end) Select(Mood.Classic, now);
         else if (!Conversing && MoodNow == Mood.Classic && now - Math.Max(Since, lastActivity) >= 120) Select(Mood.Sleeping, now);
+        if (Feeling != Feeling.None && now >= feelUntil) Feel(Feeling.None, now);
     }
 
     // Feed the microphone's RMS amplitude on every frame. Speech is judged against
@@ -95,13 +123,14 @@ internal sealed class Companion
             double level = Math.Clamp((20 * Math.Log10(Math.Max(speech, 1e-5)) + 45) / 33, 0, 1);
             Speech = (Speech ?? 0) + (level - (Speech ?? 0)) * (1 - Math.Exp(-(level > Speech ? 38 : 20) * dt));
             // Whatever the microphone hears now may be an echo, so start over afterwards.
-            if (MoodNow != Mood.Speaking) Select(Mood.Speaking, now);
+            if (MoodNow != Mood.Speaking) Shift(Mood.Speaking, now);
+            feelUntil = Math.Max(feelUntil, now + 1.4);
             hearing = false;
             voiceStart = null;
             return;
         }
         Speech = null;
-        if (MoodNow == Mood.Speaking) Select(Mood.Classic, now);
+        if (MoodNow == Mood.Speaking) Shift(Mood.Classic, now);
         if (returnAt != null) return;
         if (!hearing && now - voiceStart >= .12)
         {

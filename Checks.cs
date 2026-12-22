@@ -39,6 +39,7 @@ internal static class Checks
             Companion.EyeX / Companion.VisorX != .3 || Companion.EyeY != -88)
             throw new InvalidOperationException("Classic proportions changed.");
         Motion();
+        Liquid();
         Voice();
         Conversation();
         return 0;
@@ -78,6 +79,16 @@ internal static class Checks
         Talk(1, quiet, -1, Mood.Happy, "A tap was ignored.");
         Talk(130, quiet, -1, Mood.Classic, "Glint fell asleep mid-conversation.");
         Talk(.5, quiet, .1, Mood.Speaking, "Glint did not speak first.");
+        c.Feel(Feeling.Loving, now);
+        Talk(5, quiet, .1, Mood.Speaking, "A feeling stopped the reply.");
+        if (c.Feeling != Feeling.Loving) throw new InvalidOperationException("A feeling ended mid-reply.");
+        Talk(.5, quiet, -1, Mood.Classic, "A feeling held the reply.");
+        if (c.Feeling != Feeling.Loving) throw new InvalidOperationException("A feeling did not linger.");
+        Talk(1.2, quiet, -1, Mood.Classic, "A feeling changed the mood.");
+        if (c.Feeling != Feeling.None) throw new InvalidOperationException("A feeling never faded.");
+        c.Feel(Feeling.Sad, now);
+        Talk(.4, voice, -1, Mood.Listening, "A feeling stopped Glint listening.");
+        if (c.Feeling != Feeling.None) throw new InvalidOperationException("An old feeling met a new sentence.");
         c.Deafen(now);
         if (c.MoodNow != Mood.Classic || c.Conversing || c.Speech != null || c.Voice != null)
             throw new InvalidOperationException("The conversation did not end.");
@@ -126,6 +137,20 @@ internal static class Checks
         Hear(3, quiet, Mood.Listening, "Silence overrode a chosen expression.");
         c.ToggleDemo(now);
         Hear(4, speech, Mood.Thinking, "Speech interrupted the demo.");
+    }
+
+    private static void Liquid()
+    {
+        var skin = new Skin();
+        double Peak() => skin.Offset.ToArray().Max(Math.Abs);
+        for (int i = 0; i < 24; i++) skin.Step(40000, 0, 0, 0, 1 / 240.0);
+        if (skin.Offset[Skin.Points / 2] < 4) throw new InvalidOperationException("The liquid did not trail.");
+        if (Math.Abs(skin.Offset.ToArray().Sum()) > 25) throw new InvalidOperationException("The liquid changed volume.");
+        skin.Kick(150);
+        for (int i = 0; i < 24; i++) skin.Step(0, 0, 0, 0, 1 / 240.0);
+        if (Peak() < 2) throw new InvalidOperationException("The liquid froze.");
+        for (int i = 0; i < 960; i++) skin.Step(0, 0, 0, 0, 1 / 240.0);
+        if (Peak() > .1) throw new InvalidOperationException("The liquid never settled.");
     }
 
     private static void Motion()
@@ -184,6 +209,8 @@ internal static class Checks
         if (motion.X != 0 || motion.Y != 0 || motion.Tilt != 0 || motion.Jelly != 0 || motion.Closure != 1 ||
             motion.Wink != 0 || motion.StarSize != 0 || motion.Current != Pose.For(Mood.Classic))
             throw new InvalidOperationException("Motion persisted with motion off.");
+        if (motion.Lag != motion.Current || motion.LeftSkin.Offset.ContainsAnyExcept(0))
+            throw new InvalidOperationException("Liquid moved with motion off.");
         buddy.Activity(125);
         At(131);
         if (buddy.MoodNow != Mood.Classic) throw new InvalidOperationException("Slept during interaction.");

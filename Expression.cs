@@ -5,14 +5,27 @@ namespace Glint;
 
 // Continuous weights let a new gesture start from the pose already on screen.
 internal readonly record struct Pose(double Left, double Right, double Joy = 0,
-    double Doze = 0, double Surprise = 0, double Listen = 0, double Think = 0, double Speak = 0)
+    double Doze = 0, double Surprise = 0, double Listen = 0, double Think = 0, double Speak = 0,
+    double Love = 0, double Sad = 0, double Cheer = 0, double Smile = 0, double Blush = 0)
 {
+    // A feeling reshapes the eyes and bends the mouth of whatever Glint is doing.
+    public static Pose For(Mood mood, Feeling feeling) => For(mood) + feeling switch
+    {
+        Feeling.Happy => new(0, 0, Cheer: 1, Smile: 1, Blush: .8),
+        Feeling.Amused => new(0, 0, Joy: 1, Smile: 1, Blush: 1),
+        Feeling.Surprised => new(0, 0, Surprise: .85),
+        Feeling.Loving => new(0, 0, Love: 1, Smile: .9, Blush: 1),
+        Feeling.Sad => new(-.06, -.06, Sad: 1, Smile: -1),
+        Feeling.Curious => new(-.16, .14, Smile: .35),
+        _ => default
+    };
+
     public static Pose For(Mood mood) => mood switch
     {
-        Mood.Listening => new(1.08, 1.08, Listen: 1),
+        Mood.Listening => new(1.08, 1.08, Listen: 1, Smile: .5),
         Mood.Thinking => new(1, 1.04, Think: 1),
         Mood.Speaking => new(1, 1, Speak: 1),
-        Mood.Happy => new(1, 1, Joy: 1),
+        Mood.Happy => new(1, 1, Joy: 1, Smile: 1, Blush: 1),
         Mood.Sleeping => new(1, 1, Doze: 1),
         Mood.Surprised => new(1, 1, Surprise: 1),
         _ => new(1, 1)
@@ -20,10 +33,12 @@ internal readonly record struct Pose(double Left, double Right, double Joy = 0,
 
     public static Pose operator +(Pose a, Pose b) => new(a.Left + b.Left, a.Right + b.Right,
         a.Joy + b.Joy, a.Doze + b.Doze, a.Surprise + b.Surprise,
-        a.Listen + b.Listen, a.Think + b.Think, a.Speak + b.Speak);
+        a.Listen + b.Listen, a.Think + b.Think, a.Speak + b.Speak,
+        a.Love + b.Love, a.Sad + b.Sad, a.Cheer + b.Cheer, a.Smile + b.Smile, a.Blush + b.Blush);
 
     public static Pose operator *(Pose a, double k) => new(a.Left * k, a.Right * k,
-        a.Joy * k, a.Doze * k, a.Surprise * k, a.Listen * k, a.Think * k, a.Speak * k);
+        a.Joy * k, a.Doze * k, a.Surprise * k, a.Listen * k, a.Think * k, a.Speak * k,
+        a.Love * k, a.Sad * k, a.Cheer * k, a.Smile * k, a.Blush * k);
 }
 
 // A damped spring keeps its velocity when the target changes, so motion never restarts.
@@ -38,6 +53,49 @@ internal struct Spring
     }
 }
 
+// The skin of a drop: a ring of coupled points. A push at one side travels around as a
+// wave and settles, the way a water balloon does.
+internal sealed class Skin
+{
+    public const int Points = 48;
+    public static readonly double[] Cosine = Table(Cos), Sine = Table(Sin);
+    private readonly double[] offset = new double[Points], speed = new double[Points];
+    // Outward displacement of each point, starting at the right and going clockwise.
+    public ReadOnlySpan<double> Offset => offset;
+
+    private static double[] Table(Func<double, double> wave) =>
+        [.. Enumerable.Range(0, Points).Select(i => wave(2 * PI * i / Points))];
+
+    // Positive widens the drop and gives it a slight three-sided wobble.
+    public void Kick(double amount)
+    {
+        for (int i = 0; i < Points; i++)
+            speed[i] += amount * (Cosine[2 * i % Points] + .45 * Sine[3 * i % Points]);
+    }
+
+    // Acceleration throws the liquid against the far side. Buzz shivers the surface.
+    public void Step(double pushX, double pushY, double buzz, double time, double dt)
+    {
+        double mean = 0;
+        for (int i = 0; i < Points; i++)
+        {
+            double around = offset[(i + 1) % Points] + offset[(i + Points - 1) % Points] - 2 * offset[i];
+            double thrown = Max(0, -(pushX * Cosine[i] + pushY * Sine[i]));
+            double shiver = buzz == 0 ? 0 : buzz * Sin(2 * PI * 5 * i / Points - 26 * time);
+            speed[i] += (2700 * around - 40 * offset[i] - 5.5 * speed[i] + .13 * thrown + shiver) * dt;
+        }
+        for (int i = 0; i < Points; i++) mean += (offset[i] += speed[i] * dt) / Points;
+        // Liquid keeps its volume: a bulge here is a dent elsewhere.
+        for (int i = 0; i < Points; i++) offset[i] = Clamp(offset[i] - mean, -30, 30);
+    }
+
+    public void Rest()
+    {
+        Array.Clear(offset);
+        Array.Clear(speed);
+    }
+}
+
 // Coordinates use the same flat visor plane as Companion. No timers or UI dependencies.
 internal sealed class Expression
 {
@@ -48,7 +106,14 @@ internal sealed class Expression
     private double playAt = 6, side = 1;
     private int revision = -1;
     private bool reduced;
-    private Pose speed;
+    private Pose speed, lagSpeed;
+    private Feeling feeling;
+    private double shoveX, shoveY, skinTime;
+    public Skin LeftSkin { get; } = new();
+    public Skin RightSkin { get; } = new();
+    public Skin MouthSkin { get; } = new();
+    // The same pose a moment later. Lower edges follow upper ones, like something poured.
+    public Pose Lag { get; private set; } = Pose.For(Mood.Classic);
     private Spring x, y, trailX, trailY, tilt, jelly;
     public Pose Current { get; private set; } = Pose.For(Mood.Classic);
     public double X => Clamp(x.Value, -ReachX, ReachX);
@@ -110,7 +175,9 @@ internal sealed class Expression
         bool changed = model.Revision != revision;
         if (changed)
         {
-            if (mood == Mood.Happy) joyAt = model.Since;
+            if (mood == Mood.Happy && model.Feeling == Feeling.None) joyAt = model.Since;
+            if (model.Feeling == Feeling.Amused && feeling != Feeling.Amused) joyAt = now;
+            feeling = model.Feeling;
             if (revision >= 0)
             {
                 playAt = now + 6;
@@ -118,6 +185,10 @@ internal sealed class Expression
                 {
                     Mood.Happy => 3.4, Mood.Surprised => -3.6, Mood.Sleeping => .8, _ => 1.7
                 };
+                double kick = mood == Mood.Sleeping ? 50 : 150;
+                LeftSkin.Kick(kick);
+                RightSkin.Kick(-kick);
+                MouthSkin.Kick(.6 * kick);
             }
             revision = model.Revision;
             blinkAt = now + 2.3 + random.NextDouble() * 2.4;
@@ -127,17 +198,20 @@ internal sealed class Expression
         Time = reduce ? .45 : now;
         Age = reduce ? 1.5 : Max(0, now - model.Since);
         JoyAge = reduce ? 1.5 : now - joyAt;
-        var goal = Pose.For(mood);
+        var goal = Pose.For(mood, feeling);
         if (reduce || reduced)
         {
-            Current = goal;
-            speed = default;
+            Current = Lag = goal;
+            speed = lagSpeed = default;
         }
         StarSize = Wink = 0;
         Closure = 1;
         if (reduce)
         {
             x = y = trailX = trailY = tilt = jelly = default;
+            LeftSkin.Rest();
+            RightSkin.Rest();
+            MouthSkin.Rest();
             reduced = true;
             return;
         }
@@ -166,6 +240,12 @@ internal sealed class Expression
         if (mood == Mood.Listening && !following) lean = .05;
         if (mood == Mood.Thinking) { dx = .75; dy = -.9; lean = -.045; }
         if (mood is Mood.Sleeping or Mood.Happy or Mood.Surprised) dx = dy = lean = 0;
+        switch (feeling)
+        {
+            case Feeling.Curious: lean = .085; break;
+            case Feeling.Sad: dy = .55; lean = -.035; break;
+            case Feeling.Loving or Feeling.Amused: (dx, dy) = (.4 * dx, .4 * dy); break;
+        }
 
         if (mood == Mood.Classic && now >= playAt)
         {
@@ -198,26 +278,44 @@ internal sealed class Expression
             Mood.Happy => (16.0, .5),
             _ => (13.0, .6)
         };
+        double buzz = 1500 * (model.Playing || mood != Mood.Listening ? 0 : model.Voice ?? 0);
         int steps = (int)Ceiling(dt * 240);
         double h = steps > 0 ? dt / steps : 0;
         for (int i = 0; i < steps; i++)
         {
             speed += ((goal + Current * -1) * (frequency * frequency) + speed * (-2 * damping * frequency)) * h;
             Current += speed * h;
+            lagSpeed += ((Current + Lag * -1) * (22 * 22) + lagSpeed * (-2 * .55 * 22)) * h;
+            Lag += lagSpeed * h;
+            double fromX = x.Speed, fromY = y.Speed;
             x.Step(dx * ReachX, 17, .68, h);
             y.Step(dy * ReachY, 17, .68, h);
             trailX.Step(x.Value, 19, .6, h);
             trailY.Step(y.Value, 19, .6, h);
             tilt.Step(lean, 8.5, .5, h);
             jelly.Step(0, 16, .2, h);
+            shoveX += x.Speed - fromX;
+            shoveY += y.Speed - fromY;
+            skinTime += h;
+            // The skins are heavier to compute and stay smooth at half the rate.
+            if (skinTime < .006) continue;
+            double pushX = shoveX / skinTime, pushY = shoveY / skinTime;
+            LeftSkin.Step(pushX, pushY, buzz, now, skinTime);
+            RightSkin.Step(pushX, pushY, buzz, now, skinTime);
+            MouthSkin.Step(.6 * pushX, .6 * pushY, 0, now, skinTime);
+            shoveX = shoveY = skinTime = 0;
         }
         if (now > blinkAt + .18)
         {
             doubleAt = random.NextDouble() < .2 ? blinkAt + .29 : -1;
             jelly.Speed -= .9;
+            LeftSkin.Kick(70);
+            RightSkin.Kick(70);
             blinkAt = now + 2.6 + random.NextDouble() * 3.2;
         }
         if (mood is Mood.Classic or Mood.Listening or Mood.Thinking or Mood.Speaking)
             Closure = Min(Blink(now - blinkAt), Blink(now - doubleAt));
+        // Arched and heart-shaped eyes stay open.
+        if (feeling is Feeling.Amused or Feeling.Loving) Closure = 1;
     }
 }

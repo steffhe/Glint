@@ -11,13 +11,11 @@ internal sealed class Face : Control
 {
     private static readonly IBrush Glass = Brush("#0A0D14");
     private static readonly IBrush Rim = Brush("#2A3B50");
-    private static readonly IBrush Edge = Brush("#50657A");
     private static readonly IBrush Light = Brush("#A7CBE2");
     private static readonly IBrush Gold = Brush("#FFF0C2");
-    private static readonly IBrush Halo = Brush("#0E9CDFFF");
-    private static readonly IBrush Aura = Brush("#1AFFCD62");
-    private const int Samples = 48;
-    private static readonly Pen Glow = new(Halo, 18);
+    private static readonly IBrush Pink = Brush("#FF8FB0");
+    private static readonly IBrush Cheek = Brush("#5C3348");
+    private const int Samples = Skin.Points;
     private static readonly Pen Wave = new(Light, 24, lineCap: PenLineCap.Round);
     private static readonly Pen Snore = new(Light, .24, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
     private static readonly Geometry Zed = Geometry.Parse("M -.5,-.6 L .5,-.6 L -.5,.6 L .5,.6");
@@ -81,8 +79,7 @@ internal sealed class Face : Control
         using var centered = dc.PushTransform(new Matrix(scale, 0, 0, scale, Bounds.Width / 2, Bounds.Height / 2));
         if (!Bare)
         {
-            dc.DrawEllipse(Edge, null, Origin, VisorX + 23, VisorY + 23);
-            dc.DrawEllipse(Rim, null, new Point(0, 4), VisorX + 20, VisorY + 19);
+            dc.DrawEllipse(Rim, null, Origin, VisorX + 23, VisorY + 23);
             dc.DrawEllipse(Glass, null, Origin, VisorX, VisorY);
         }
 
@@ -92,10 +89,10 @@ internal sealed class Face : Control
         double bounce = Reduced ? 0 : Sin(17 * motion.Age) * Exp(-5 * motion.Age);
         using (dc.PushTransform(Matrix.CreateRotation(motion.Tilt)))
         {
+            Extras(dc, pose, t);
             DrawEye(dc, -1, pose, breath, bounce);
             DrawEye(dc, 1, pose, breath, bounce);
             DrawMouth(dc, pose, t);
-            Extras(dc, pose, t);
         }
         if (pose.Joy > .001) Celebrate(dc, pose.Joy);
         Spark(dc, motion.StarX, motion.StarY, motion.StarSize, .28 * Sin(5 * t), Gold);
@@ -108,43 +105,56 @@ internal sealed class Face : Control
         double lead = .5 + .5 * side * Clamp(motion.SpeedX / 250, -1, 1);
         double gazeX = motion.TrailX + (motion.X - motion.TrailX) * lead;
         double gazeY = motion.TrailY + (motion.Y - motion.TrailY) * lead;
-        double cx = side * EyeX + gazeX;
-        double cy = EyeY + gazeY + breath + 64 * p.Doze - 11 * p.Surprise - 42 * bounce * p.Joy;
+        double cx = side * (EyeX + 10 * p.Love) + gazeX;
+        double cy = EyeY + gazeY + breath + 64 * p.Doze - 11 * p.Surprise + 12 * p.Sad - 42 * bounce * p.Joy;
+        // Laughing shakes the eyes, and a heart beats.
+        double laugh = Reduced ? 0 : Max(0, p.Joy) * Max(0, p.Speak);
+        cy -= 13 * laugh * Abs(Sin(9 * motion.Time));
+        double beat = Reduced ? 0 : .055 * p.Love * Pow(Max(0, Sin(5.6 * motion.Time)), 3);
 
-        double arch = side * motion.Wink > p.Joy ? side * motion.Wink : p.Joy;
         double voice = Reduced || buddy.Playing ? 0 : (buddy.Voice ?? 0) * p.Listen;
         double shut = 1 - motion.Closure;
         double rx = (RadiusX + 22 * p.Surprise) * (1 + .2 * shut);
-        double ry = (RadiusY * (side < 0 ? p.Left : p.Right) + 22 * p.Surprise)
-            * (1 + .07 * voice) * motion.Closure;
-        double lid = side < 0 ? p.Think : 0;
         double wide = 1 + motion.Jelly, tall = 1 / wide;
+        double wink = side * motion.Wink;
 
         // Fast glances stretch the eye along its path without changing its area.
         double speed = Sqrt(motion.SpeedX * motion.SpeedX + motion.SpeedY * motion.SpeedY);
         double pull = Min(.2, speed / 2800), ux = speed > 0 ? motion.SpeedX / speed : 1,
             uy = speed > 0 ? motion.SpeedY / speed : 0;
 
+        var skin = side < 0 ? motion.LeftSkin.Offset : motion.RightSkin.Offset;
+        Pose lag = motion.Lag;
+        var (open, lagOpen) = side < 0 ? (p.Left, lag.Left) : (p.Right, lag.Right);
         Span<Point> outline = stackalloc Point[Samples];
         for (int i = 0; i < Samples; i++)
         {
-            double angle = 2 * PI * i / Samples;
-            double x = rx * Cos(angle), y = ry * Sin(angle);
-            if (lid != 0)
-            {
-                // A soft maximum presses the lid down and leaves rounded corners.
-                double edge = -.14 * ry, gap = y - edge;
-                y += lid * (.5 * (Sqrt(gap * gap + 1600) - gap));
-            }
-            Point arched = Band(i, 138, 40, -98), closed = Band(i, 96, 17, 56);
-            x += arch * (arched.X - x) + p.Doze * (closed.X - x);
-            y += arch * (arched.Y - y) + p.Doze * (closed.Y - y);
+            double angle = 2 * PI * i / Samples, c = Skin.Cosine[i], s = Skin.Sine[i];
+            // The lower edge arrives a moment after the upper one.
+            double late = .5 + .5 * s;
+            double think = side < 0 ? p.Think + (lag.Think - p.Think) * late : 0;
+            double sad = p.Sad + (lag.Sad - p.Sad) * late, cheer = p.Cheer + (lag.Cheer - p.Cheer) * late;
+            double doze = p.Doze + (lag.Doze - p.Doze) * late, love = p.Love + (lag.Love - p.Love) * late;
+            double arch = Max(p.Joy + (lag.Joy - p.Joy) * late, wink);
+            double ry = (RadiusY * (open + (lagOpen - open) * late) + 22 * (p.Surprise + (lag.Surprise - p.Surprise) * late))
+                * (1 + .07 * voice) * motion.Closure;
+            double x = rx * c, y = ry * s;
+            // Soft limits press lids into the eye and leave rounded corners.
+            if (Seen(think)) y += think * Press(y + .16 * ry + .1 * x);
+            if (Seen(sad)) y += sad * Press(y + .4 * ry - .62 * side * x);
+            if (Seen(cheer)) y -= cheer * Press(.2 * ry + .3 * ry * c * c - y);
+            var round = new Point(x, y);
+            if (Seen(arch)) (x, y) = new Point(x, y) + (Band(i, 132, 41, -104) - round) * arch;
+            if (Seen(doze)) (x, y) = new Point(x, y) + (Band(i, 96, 17, 56) - round) * doze;
+            if (Seen(love)) (x, y) = new Point(x, y) + (Heart(angle) * (1 + beat) - round) * love;
             if (!Reduced)
             {
-                double ripple = 1 + (1 - .7 * p.Doze) * (.011 * Sin(2 * angle + 1.5 * motion.Time + side)
-                    + .009 * Sin(3 * angle - 1.9 * motion.Time)) + .3 * motion.Jelly * Cos(3 * angle + side);
-                x *= wide * ripple;
-                y *= tall * ripple;
+                double thin = Clamp(Max(arch, doze), 0, 1);
+                double ripple = 1 + (1 - .7 * thin) * (.011 * Sin(2 * angle + 1.5 * motion.Time + side)
+                    + .009 * Sin(3 * angle - 1.9 * motion.Time));
+                double slosh = skin[i] * (1 - .75 * thin) * motion.Closure;
+                x = x * wide * ripple + slosh * c;
+                y = y * tall * ripple + slosh * s;
                 double along = x * ux + y * uy, across = y * ux - x * uy;
                 along *= 1 + pull;
                 across /= 1 + pull;
@@ -155,13 +165,36 @@ internal sealed class Face : Control
         }
         using var dim = dc.PushOpacity(1 - .38 * Clamp(p.Doze, 0, 1));
         var shape = Blob(outline);
-        dc.DrawGeometry(Light, Glow, shape);
+        dc.DrawGeometry(Light, null, shape);
+        if (p.Love > .01)
+        {
+            using var warm = dc.PushOpacity(Min(1, p.Love));
+            dc.DrawGeometry(Pink, null, shape);
+        }
 
-        double pupil = Max(0, p.Surprise);
-        if (pupil <= .02) return;
-        var hole = new Point(cx + .25 * gazeX, cy + 14 + .25 * gazeY);
-        dc.DrawEllipse(Glass, null, hole, 72 * pupil * wide, 105 * pupil * tall);
-        dc.DrawEllipse(Light, null, hole + new Point(24, -48) * pupil, 25 * pupil, 31 * pupil);
+        double pupil = Clamp(p.Surprise, 0, 1.2);
+        if (pupil > .02)
+        {
+            var hole = new Point(cx + .25 * gazeX, cy + 10 + .25 * gazeY);
+            dc.DrawEllipse(Glass, null, hole, 74 * pupil * wide, 104 * pupil * tall);
+            dc.DrawEllipse(Brushes.White, null, hole + new Point(25, -46) * pupil, 25 * pupil, 31 * pupil);
+        }
+    }
+
+    // Weights settle towards zero without reaching it. Skip the invisible remainder.
+    private static bool Seen(double weight) => Abs(weight) > .0005;
+
+    // How far a point must move to stay behind a soft limit.
+    private static double Press(double gap) => .5 * (Sqrt(gap * gap + 2600) - gap);
+
+    // A heart traced from its right side downwards, like the eye outline.
+    private static Point Heart(double angle)
+    {
+        double a = angle + PI / 2, s = Sin(a);
+        double y = -8.6 * (13 * Cos(a) - 5 * Cos(2 * a) - 2 * Cos(3 * a) - Cos(4 * a)) - 14;
+        // Blunt the tip, so it looks like a drop and not a thorn.
+        double tip = y - 104;
+        return new(8.4 * 16 * s * s * s, y - .5 * (Sqrt(tip * tip + 1500) + tip));
     }
 
     // A rounded bar bent into an arch (negative bend) or a closed lid (positive bend).
@@ -207,36 +240,66 @@ internal sealed class Face : Control
     }
 
     // One mouth grows from a drop, changes shape and shrinks away again.
-    private void DrawMouth(DrawingContext dc, Pose p, double t)
+    private void DrawMouth(DrawingContext dc, Pose now, double t)
     {
-        double joy = Max(0, p.Joy), gasp = Max(0, p.Surprise), think = Max(0, p.Think);
-        double speak = Max(0, p.Speak), doze = Max(0, p.Doze);
+        Pose p = now + (motion.Lag + now * -1) * .5;
+        double gasp = Max(0, p.Surprise), think = Max(0, p.Think);
+        double speak = Max(0, p.Speak), doze = Max(0, p.Doze), listen = Max(0, p.Listen);
+        double joy = Max(0, p.Joy) * (1 - .8 * Min(1, speak));
+        gasp *= 1 - .8 * Min(1, speak);
         double open = Reduced ? .5 : buddy.Speech ?? Syllable(t), breath = 1 + .22 * Sin(t * 1.7);
-        double talkX = 92 - 36 * open + 12 * Sin(5.3 * t), talkY = 15 + 60 * open;
+        double smile = p.Smile, grin = Max(0, smile);
+        // A smile stretches the speaking mouth and a laugh opens it further.
+        double laugh = Max(0, p.Joy) * Min(1, speak);
+        double talkX = 88 - 34 * open + 9 * Sin(5.3 * t) + (26 + 14 * open) * grin + 8 * laugh;
+        double talkY = 15 + (58 + 22 * laugh) * open;
+        // A silent feeling keeps a small line of a mouth.
+        double rest = Clamp(2 * Abs(smile), 0, 1) * (1 - Min(1, speak + joy + doze + think)) * (1 - Min(1, gasp));
+        double width = joy * 132 + gasp * 47 + speak * talkX + doze * 27 + think * 46 + rest * 61;
         double cx = 55 * think + .55 * motion.TrailX;
-        double cy = 208 - 16 * joy - 3 * think + 6 * speak + .55 * motion.TrailY;
+        double cy = 208 - 12 * joy - 3 * think + 6 * speak + .55 * motion.TrailY;
         double wide = 1 + 1.4 * motion.Jelly;
 
+        var skin = motion.MouthSkin.Offset;
         Span<Point> outline = stackalloc Point[Samples];
-        double size = 0;
+        double size = 0, low = 0, high = 0;
         for (int i = 0; i < Samples; i++)
         {
-            double angle = 2 * PI * i / Samples, c = Cos(angle), s = Sin(angle);
-            double x = joy * 143 * c + gasp * 50 * c + speak * talkX * c + doze * 27 * breath * c;
-            double y = joy * (s > 0 ? 90 * s : -14 * s) + gasp * 58 * s
-                + speak * talkY * s + doze * 19 * breath * s;
-            Point flat = Band(i, 46, 12, 0);
-            x += think * (flat.X + .18 * flat.Y);
-            y += think * (flat.Y - .18 * flat.X);
-            x *= wide;
-            y /= wide;
+            double c = Skin.Cosine[i], s = Skin.Sine[i];
+            double x = joy * 132 * c + gasp * 47 * c + speak * talkX * c + doze * 27 * breath * c;
+            // Smiling flattens the upper lip and drops the lower one.
+            double lip = s > 0 ? 1 + .22 * grin : 1 - .42 * grin;
+            double y = joy * (s > 0 ? 84 * s : 13 * s) + gasp * 58 * s
+                + speak * talkY * lip * s + doze * 19 * breath * s;
+            if (Seen(think + rest))
+            {
+                Point flat = Band(i, 48, 12, 0);
+                x += think * (flat.X + .18 * flat.Y) + rest * flat.X;
+                y += think * (flat.Y - .18 * flat.X) + rest * flat.Y;
+            }
+            // Corners rise with a smile and fall with a frown.
+            double reach = x / Max(1, width), curl = Min(1, width / 90) * (1 - .7 * Min(1, doze + think));
+            y += Clamp(1.5 * smile, -1.2, 1.2) * curl * (11 - 32 * reach * reach);
+            double slosh = Reduced ? 0 : .7 * skin[i] * Min(1, joy + speak + gasp);
+            x = x * wide + slosh * c;
+            y = y / wide + slosh * s;
             size = Max(size, Abs(x));
+            low = Max(low, y);
+            high = Min(high, y);
             outline[i] = new Point(cx + x, cy + y);
         }
         if (size < 2) return;
         using var dim = dc.PushOpacity(1 - .38 * Min(1, doze));
-        dc.DrawGeometry(Light, null, Blob(outline));
-        if (gasp > .02) dc.DrawEllipse(Glass, null, new Point(cx, cy), 27 * gasp * wide, 34 * gasp / wide);
+        var shape = Blob(outline);
+        // A stroke in the same paint rounds the corners.
+        dc.DrawGeometry(Light, new Pen(Light, 12 * (1 - Min(1, doze)), lineJoin: PenLineJoin.Round), shape);
+        double hollow = gasp * gasp * (1 - Min(1, speak));
+        if (hollow > .02) dc.DrawEllipse(Glass, null, new Point(cx, cy), 27 * hollow * wide, 36 * hollow / wide);
+        // An open, happy mouth shows its tongue.
+        double tongue = Clamp((low - high - 46) / 50, 0, 1) * Min(1, joy + speak * grin);
+        if (tongue < .02) return;
+        using var inside = dc.PushGeometryClip(shape);
+        dc.DrawEllipse(Pink, null, new Point(cx, cy + low + 6 + .5 * (1 - tongue) * (low - high)), .56 * size, .5 * (low - high));
     }
 
     // Two unrelated rhythms open and round the mouth like syllables.
@@ -248,20 +311,15 @@ internal sealed class Face : Control
 
     private void Extras(DrawingContext dc, Pose p, double t)
     {
-        if (p.Listen > .01) SoundWaves(dc, Min(1, p.Listen), t);
-        if (p.Think > .01)
+        if (p.Blush > .01)
         {
-            // Drops leave the raised eye one after another and gather into a thought.
-            for (int i = 0; i < 3; i++)
-            {
-                double grow = Ease(1.5 * p.Think - .25 * i);
-                double wave = Sin(3.2 * t - 1.1 * i);
-                double r = (17 + 9 * i + 3 * wave) * grow;
-                var home = new Point(EyeX + motion.X + 40, EyeY + motion.Y - 90);
-                var away = new Point(470 + 56 * i, -188 - 38 * i - 8 * wave);
-                if (r > .5) dc.DrawEllipse(Gold, null, home + (away - home) * grow, r, r);
-            }
+            using var warm = dc.PushOpacity(Min(1, p.Blush));
+            for (int side = -1; side <= 1; side += 2)
+                dc.DrawEllipse(Cheek, null, new Point(side * 420 + .7 * motion.TrailX, 78 + .7 * motion.TrailY), 62, 34);
         }
+        if (p.Listen > .01) SoundWaves(dc, Min(1, p.Listen), t);
+        if (p.Think > .01) Ponder(dc, Clamp(p.Think, 0, 1.15), t);
+        if (p.Sad > .3) Tear(dc, Min(1, (p.Sad - .3) / .6), t);
         if (p.Doze > .01)
         {
             for (int i = 0; i < 2; i++)
@@ -274,6 +332,80 @@ internal sealed class Face : Control
                 dc.DrawGeometry(null, Snore, Zed);
             }
         }
+    }
+
+    // Drops bud from the raised eye, pinch off and melt into a thought.
+    private void Ponder(DrawingContext dc, double amount, double t)
+    {
+        var eye = new Point(EyeX + motion.X + 40, EyeY + motion.Y - 72);
+        var thought = new Point(548 + 5 * Sin(1.7 * t), -236 + 7 * Sin(2.3 * t));
+        double swell = 0;
+        for (int i = 0; i < 2; i++)
+        {
+            double phase = Reduced ? .52 : (t * .42 + .5 * i) % 1, way = Ease(phase);
+            Point at = eye + (thought - eye) * way + new Point(0, -46 * Sin(PI * way));
+            double r = (24 - 5 * Sin(PI * phase)) * Min(1, amount);
+            swell += Exp(-60 * Pow((phase + .42) % 1 - .42, 2));
+            Neck(dc, eye, 66, at, r, 66 + 74);
+            Neck(dc, thought, 46 * amount, at, r, 46 + 66);
+            dc.DrawEllipse(Light, null, at, r, r);
+        }
+        double wobble = Reduced ? 0 : .06 * Sin(7 * t), size = (44 + 7 * (Reduced ? 0 : swell)) * amount;
+        dc.DrawEllipse(Light, null, thought, size * (1 + wobble), size * (1 - wobble));
+    }
+
+    // A tear gathers under one eye, stretches and lets go.
+    private void Tear(DrawingContext dc, double amount, double t)
+    {
+        double phase = Reduced ? .3 : (t * .3) % 1;
+        double grow = Ease(phase / .35) * amount, fall = Max(0, phase - .35) / .65;
+        var from = new Point(-EyeX - 52 + motion.TrailX, EyeY + motion.TrailY + 92);
+        var at = from + new Point(-6, 44 * grow + 250 * fall * fall);
+        double r = 21 * grow;
+        using var fade = dc.PushOpacity(1 - Ease((fall - .7) / .3));
+        Neck(dc, from, 40, at, r, 105);
+        var drop = new StreamGeometry();
+        using (var pen = drop.Open())
+        {
+            double tip = r * (1.25 + 1.1 * Min(1, 3 * fall));
+            pen.BeginFigure(at + new Point(0, -tip), true);
+            pen.CubicBezierTo(at + new Point(.25 * r, -.9 * r), at + new Point(r, -.55 * r), at + new Point(r, .1 * r));
+            pen.CubicBezierTo(at + new Point(r, 1.3 * r), at + new Point(-r, 1.3 * r), at + new Point(-r, .1 * r));
+            pen.CubicBezierTo(at + new Point(-r, -.55 * r), at + new Point(-.25 * r, -.9 * r), at + new Point(0, -tip));
+            pen.EndFigure(true);
+        }
+        if (r > 1) dc.DrawGeometry(Light, null, drop);
+    }
+
+    // The bridge between two drops that are close enough to touch. It thins until it snaps.
+    private static void Neck(DrawingContext dc, Point a, double ra, Point b, double rb, double reach)
+    {
+        Point line = b - a;
+        double d = Sqrt(line.X * line.X + line.Y * line.Y);
+        if (ra < 1 || rb < 1 || d >= reach || d <= Abs(ra - rb) + .1) return;
+        double grip = .62 * Sqrt(1 - d / reach), u = 0, w = 0;
+        if (d < ra + rb)
+        {
+            u = Acos(Clamp((ra * ra + d * d - rb * rb) / (2 * ra * d), -1, 1));
+            w = Acos(Clamp((rb * rb + d * d - ra * ra) / (2 * rb * d), -1, 1));
+        }
+        double facing = Atan2(line.Y, line.X), touch = Acos((ra - rb) / d);
+        double openA = u + (touch - u) * grip, openB = PI - w - (PI - w - touch) * grip;
+        static Point Around(Point c, double angle, double r) => c + new Point(r * Cos(angle), r * Sin(angle));
+        Point a1 = Around(a, facing + openA, ra), a2 = Around(a, facing - openA, ra);
+        Point b1 = Around(b, facing + openB, rb), b2 = Around(b, facing - openB, rb);
+        Point gap = b1 - a1;
+        double pull = Min(1.2 * grip, Sqrt(gap.X * gap.X + gap.Y * gap.Y) / (ra + rb)) * Min(1, 2 * d / (ra + rb));
+        var path = new StreamGeometry();
+        using (var pen = path.Open())
+        {
+            pen.BeginFigure(a1, true);
+            pen.CubicBezierTo(Around(a1, facing + openA - PI / 2, pull * ra), Around(b1, facing + openB + PI / 2, pull * rb), b1);
+            pen.LineTo(b2);
+            pen.CubicBezierTo(Around(b2, facing - openB - PI / 2, pull * rb), Around(a2, facing - openA + PI / 2, pull * ra), a2);
+            pen.EndFigure(true);
+        }
+        dc.DrawGeometry(Light, null, path);
     }
 
     // Ripples leave the eyes and fade. A live microphone pushes them out with your volume.
@@ -338,7 +470,6 @@ internal sealed class Face : Control
         if (size < .5) return;
         using var move = dc.PushTransform(Matrix.CreateTranslation(x, y));
         using var turn = dc.PushTransform(Matrix.CreateRotation(angle));
-        dc.DrawEllipse(Aura, null, Origin, .7 * size, .7 * size);
         using var scale = dc.PushTransform(Matrix.CreateScale(size, size));
         dc.DrawGeometry(paint, null, Star);
     }

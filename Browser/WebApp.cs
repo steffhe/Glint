@@ -71,6 +71,14 @@ public sealed partial class WebApp : Application
     public static void Converse(double rms, double speech) =>
         Buddy.Converse(rms, speech, Clock.Elapsed.TotalSeconds);
 
+    // Unknown names are ignored, because they come from a language model.
+    [JSExport]
+    public static void Feel(string name)
+    {
+        if (Enum.TryParse<Feeling>(name, true, out var feeling) && Enum.IsDefined(feeling))
+            Buddy.Feel(feeling, Clock.Elapsed.TotalSeconds);
+    }
+
     [JSExport]
     public static void Options(bool reduced, bool bare)
     {
