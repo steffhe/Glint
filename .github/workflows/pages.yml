@@ -28,7 +28,7 @@ jobs:
           cp -R Browser/bin/Release/net10.0-browser/publish/wwwroot/. site/Glint/
           test -s site/Glint/index.html
           python3 -m venv .venv
-          .venv/bin/pip install playwright==1.55.0
+          .venv/bin/pip install playwright==1.63.0
           python3 -m http.server 8028 --bind 127.0.0.1 --directory site > /tmp/glint-http.log 2>&1 &
           server=$!
           trap 'kill "$server"' EXIT
