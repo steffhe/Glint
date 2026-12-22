@@ -24,7 +24,8 @@ with sync_playwright() as pw:
             else:
                 button.tap()
         try:
-            expect(status).to_have_text("Classic", timeout=60000)
+            page.wait_for_selector("#status:text-is('Classic'), #retry:visible", timeout=60000)
+            assert not page.locator("#retry").is_visible(), "Glint failed to start"
             expect(page.locator("#visor canvas").first).to_be_visible()
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
             assert page.evaluate("document.documentElement.scrollHeight <= innerHeight + 1")
