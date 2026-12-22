@@ -114,25 +114,34 @@ internal static class Checks
         if (motion.StarSize != 0 || motion.Wink != 0)
             throw new InvalidOperationException("Pointer did not interrupt the chase.");
 
+        At(8.99);
         buddy.Select(Mood.Happy, 9);
         At(9);
-        At(9.14);
+        At(9.1);
         var half = motion.Current;
-        if (Math.Abs(half.Joy - .5) > .001) throw new InvalidOperationException("Incorrect easing.");
-        buddy.Select(Mood.Thinking, 9.14);
-        At(9.14);
+        if (half.Joy is < .1 or > .9) throw new InvalidOperationException("Incorrect spring.");
+        buddy.Select(Mood.Thinking, 9.1);
+        At(9.1);
         if (motion.Current != half) throw new InvalidOperationException("Interrupted pose jumped.");
-        At(9.5);
-        if (motion.Current.Think != 1 || motion.Current.Joy != 0)
+        At(9.11);
+        if (motion.Current.Joy <= half.Joy) throw new InvalidOperationException("Interrupted pose lost its momentum.");
+        double peak = 0;
+        for (double t = 9.12; t < 10.5; t += .016)
+        {
+            At(t);
+            peak = Math.Max(peak, motion.Current.Think);
+        }
+        if (peak is < 1.02 or > 1.25) throw new InvalidOperationException("Pose did not overshoot softly.");
+        if (Math.Abs(motion.Current.Think - 1) > .01 || Math.Abs(motion.Current.Joy) > .01)
             throw new InvalidOperationException("Stale celebration.");
-        buddy.Select(Mood.Classic, 10);
-        At(10);
-        motion.Chase(10);
-        At(10.4);
+        buddy.Select(Mood.Classic, 10.5);
+        At(10.5);
+        motion.Chase(10.5);
+        At(10.9);
         if (motion.StarSize <= 0) throw new InvalidOperationException("Manual chase failed.");
-        At(10.5, true);
+        At(11, true);
         At(16.5, true);
-        if (motion.X != 0 || motion.Y != 0 || motion.Tilt != 0 || motion.Closure != 1 ||
+        if (motion.X != 0 || motion.Y != 0 || motion.Tilt != 0 || motion.Jelly != 0 || motion.Closure != 1 ||
             motion.Wink != 0 || motion.StarSize != 0 || motion.Current != Pose.For(Mood.Classic))
             throw new InvalidOperationException("Motion persisted with motion off.");
         buddy.Activity(125);

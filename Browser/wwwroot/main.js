@@ -85,9 +85,8 @@ function update() {
 }
 
 function animate(time) {
-  // Limit work on high-refresh displays and static, reduced-motion poses.
-  const interval = reduced ? 90 : $('status').textContent === 'Sleeping' ? 45 : 15;
-  if (frame == null || time - frame >= interval) {
+  // Follow the display's refresh rate. Static, reduced-motion poses need less work.
+  if (frame == null || !reduced || time - frame >= 90) {
     frame = time;
     update();
   }
