@@ -10,20 +10,31 @@ internal readonly record struct Pose(double Left, double Right, double Joy = 0,
     public static Pose For(Mood mood) => mood switch
     {
         Mood.Listening => new(1.08, 1.08, Listen: 1),
-        Mood.Thinking => new(.68, .92, Think: 1),
+        Mood.Thinking => new(1, 1.04, Think: 1),
         Mood.Speaking => new(1, 1, Speak: 1),
         Mood.Happy => new(1, 1, Joy: 1),
-        Mood.Sleeping => new(.12, .12, Doze: 1),
+        Mood.Sleeping => new(1, 1, Doze: 1),
         Mood.Surprised => new(1, 1, Surprise: 1),
         _ => new(1, 1)
     };
 
-    public Pose Toward(Pose goal, double amount)
+    public static Pose operator +(Pose a, Pose b) => new(a.Left + b.Left, a.Right + b.Right,
+        a.Joy + b.Joy, a.Doze + b.Doze, a.Surprise + b.Surprise,
+        a.Listen + b.Listen, a.Think + b.Think, a.Speak + b.Speak);
+
+    public static Pose operator *(Pose a, double k) => new(a.Left * k, a.Right * k,
+        a.Joy * k, a.Doze * k, a.Surprise * k, a.Listen * k, a.Think * k, a.Speak * k);
+}
+
+// A damped spring keeps its velocity when the target changes, so motion never restarts.
+internal struct Spring
+{
+    public double Value, Speed;
+
+    public void Step(double target, double frequency, double damping, double dt)
     {
-        double Mix(double a, double b) => a + (b - a) * amount;
-        return new(Mix(Left, goal.Left), Mix(Right, goal.Right),
-            Mix(Joy, goal.Joy), Mix(Doze, goal.Doze), Mix(Surprise, goal.Surprise),
-            Mix(Listen, goal.Listen), Mix(Think, goal.Think), Mix(Speak, goal.Speak));
+        Speed += ((target - Value) * frequency * frequency - 2 * damping * frequency * Speed) * dt;
+        Value += Speed * dt;
     }
 }
 
@@ -31,17 +42,25 @@ internal readonly record struct Pose(double Left, double Right, double Joy = 0,
 internal sealed class Expression
 {
     private readonly Random random;
-    private double last, changedAt, blinkAt = 3.2, glanceAt = 1.6, doubleAt = -1;
+    private double last, blinkAt = 3.2, glanceAt = 1.6, doubleAt = -1;
     private double glanceX, glanceY, pointerX, pointerY, followUntil;
     private double joyAt = -10;
     private double playAt = 6, side = 1;
     private int revision = -1;
     private bool reduced;
-    private Pose start;
+    private Pose speed;
+    private Spring x, y, trailX, trailY, tilt, jelly;
     public Pose Current { get; private set; } = Pose.For(Mood.Classic);
-    public double X { get; private set; }
-    public double Y { get; private set; }
-    public double Tilt { get; private set; }
+    public double X => Clamp(x.Value, -ReachX, ReachX);
+    public double Y => Clamp(y.Value, -ReachY, ReachY);
+    public double SpeedX => x.Speed;
+    public double SpeedY => y.Speed;
+    // The trailing eye and the mouth follow the gaze a moment later.
+    public double TrailX => Clamp(trailX.Value, -ReachX, ReachX);
+    public double TrailY => Clamp(trailY.Value, -ReachY, ReachY);
+    public double Tilt => tilt.Value;
+    // Positive widens the soft shapes, negative makes them taller.
+    public double Jelly => jelly.Value;
     public double Closure { get; private set; } = 1;
     public double Wink { get; private set; }
     public double Time { get; private set; }
@@ -85,16 +104,21 @@ internal sealed class Expression
 
     public void Advance(Companion model, double now, bool reduce)
     {
-        double dt = Clamp(now - last, 0, .1);
+        double dt = Clamp(now - last, 0, .25);
         last = now;
         var mood = model.MoodNow;
         bool changed = model.Revision != revision;
         if (changed)
         {
-            start = Current;
             if (mood == Mood.Happy) joyAt = model.Since;
-            changedAt = now;
-            if (revision >= 0) playAt = now + 6;
+            if (revision >= 0)
+            {
+                playAt = now + 6;
+                jelly.Speed += mood switch
+                {
+                    Mood.Happy => 3.4, Mood.Surprised => -3.6, Mood.Sleeping => .8, _ => 1.7
+                };
+            }
             revision = model.Revision;
             blinkAt = now + 2.3 + random.NextDouble() * 2.4;
             doubleAt = -1;
@@ -103,21 +127,23 @@ internal sealed class Expression
         Time = reduce ? .45 : now;
         Age = reduce ? 1.5 : Max(0, now - model.Since);
         JoyAge = reduce ? 1.5 : now - joyAt;
-        double duration = mood == Mood.Sleeping ? .56 : mood == Mood.Surprised ? .16 : .28;
         var goal = Pose.For(mood);
-        Current = reduce || reduced ? goal : start.Toward(goal, Ease((now - changedAt) / duration));
+        if (reduce || reduced)
+        {
+            Current = goal;
+            speed = default;
+        }
         StarSize = Wink = 0;
         Closure = 1;
         if (reduce)
         {
-            X = Y = Tilt = 0;
+            x = y = trailX = trailY = tilt = jelly = default;
             reduced = true;
             return;
         }
         if (reduced)
         {
             playAt = now + 6;
-            start = goal;
             Release();
             reduced = false;
         }
@@ -129,16 +155,17 @@ internal sealed class Expression
             glanceY = center ? 0 : random.NextDouble() - .5;
         }
 
-        double dx = glanceX, dy = glanceY, tilt = 0;
+        double dx = glanceX, dy = glanceY, lean = 0;
         bool following = now < followUntil;
         if (following)
         {
             dx = pointerX;
             dy = pointerY;
-            tilt = dx * .065;
+            lean = dx * .075;
         }
-        if (mood == Mood.Thinking) { dx = .75; dy = -.9; tilt = -.045; }
-        if (mood is Mood.Sleeping or Mood.Happy or Mood.Surprised) dx = dy = tilt = 0;
+        if (mood == Mood.Listening && !following) lean = .05;
+        if (mood == Mood.Thinking) { dx = .75; dy = -.9; lean = -.045; }
+        if (mood is Mood.Sleeping or Mood.Happy or Mood.Surprised) dx = dy = lean = 0;
 
         if (mood == Mood.Classic && now >= playAt)
         {
@@ -155,7 +182,7 @@ internal sealed class Expression
                 double focus = 1 - Ease((t - 2.48) / .5);
                 dx = Clamp(StarX / 450, -1, 1) * focus;
                 dy = Clamp(StarY / 315, -1, 1) * focus;
-                tilt = dx * .07;
+                lean = dx * .08;
                 Wink = -side * Ease((t - 2.25) / .12) * (1 - Ease((t - 2.55) / .18));
                 blinkAt = now + 1.1;
                 doubleAt = -1;
@@ -163,13 +190,31 @@ internal sealed class Expression
         }
 
         // The eyes lead the tilt. A still pointer eventually releases attention.
-        double blend = 1 - Exp(-16 * dt);
-        X += (dx * ReachX - X) * blend;
-        Y += (dy * ReachY - Y) * blend;
-        Tilt += (tilt - Tilt) * (1 - Exp(-7 * dt));
+        // Small fixed steps make the springs behave alike at any frame rate.
+        var (frequency, damping) = mood switch
+        {
+            Mood.Sleeping => (6.5, .85),
+            Mood.Surprised => (24.0, .48),
+            Mood.Happy => (16.0, .5),
+            _ => (13.0, .6)
+        };
+        int steps = (int)Ceiling(dt * 240);
+        double h = steps > 0 ? dt / steps : 0;
+        for (int i = 0; i < steps; i++)
+        {
+            speed += ((goal + Current * -1) * (frequency * frequency) + speed * (-2 * damping * frequency)) * h;
+            Current += speed * h;
+            x.Step(dx * ReachX, 17, .68, h);
+            y.Step(dy * ReachY, 17, .68, h);
+            trailX.Step(x.Value, 19, .6, h);
+            trailY.Step(y.Value, 19, .6, h);
+            tilt.Step(lean, 8.5, .5, h);
+            jelly.Step(0, 16, .2, h);
+        }
         if (now > blinkAt + .18)
         {
             doubleAt = random.NextDouble() < .2 ? blinkAt + .29 : -1;
+            jelly.Speed -= .9;
             blinkAt = now + 2.6 + random.NextDouble() * 3.2;
         }
         if (mood is Mood.Classic or Mood.Listening or Mood.Thinking or Mood.Speaking)

@@ -4,13 +4,13 @@ An expressive AI desk companion inspired by the drones in [Capshots](https://git
 
 **[Open Glint in your browser](https://steffhe.github.io/Glint/)** on desktop or mobile. No installation or sign-in is needed.
 
-Glint is a face simulator. It animates the face without recording audio, calling a model or saving conversations. In the browser it can react to your voice through the microphone. Thinking and speaking are visual simulations.
+Glint animates a face and can react to your voice in the browser. With the optional voice server below, you can also hold a real conversation with it. Without that server, thinking and speaking are visual simulations and nothing leaves your device.
 
 ## Browser controls
 
 Tap the face to celebrate or wake Glint. Drag to guide the eyes. Choose an expression, play the demo or try **Chase sparkle**. **Face only** fills the screen where supported or hides the controls in the current tab. Tap to reveal the exit button, double-tap or press Escape to return. Motion starts off when your device requests reduced motion.
 
-Turn on **Mic** (or press V) and talk. Glint listens while you speak, its rings follow your volume, and speech wakes it from sleep. The page only measures loudness. Audio is never recorded and never leaves your device. The microphone starts off and turns off when you hide the tab. With motion off, Glint still switches to listening but the rings stay still.
+Turn on **Mic** (or press V) and talk. Glint listens while you speak, the waves beside its eyes follow your volume, and speech wakes it from sleep. The page only measures loudness. Audio is never recorded and never leaves your device. The microphone starts off and turns off when you hide the tab. With motion off, Glint still switches to listening but the waves stay still.
 
 The browser project shares the desktop renderer, expressions and behavior. GitHub Actions tests the published site on a desktop and two phone layouts before deploying pushes to `main`. Pull requests only run the checks. Pages uses GitHub Actions as its source.
 
@@ -23,6 +23,23 @@ python3 -m http.server 8028 --bind 127.0.0.1 --directory Browser/bin/Release/net
 ```
 
 Open http://127.0.0.1:8028/ in a browser. Anything shipped to the browser is public. Keep API keys out of the build.
+
+## Real conversation
+
+**Talk** connects the browser to [Gemini Live](https://aistudio.google.com/docs/models/gemini-4-live). Glint listens, thinks and answers out loud, and its mouth follows the real voice. You can interrupt it. Your voice is sent to Google while you talk. The conversation ends when you press **End talk**, hide the tab or stay quiet for three minutes.
+
+A small Cloudflare Worker in `Server/` holds the API key. It checks your passcode and gives the page a token that can only open this one kind of voice session. Audio goes straight to Google and does not pass through the Worker.
+
+To set it up once:
+
+1. Create a key in [Google AI Studio](https://aistudio.google.com/apikey). Leave billing off to stay on the free tier.
+2. In the [Cloudflare dashboard](https://dash.cloudflare.com/), open **Workers & Pages**, create an application from this GitHub repository, name it `glint-voice` and set the root directory to `Server`.
+3. In the Worker's **Settings**, under **Variables and Secrets**, add two entries of type **Secret**: `GEMINI_API_KEY` and `PASSCODE`. Choose a long passcode.
+4. Put the Worker's `workers.dev` address in the `glint-voice` tag in `Browser/wwwroot/index.html`. The address is not a secret. **Talk** stays hidden while the tag is empty.
+
+Google's [terms](https://ai.google.dev/gemini-api/terms) require the paid tier for apps offered to other people in the EEA, Switzerland or the UK, so keep the passcode to yourself on the free tier. Free limits can change.
+
+`npm test --prefix Server` checks the Worker. The browser check uses a stand-in for both services and needs no key.
 
 ## Desktop
 
@@ -46,18 +63,20 @@ Try **Play demo** to see a 9.5-second conversation. Move the pointer over the vi
 
 ## Design
 
-[Capshots Classic](https://github.com/steffhe/Capshots/blob/main/Assets/Scripts/Core/FaceDesigns.cs) has two solid oval eyes and no resting mouth. Glint keeps their 2:3 proportions, separation and limited gaze on a dark elliptical visor. A win brings out the chevrons, a small grin and four-point glints. A surprised wake-up uses ring eyes. Listening, thinking and speaking add small indicators below the eyes.
+[Capshots Classic](https://github.com/steffhe/Capshots/blob/main/Assets/Scripts/Core/FaceDesigns.cs) has two solid oval eyes and no resting mouth. Glint keeps their 2:3 proportions, separation and limited gaze on a dark elliptical visor. A win turns the eyes into soft arches with a grin and four-point glints. A surprised wake-up shows wide eyes with pupils. Listening tilts the head and sends sound waves out beside the eyes, thinking narrows one eye under a rising thought, speaking opens a mouth in syllables, and sleep closes the lids with drifting z's.
+
+Every movement runs on springs. Eyes and mouth are each one soft outline that morphs between expressions, stretches along fast glances and wobbles as it settles. The eye behind the glance and the mouth catch up a moment later.
 
 ## Development
 
-The simulator uses C# and Avalonia. `Companion.cs` owns the state and timing, `Expression.cs` controls gaze and blends poses, `Face.cs` renders the visor and `Program.cs` wires up the desktop controls. The deterministic checks in `Checks.cs` run without opening a window. A nonzero exit code indicates failure.
+The simulator uses C# and Avalonia. `Companion.cs` owns the state and timing, `Expression.cs` runs the gaze and pose springs, `Face.cs` renders the visor and `Program.cs` wires up the desktop controls. The deterministic checks in `Checks.cs` run without opening a window. A nonzero exit code indicates failure.
 
 ```sh
 dotnet build -c Release
 dotnet run --no-build -c Release -- --self-test
 ```
 
-Next, connect speech recognition, a model and spoken replies to the same states, then try the interface on a Raspberry Pi touchscreen. Keep provider keys outside source control.
+Next, try the interface on a Raspberry Pi touchscreen. Keep provider keys outside source control.
 
 ## Preview motion
 

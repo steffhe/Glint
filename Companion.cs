@@ -11,9 +11,13 @@ internal sealed class Companion
     public int Revision { get; private set; }
     // Smoothed microphone volume from 0 to 1, or null while the microphone is off.
     public double? Voice { get; private set; }
+    // Smoothed volume of Glint's own voice, or null when no real voice is playing.
+    public double? Speech { get; private set; }
+    // A live conversation follows both voices instead of the timed demo.
+    public bool Conversing { get; private set; }
     private double demoStart, lastActivity;
     private double heardAt, quietSince, noise;
-    private double? voiceStart;
+    private double? voiceStart, waitingSince;
     private bool hearing;
 
     public void Activity(double now) => lastActivity = now;
@@ -25,6 +29,7 @@ internal sealed class Companion
         returnAt = null;
         hearing = false;
         voiceStart = null;
+        waitingSince = null;
         Enter(mood, now);
     }
 
@@ -54,12 +59,67 @@ internal sealed class Companion
             else if (elapsed >= 2.6) EnterIfChanged(Mood.Thinking, demoStart + 2.6);
         }
         else if (returnAt is double end && now >= end) Select(Mood.Classic, now);
-        else if (MoodNow == Mood.Classic && now - Math.Max(Since, lastActivity) >= 120) Select(Mood.Sleeping, now);
+        else if (!Conversing && MoodNow == Mood.Classic && now - Math.Max(Since, lastActivity) >= 120) Select(Mood.Sleeping, now);
     }
 
     // Feed the microphone's RMS amplitude on every frame. Speech is judged against
     // the quietest recent sound, so a steady fan or hum fades into the background.
     public void Hear(double rms, double now)
+    {
+        Measure(rms, now);
+        if (hearing && now - quietSince >= 1.2) Select(Mood.Classic, now);
+        else if (!hearing && !Playing && now - voiceStart >= .12)
+        {
+            if (MoodNow == Mood.Sleeping) Tap(now);
+            else if (MoodNow == Mood.Classic)
+            {
+                Select(Mood.Listening, now);
+                hearing = true;
+            }
+        }
+    }
+
+    // One frame of a conversation. Speech is the amplitude of Glint's voice, or
+    // negative while it is silent.
+    public void Converse(double rms, double speech, double now)
+    {
+        if (!Conversing)
+        {
+            Select(Mood.Classic, now);
+            Conversing = true;
+        }
+        double dt = Math.Clamp(now - heardAt, 0, .1);
+        Measure(rms, now);
+        if (speech >= 0)
+        {
+            double level = Math.Clamp((20 * Math.Log10(Math.Max(speech, 1e-5)) + 45) / 33, 0, 1);
+            Speech = (Speech ?? 0) + (level - (Speech ?? 0)) * (1 - Math.Exp(-(level > Speech ? 38 : 20) * dt));
+            // Whatever the microphone hears now may be an echo, so start over afterwards.
+            if (MoodNow != Mood.Speaking) Select(Mood.Speaking, now);
+            hearing = false;
+            voiceStart = null;
+            return;
+        }
+        Speech = null;
+        if (MoodNow == Mood.Speaking) Select(Mood.Classic, now);
+        if (returnAt != null) return;
+        if (!hearing && now - voiceStart >= .12)
+        {
+            double? start = voiceStart;
+            if (MoodNow != Mood.Listening) Select(Mood.Listening, now);
+            (hearing, voiceStart) = (true, start);
+        }
+        else if (hearing && now - quietSince >= .6)
+        {
+            // A cough earns a glance. A sentence earns some thought.
+            bool sentence = quietSince - voiceStart >= .4;
+            Select(sentence ? Mood.Thinking : Mood.Classic, now);
+            if (sentence) waitingSince = now;
+        }
+        else if (now - waitingSince >= 8) Select(Mood.Classic, now);
+    }
+
+    private void Measure(double rms, double now)
     {
         double db = Math.Clamp(20 * Math.Log10(Math.Max(rms, 1e-5)), -70, 0);
         if (Voice is null)
@@ -82,24 +142,15 @@ internal sealed class Companion
             quietSince = now;
         }
         else if (!hearing) voiceStart = null;
-
-        if (hearing && now - quietSince >= 1.2) Select(Mood.Classic, now);
-        else if (!hearing && !Playing && now - voiceStart >= .12)
-        {
-            if (MoodNow == Mood.Sleeping) Tap(now);
-            else if (MoodNow == Mood.Classic)
-            {
-                Select(Mood.Listening, now);
-                hearing = true;
-            }
-        }
     }
 
     public void Deafen(double now)
     {
         Voice = null;
+        Speech = null;
         voiceStart = null;
-        if (hearing) Select(Mood.Classic, now);
+        if (hearing || Conversing) Select(Mood.Classic, now);
+        Conversing = false;
     }
 
     private void EnterIfChanged(Mood mood, double now)

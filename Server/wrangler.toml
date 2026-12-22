@@ -1,0 +1,17 @@
+name = "glint-voice"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[vars]
+# Pages that may ask for a voice session. Separate several with spaces.
+ALLOWED_ORIGINS = "https://steffhe.github.io"
+# gemini-4-live is the voice model with a free tier.
+MODEL = "gemini-4-live"
+
+# GEMINI_API_KEY and PASSCODE are secrets. Never write them in this file.
+
+[[ratelimits]]
+name = "ATTEMPTS"
+namespace_id = "1001"
+simple = { limit = 10, period = 60 }

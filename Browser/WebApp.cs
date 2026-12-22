@@ -66,6 +66,11 @@ public sealed partial class WebApp : Application
         else Buddy.Hear(rms, now);
     }
 
+    // Speech is the amplitude of Glint's voice, or negative while it is silent.
+    [JSExport]
+    public static void Converse(double rms, double speech) =>
+        Buddy.Converse(rms, speech, Clock.Elapsed.TotalSeconds);
+
     [JSExport]
     public static void Options(bool reduced, bool bare)
     {

@@ -1,0 +1,79 @@
+// Run with: node --test Server/worker.test.mjs
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import worker from './worker.js';
+
+const site = 'https://steffhe.github.io';
+const env = {
+  ALLOWED_ORIGINS: site, MODEL: 'gemini-4-live', GEMINI_API_KEY: 'secret-key', PASSCODE: 'sparkle',
+  ATTEMPTS: { limit: async () => ({ success: true }) },
+};
+
+async function ask(body, { origin = site, method = 'POST', use = env, google = () => Response.json({ name: 'auth_tokens/abc' }) } = {}) {
+  const calls = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = async (url, options) => { calls.push({ url, ...options }); return google(); };
+  try {
+    const response = await worker.fetch(new Request('https://voice.example/', {
+      method, headers: { Origin: origin }, body: method === 'POST' ? JSON.stringify(body) : undefined,
+    }), use);
+    return { response, calls, text: await response.text() };
+  } finally {
+    globalThis.fetch = original;
+  }
+}
+
+test('the right passcode gets a locked, short-lived token', async () => {
+  const { response, calls, text } = await ask({ passcode: 'sparkle' });
+  assert.equal(response.status, 200);
+  assert.deepEqual(JSON.parse(text), { token: 'auth_tokens/abc', model: 'gemini-4-live' });
+  assert.equal(response.headers.get('Access-Control-Allow-Origin'), site);
+  assert.equal(calls[0].headers['x-goog-api-key'], 'secret-key');
+  const sent = JSON.parse(calls[0].body);
+  assert.equal(sent.bidiGenerateContentSetup.model, 'models/gemini-4-live');
+  assert.deepEqual(sent.bidiGenerateContentSetup.sessionResumption, {});
+  assert.equal('fieldMask' in sent, false);
+  assert.ok(new Date(sent.newSessionExpireTime) - Date.now() <= 60e3);
+});
+
+test('a resumed session keeps its handle', async () => {
+  const { calls } = await ask({ passcode: 'sparkle', handle: 'h1' });
+  assert.deepEqual(JSON.parse(calls[0].body).bidiGenerateContentSetup.sessionResumption, { handle: 'h1' });
+});
+
+test('nothing reaches Google without the passcode', async () => {
+  for (const body of [{ passcode: 'Sparkle' }, { passcode: '' }, {}, null, { passcode: ['sparkle'] }]) {
+    const { response, calls } = await ask(body);
+    assert.equal(response.status, 401);
+    assert.equal(calls.length, 0);
+  }
+});
+
+test('other sites, guessing and missing secrets are refused', async () => {
+  const cases = [
+    [403, { origin: 'https://evil.example' }],
+    [429, { use: { ...env, ATTEMPTS: { limit: async () => ({ success: false }) } } }],
+    [503, { use: { ...env, PASSCODE: '' } }],
+    [405, { method: 'GET' }],
+  ];
+  for (const [status, options] of cases) {
+    const { response, calls } = await ask({ passcode: 'sparkle' }, options);
+    assert.equal(response.status, status);
+    assert.equal(calls.length, 0);
+  }
+});
+
+test('Google errors never leak details', async t => {
+  t.mock.method(console, 'error', () => {});
+  const failed = await ask({ passcode: 'sparkle' }, { google: () => new Response('key secret-key is bad', { status: 400 }) });
+  assert.equal(failed.response.status, 502);
+  assert.equal(failed.text, '{"error":"gemini"}');
+  const limited = await ask({ passcode: 'sparkle' }, { google: () => new Response('', { status: 429 }) });
+  assert.equal(limited.text, '{"error":"quota"}');
+});
+
+test('browsers may ask first', async () => {
+  const { response } = await ask(null, { method: 'OPTIONS' });
+  assert.equal(response.status, 204);
+  assert.equal(response.headers.get('Access-Control-Allow-Headers'), 'Content-Type');
+});

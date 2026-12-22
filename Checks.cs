@@ -40,7 +40,47 @@ internal static class Checks
             throw new InvalidOperationException("Classic proportions changed.");
         Motion();
         Voice();
+        Conversation();
         return 0;
+    }
+
+    private static void Conversation()
+    {
+        const double quiet = .001, voice = .1;
+        var c = new Companion();
+        double now = 0;
+        void Talk(double seconds, double rms, double speech, Mood mood, string message)
+        {
+            for (double end = now + seconds; now < end; now += .016)
+            {
+                c.Converse(rms, speech, now);
+                c.Update(now);
+            }
+            if (c.MoodNow != mood) throw new InvalidOperationException($"{message} Got {c.MoodNow}.");
+        }
+
+        Talk(1, quiet, -1, Mood.Classic, "A silent conversation did not rest.");
+        Talk(1.5, voice, -1, Mood.Listening, "Glint did not listen.");
+        Talk(.4, quiet, -1, Mood.Listening, "A short pause ended the turn.");
+        Talk(.4, quiet, -1, Mood.Thinking, "Glint did not think about a sentence.");
+        Talk(1, quiet, .12, Mood.Speaking, "Glint did not speak.");
+        if (c.Speech is not > .5) throw new InvalidOperationException("The mouth ignored the voice.");
+        Talk(.4, quiet, 0, Mood.Speaking, "A pause between words ended the reply.");
+        if (c.Speech is not < .1) throw new InvalidOperationException("The mouth stayed open.");
+        Talk(1, voice, .12, Mood.Speaking, "An echo interrupted the reply.");
+        Talk(.05, quiet, -1, Mood.Classic, "The reply did not end.");
+        Talk(.5, voice, -1, Mood.Listening, "Glint did not hear an interruption.");
+        Talk(1, quiet, -1, Mood.Thinking, "Glint forgot the interruption.");
+        Talk(8, quiet, -1, Mood.Classic, "Glint waited forever.");
+        Talk(.2, voice, -1, Mood.Listening, "Glint ignored a cough.");
+        Talk(.8, quiet, -1, Mood.Classic, "Glint pondered a cough.");
+        c.Tap(now);
+        Talk(1, quiet, -1, Mood.Happy, "A tap was ignored.");
+        Talk(130, quiet, -1, Mood.Classic, "Glint fell asleep mid-conversation.");
+        Talk(.5, quiet, .1, Mood.Speaking, "Glint did not speak first.");
+        c.Deafen(now);
+        if (c.MoodNow != Mood.Classic || c.Conversing || c.Speech != null || c.Voice != null)
+            throw new InvalidOperationException("The conversation did not end.");
     }
 
     private static void Voice()
@@ -114,25 +154,34 @@ internal static class Checks
         if (motion.StarSize != 0 || motion.Wink != 0)
             throw new InvalidOperationException("Pointer did not interrupt the chase.");
 
+        At(8.99);
         buddy.Select(Mood.Happy, 9);
         At(9);
-        At(9.14);
+        At(9.1);
         var half = motion.Current;
-        if (Math.Abs(half.Joy - .5) > .001) throw new InvalidOperationException("Incorrect easing.");
-        buddy.Select(Mood.Thinking, 9.14);
-        At(9.14);
+        if (half.Joy is < .1 or > .9) throw new InvalidOperationException("Incorrect spring.");
+        buddy.Select(Mood.Thinking, 9.1);
+        At(9.1);
         if (motion.Current != half) throw new InvalidOperationException("Interrupted pose jumped.");
-        At(9.5);
-        if (motion.Current.Think != 1 || motion.Current.Joy != 0)
+        At(9.11);
+        if (motion.Current.Joy <= half.Joy) throw new InvalidOperationException("Interrupted pose lost its momentum.");
+        double peak = 0;
+        for (double t = 9.12; t < 10.5; t += .016)
+        {
+            At(t);
+            peak = Math.Max(peak, motion.Current.Think);
+        }
+        if (peak is < 1.02 or > 1.25) throw new InvalidOperationException("Pose did not overshoot softly.");
+        if (Math.Abs(motion.Current.Think - 1) > .01 || Math.Abs(motion.Current.Joy) > .01)
             throw new InvalidOperationException("Stale celebration.");
-        buddy.Select(Mood.Classic, 10);
-        At(10);
-        motion.Chase(10);
-        At(10.4);
+        buddy.Select(Mood.Classic, 10.5);
+        At(10.5);
+        motion.Chase(10.5);
+        At(10.9);
         if (motion.StarSize <= 0) throw new InvalidOperationException("Manual chase failed.");
-        At(10.5, true);
+        At(11, true);
         At(16.5, true);
-        if (motion.X != 0 || motion.Y != 0 || motion.Tilt != 0 || motion.Closure != 1 ||
+        if (motion.X != 0 || motion.Y != 0 || motion.Tilt != 0 || motion.Jelly != 0 || motion.Closure != 1 ||
             motion.Wink != 0 || motion.StarSize != 0 || motion.Current != Pose.For(Mood.Classic))
             throw new InvalidOperationException("Motion persisted with motion off.");
         buddy.Activity(125);

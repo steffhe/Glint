@@ -45,7 +45,7 @@ internal sealed class Simulator : Window
 {
     private readonly Companion buddy = new();
     private readonly Stopwatch clock = Stopwatch.StartNew();
-    private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(16) };
+    private bool closed;
     private readonly Face face;
     private readonly DockPanel layout = new();
     private readonly Grid header = new() { ColumnDefinitions = new("*,Auto,Auto,Auto"), Margin = new(14, 10) };
@@ -105,9 +105,17 @@ internal sealed class Simulator : Window
         layout.Children.Add(face);
         Content = layout;
         KeyDown += OnShortcut;
-        timer.Tick += (_, _) => Tick();
-        Opened += (_, _) => { face.Focus(); Tick(); timer.Start(); };
-        Closed += (_, _) => timer.Stop();
+        Opened += (_, _) => { face.Focus(); Animate(); };
+        Closed += (_, _) => closed = true;
+    }
+
+    // Follow the display's refresh rate. Static poses need only an occasional check.
+    private void Animate()
+    {
+        if (closed) return;
+        Tick();
+        if (face.Reduced) DispatcherTimer.RunOnce(Animate, TimeSpan.FromMilliseconds(100));
+        else RequestAnimationFrame(_ => Animate());
     }
 
     private static Button ActionButton(string text) => new()
@@ -172,7 +180,5 @@ internal sealed class Simulator : Window
             }
         }
         face.Advance(now, changed);
-        int ms = face.Reduced ? 100 : buddy.MoodNow == Mood.Sleeping ? 50 : 16;
-        if (timer.Interval.TotalMilliseconds != ms) timer.Interval = TimeSpan.FromMilliseconds(ms);
     }
 }

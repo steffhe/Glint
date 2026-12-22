@@ -1,0 +1,6 @@
+{
+  "name": "glint-voice",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test worker.test.mjs" }
+}

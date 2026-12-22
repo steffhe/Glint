@@ -30,7 +30,7 @@ jobs:
       - name: Verify the desktop window and six expressions
         run: |
           sudo timeout 45s apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=10 -o Acquire::https::Timeout=10 update || echo 'Using cached package lists'
-          sudo apt-get install -y -qq xvfb xdotool imagemagick
+          sudo timeout 120s apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=10 -o Acquire::https::Timeout=10 install -y -qq xvfb xdotool imagemagick
           mkdir -p previews
           xvfb-run -a bash -eu <<'SH'
           dotnet bin/Release/net10.0/Glint.Simulator.dll &
