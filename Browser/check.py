@@ -28,6 +28,7 @@ class FakeGemini:
     def __init__(self, page):
         self.asked, self.heard, self.replies, self.connections, self.setup = [], 0, 0, 0, None
         self.loud = self.quiet = 0
+        self.answers = []
         page.route("**/Glint/", self.page)
         page.route("https://voice.test/", self.token)
         page.route_web_socket(lambda url: url.startswith("wss://generativelanguage.googleapis.com/"), self.connect)
@@ -65,6 +66,9 @@ class FakeGemini:
             self.send(setupComplete={})
             self.send(sessionResumptionUpdate=dict(newHandle=f"handle-{self.connections}", resumable=True))
             return
+        if "toolResponse" in message:
+            self.answers += message["toolResponse"]["functionResponses"]
+            return
         audio = message["realtimeInput"]["audio"]
         assert audio["mimeType"] == "audio/pcm;rate=16000"
         data = base64.b64decode(audio["data"])
@@ -80,6 +84,7 @@ class FakeGemini:
             self.replies += 1
             tone = struct.pack("<4800h", *(int(9000 * math.sin(i / 9) * math.sin(math.pi * i / 4800)) for i in range(4800)))
             part = dict(inlineData=dict(mimeType="audio/pcm;rate=24000", data=base64.b64encode(tone).decode()))
+            self.send(toolCall=dict(functionCalls=[dict(id=f"call-{self.replies}", name="show_feeling", args=dict(feeling="loving"))]))
             self.send(serverContent=dict(outputTranscription=dict(text="Hei! ")))
             for _ in range(5):
                 self.send(serverContent=dict(modelTurn=dict(parts=[part])))
@@ -162,6 +167,7 @@ with sync_playwright() as pw:
             page.wait_for_timeout(350)
             page.screenshot(path=f"screens/{name}-talk.png")
             expect(page.locator("#hint")).to_have_text("Hei! Jeg er Glint.")
+            assert gemini.answers == [dict(id="call-1", name="show_feeling", response=dict(output="ok"), scheduling="SILENT")], gemini.answers
             assert page.evaluate("document.documentElement.scrollHeight <= innerHeight + 1")
             # Cutting in stops the reply at once.
             gemini.send(serverContent=dict(interrupted=True))

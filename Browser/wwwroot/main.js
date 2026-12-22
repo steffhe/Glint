@@ -105,7 +105,9 @@ function caption(text) {
 async function talkOn(passcode) {
   micOff();
   showTalk('wait', 'Waking Glint’s voice…');
-  const next = talk = new Talk(voiceServer, passcode, { onCaption: caption, onEnd: talkOff });
+  const next = talk = new Talk(voiceServer, passcode, {
+    onCaption: caption, onFeeling: feeling => api.Feel(feeling), onEnd: talkOff
+  });
   try {
     await next.start();
     localStorage.setItem('glint-passcode', passcode);
@@ -148,7 +150,7 @@ function update() {
   if (!state) return;
   const playing = state.startsWith('demo:');
   const mood = state.split(':').pop();
-  $('status').textContent = mood;
+  if ($('status').textContent !== mood) $('status').textContent = mood;
   for (const button of choices)
     button.setAttribute('aria-pressed', String(button.dataset.mood === mood));
   $('demo').querySelector('span').textContent = playing ? 'Stop demo' : 'Play demo';

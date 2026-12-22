@@ -26,7 +26,7 @@ Open http://127.0.0.1:8028/ in a browser. Anything shipped to the browser is pub
 
 ## Real conversation
 
-**Talk** connects the browser to [Gemini Live](https://aistudio.google.com/docs/models/gemini-4-live). Glint listens, thinks and answers out loud, and its mouth follows the real voice. You can interrupt it. Your voice is sent to Google while you talk. The conversation ends when you press **End talk**, hide the tab or stay quiet for three minutes.
+**Talk** connects the browser to [Gemini Live](https://aistudio.google.com/docs/models/gemini-4-live). Glint listens, thinks and answers out loud, and its mouth follows the real voice. You can interrupt it. Gemini also picks a feeling when a reply has one, so Glint looks happy, amused, surprised, loving, sad or curious as it talks. Your voice is sent to Google while you talk. The conversation ends when you press **End talk**, hide the tab or stay quiet for three minutes.
 
 A small Cloudflare Worker in `Server/` holds the API key. It checks your passcode and gives the page a token that can only open this one kind of voice session. Audio goes straight to Google and does not pass through the Worker.
 

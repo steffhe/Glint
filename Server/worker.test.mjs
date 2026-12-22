@@ -33,6 +33,9 @@ test('the right passcode gets a locked, short-lived token', async () => {
   assert.equal(sent.bidiGenerateContentSetup.model, 'models/gemini-4-live');
   assert.deepEqual(sent.bidiGenerateContentSetup.sessionResumption, {});
   assert.equal('fieldMask' in sent, false);
+  const [tool] = sent.bidiGenerateContentSetup.tools[0].functionDeclarations;
+  assert.equal(tool.name, 'show_feeling');
+  assert.equal(tool.behavior, 'NON_BLOCKING');
   assert.ok(new Date(sent.newSessionExpireTime) - Date.now() <= 60e3);
 });
 

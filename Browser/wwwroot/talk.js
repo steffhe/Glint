@@ -26,11 +26,14 @@ function decode(text) {
 }
 
 export class Talk {
-  #server; #passcode; #onCaption; #onEnd;
+  #server; #passcode; #onCaption; #onFeeling; #onEnd;
   #context; #stream; #input; #output; #socket; #handle;
   #samples = new Float32Array(2048);
   #sources = new Set();
   #playUntil = 0;
+  #feelings = [];
+  #calls = [];
+  #spoke = false;
   #caption = '';
   #fresh = true;
   #leaving = false;
@@ -39,10 +42,11 @@ export class Talk {
   #ended = false;
   ready = false;
 
-  constructor(server, passcode, { onCaption, onEnd }) {
+  constructor(server, passcode, { onCaption, onFeeling, onEnd }) {
     this.#server = server;
     this.#passcode = passcode;
     this.#onCaption = onCaption;
+    this.#onFeeling = onFeeling;
     this.#onEnd = onEnd;
   }
 
@@ -81,6 +85,7 @@ export class Talk {
     else if (this.#leaving) this.#reopen();
     if (performance.now() - this.#lastExchange > quietLimit) this.stop('quiet');
     if (this.#ended) return [0, -1];
+    while (this.#feelings[0]?.at <= this.#context.currentTime) this.#onFeeling(this.#feelings.shift().feeling);
     return [volume(this.#input, this.#samples), speaking ? volume(this.#output, new Float32Array(1024)) : -1];
   }
 
@@ -101,6 +106,7 @@ export class Talk {
   #drop() {
     const socket = this.#socket;
     this.#socket = null;
+    this.#calls = [];
     if (!socket) return;
     socket.onmessage = socket.onclose = null;
     socket.close(1000);
@@ -156,13 +162,23 @@ export class Talk {
     catch (error) { this.stop(error.code ?? 'connection'); }
   }
 
-  #receive({ serverContent, goAway, sessionResumptionUpdate }) {
+  #receive({ serverContent, toolCall, toolCallCancellation, goAway, sessionResumptionUpdate }) {
     if (sessionResumptionUpdate?.resumable) this.#handle = sessionResumptionUpdate.newHandle;
     if (goAway) this.#leaving = true;
+    for (const call of toolCall?.functionCalls ?? []) {
+      this.#calls.push(call);
+      // Speech arrives faster than it plays, so the face waits for the words it belongs to.
+      if (call.name === 'show_feeling' && call.args?.feeling)
+        this.#feelings.push({ at: this.#playUntil, feeling: String(call.args.feeling) });
+    }
+    if (toolCallCancellation) this.#calls = this.#calls.filter(call => !toolCallCancellation.ids?.includes(call.id));
     if (!serverContent) return;
     if (serverContent.interrupted) this.#hush();
     for (const part of serverContent.modelTurn?.parts ?? [])
-      if (part.inlineData?.data) this.#play(decode(part.inlineData.data));
+      if (part.inlineData?.data) {
+        this.#spoke = true;
+        this.#play(decode(part.inlineData.data));
+      }
     if (serverContent.outputTranscription?.text) {
       if (this.#fresh) this.#caption = '';
       this.#fresh = false;
@@ -172,7 +188,17 @@ export class Talk {
     if (serverContent.turnComplete || serverContent.interrupted) {
       this.#fresh = true;
       this.#failures = 0;
+      this.#answerCalls();
     }
+  }
+
+  // Answering before the turn ends, or loudly after it, makes Gemini reply twice.
+  // A turn without any speech still needs a nudge to get some.
+  #answerCalls() {
+    if (this.#calls.length) this.#send({ toolResponse: { functionResponses: this.#calls.map(({ id, name }) =>
+      ({ id, name, response: { output: 'ok' }, scheduling: this.#spoke ? 'SILENT' : 'WHEN_IDLE' })) } });
+    this.#calls = [];
+    this.#spoke = false;
   }
 
   #play(samples) {
@@ -194,6 +220,7 @@ export class Talk {
   #hush() {
     for (const source of this.#sources) source.stop();
     this.#sources.clear();
+    this.#feelings = [];
     this.#playUntil = 0;
   }
 }
