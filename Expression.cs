@@ -149,7 +149,8 @@ internal sealed class Expression
                 // A glint crosses above the eyes, swoops down the far side and earns a wink.
                 double arc = Ease((t - .35) / 1.65);
                 StarX = side * (550 - 1130 * arc);
-                StarY = -190 - 174 * Sin(PI * arc) + 235 * Ease((t - 1.7) / .6);
+                double lift = Ease((560 - Abs(StarX)) / 160);
+                StarY = -190 - (174 + 32 * Cos(StarX / 300)) * lift + 235 * Ease((t - 1.84) / .46);
                 StarSize = 48 * Ease(t / .25) * (1 - Ease((t - 2.24) / .36)) * (1 + .14 * Sin(t * 11));
                 double focus = 1 - Ease((t - 2.48) / .5);
                 dx = Clamp(StarX / 450, -1, 1) * focus;

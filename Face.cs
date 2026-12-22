@@ -143,17 +143,20 @@ internal sealed class Face : Control
         dc.DrawLine(Smile, peak, new Point(span, 46 * bend));
     }
 
+    // The outgoing indicator disappears before the incoming one occupies the same space.
+    private static double Visibility(double weight) => Ease(2 * weight - 1);
+
     private void Indicators(DrawingContext dc, Pose p, double t)
     {
         if (p.Joy > .001)
         {
-            using var opacity = dc.PushOpacity(p.Joy);
+            using var opacity = dc.PushOpacity(Visibility(p.Joy));
             using var clip = dc.PushClip(new Rect(-150, 187, 300, 96));
             dc.DrawEllipse(Light, null, new Point(0, 187), 143 * p.Joy, 88 * p.Joy);
         }
         if (p.Surprise > .001)
         {
-            using var opacity = dc.PushOpacity(p.Surprise);
+            using var opacity = dc.PushOpacity(Visibility(p.Surprise));
             dc.DrawEllipse(null, Mouth, new Point(motion.X / 2, 209 + motion.Y / 2), 30, 36);
         }
         if (p.Listen > .001)
@@ -161,13 +164,13 @@ internal sealed class Face : Control
             for (int i = 0; i < 3; i++)
             {
                 double phase = (t * .9 + i / 3.0) % 1;
-                using var opacity = dc.PushOpacity((1 - phase) * p.Listen);
+                using var opacity = dc.PushOpacity((1 - phase) * Visibility(p.Listen));
                 dc.DrawEllipse(null, Mouth, new Point(0, 226), 11 + 73 * phase, 11 + 73 * phase);
             }
         }
         if (p.Think > .001)
         {
-            using var opacity = dc.PushOpacity(p.Think);
+            using var opacity = dc.PushOpacity(Visibility(p.Think));
             for (int i = -1; i <= 1; i++)
             {
                 double wave = Max(0, Sin(6 * t - 1.4 * i));
@@ -176,7 +179,7 @@ internal sealed class Face : Control
         }
         if (p.Speak > .001)
         {
-            using var opacity = dc.PushOpacity(p.Speak);
+            using var opacity = dc.PushOpacity(Visibility(p.Speak));
             for (int i = -4; i <= 4; i++)
             {
                 double h = 18 + (64 - 10 * Abs(i)) * Abs(Sin(10 * t + i * .78) * Cos(4 * t - i));
