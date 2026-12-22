@@ -3,6 +3,7 @@ import base64
 import json
 import math
 import os
+import re
 import struct
 import wave
 from pathlib import Path
@@ -33,8 +34,10 @@ class FakeGemini:
 
     def page(self, route):
         response = route.fetch()
-        route.fulfill(response=response, body=response.text().replace(
-            'name="glint-voice" content=""', 'name="glint-voice" content="https://voice.test/"'))
+        body, found = re.subn(r'name="glint-voice" content="[^"]*"',
+                              'name="glint-voice" content="https://voice.test/"', response.text())
+        assert found == 1
+        route.fulfill(response=response, body=body)
 
     def token(self, route):
         cors = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Content-Type"}
