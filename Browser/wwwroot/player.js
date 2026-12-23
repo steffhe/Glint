@@ -1,4 +1,5 @@
 import { Spotify } from './spotify.js';
+import { Pager } from './pager.js';
 
 // One set of controls for two sources: Spotify, or music files from this device.
 const shapes = {
@@ -16,6 +17,10 @@ const problems = {
   restricted: 'Spotify doesn’t allow that right now. The controls need Premium.',
   device: 'Open Spotify on one of your devices and start a song first.'
 };
+const listAge = 600000;
+const perPage = 4;
+const longest = 20;
+const repeats = ['off', 'context', 'track'];
 const clock = seconds => Number.isFinite(seconds)
   ? `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}` : '0:00';
 
@@ -28,14 +33,20 @@ export class Player {
   nextPoll = 0;
   acting = 0;
   commands = 0;
+  volumeSet = 0;
+  playlists = null;
+  listed = 0;
+  files = { shuffle: false, repeat: 'off', order: [] };
 
   // onStart runs before any music, so nothing else makes a sound over it.
-  constructor(root, dialog, { app, onStart, onNote }) {
+  constructor(root, dialog, stage, { app, onStart, onNote }) {
     const find = name => root.querySelector(`[data-player=${name}]`);
     Object.assign(this, {
       root, dialog, onStart, onNote, form: dialog.querySelector('form'), spotify: new Spotify(app),
       title: find('title'), link: find('link'), seek: find('seek'), time: find('time'),
-      toggle: find('toggle'), nextKey: find('next'), backKey: find('back')
+      toggle: find('toggle'), nextKey: find('next'), backKey: find('back'),
+      device: find('device'), volume: find('volume'), shuffleKey: find('shuffle'), repeatKey: find('repeat'),
+      now: root.querySelector('#now'), sound: root.querySelector('#sound'), levels: root.querySelector('#levels')
     });
     const files = find('files');
     find('choose').onclick = () => files.click();
@@ -47,13 +58,16 @@ export class Player {
     this.toggle.onclick = () => this.playing ? this.pause() : this.play();
     this.nextKey.onclick = () => this.skip(1);
     this.backKey.onclick = () => this.back();
-    // Only the knob takes hold of the pointer, so a swipe can start on the line. A tap there jumps.
-    this.seek.parentElement.onclick = e => {
-      if (e.target === this.seek || this.seek.disabled) return;
-      const { left, width, top, bottom } = this.seek.getBoundingClientRect();
-      if (e.clientY < top || e.clientY > bottom) return;
-      this.seek.value = (e.clientX - left - 15) / (width - 30);
-      this.seek.oninput();
+    this.shuffleKey.onclick = () => this.shuffle();
+    this.repeatKey.onclick = () => this.repeat();
+    this.volume.oninput = () => this.setVolume(Number(this.volume.value));
+    // Only the knob takes hold of the pointer, so a swipe can start on a line. A tap there jumps.
+    for (const [line, knob] of [[this.seek, 30], [this.volume, 44]]) line.parentElement.onclick = e => {
+      if (e.target === line || line.disabled) return;
+      const { left, right, width, top, bottom } = line.getBoundingClientRect();
+      if (e.clientY < top || e.clientY > bottom || e.clientX < left || e.clientX > right) return;
+      line.value = (e.clientX - left - knob / 2) / (width - knob);
+      line.oninput();
     };
     this.seek.oninput = () => {
       if (this.audio.duration) this.audio.currentTime = this.seek.value * this.audio.duration;
@@ -61,7 +75,7 @@ export class Player {
     };
     this.audio.ontimeupdate = this.audio.ondurationchange = () => this.progress();
     this.audio.onplay = this.audio.onpause = () => this.show();
-    this.audio.onended = () => { if (this.index + 1 < this.tracks.length) this.skip(1); };
+    this.audio.onended = () => this.ended();
     this.audio.onerror = () => { if (this.source === 'files') this.title.textContent = 'This file can’t be played'; };
     // These also put the controls on the lock screen and on headphone buttons.
     const actions = { play: () => this.play(), pause: () => this.pause(), nexttrack: () => this.skip(1), previoustrack: () => this.back() };
@@ -71,7 +85,13 @@ export class Player {
       await navigator.clipboard?.writeText(this.spotify.address);
       e.target.textContent = 'Copied';
     };
+    // Volume above the song, and playlists or files below it.
+    this.pager = new Pager(stage, {
+      axis: 'y', size: () => root.clientHeight, pages: [this.now], dots: [document.createElement('i')],
+      enabled: () => this.shown
+    });
     if (this.spotify.connected) this.source = 'spotify';
+    this.arrange();
     setInterval(() => this.tick(), 500);
     this.show();
   }
@@ -105,7 +125,7 @@ export class Player {
     if (action === 'files') files.click();
     else if (action === 'disconnect') {
       this.spotify.disconnect();
-      this.track = null;
+      this.track = this.playlists = null;
       this.use(this.tracks.length ? 'files' : null);
     } else if (action === 'connect') {
       if (this.spotify.connected) this.use('spotify');
@@ -116,7 +136,9 @@ export class Player {
   use(source) {
     if (source !== 'files') this.audio.pause();
     this.source = source;
-    this.nextPoll = 0;
+    this.nextPoll = this.listed = 0;
+    this.arrange();
+    this.onNote();
     this.show();
     this.tick();
   }
@@ -124,8 +146,9 @@ export class Player {
   async load(files) {
     this.tracks = files.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
     if (this.source === 'spotify') await this.hush();
+    this.deal();
     this.use('files');
-    this.open(0);
+    this.open(this.files.order[0]);
   }
 
   open(index) {
@@ -165,7 +188,10 @@ export class Player {
 
   skip(by) {
     if (this.source === 'spotify') this.command(by > 0 ? 'next' : 'previous');
-    else if (this.tracks.length) this.open((this.index + by + this.tracks.length) % this.tracks.length);
+    else if (this.tracks.length) {
+      const { order } = this.files;
+      this.open(order[(order.indexOf(this.index) + by + order.length) % order.length]);
+    }
   }
 
   // Like most players, go to the start first and to the previous song on a second press.
@@ -174,15 +200,156 @@ export class Player {
     else this.skip(-1);
   }
 
+  // The order in which the files play. A shuffle keeps the current one first.
+  deal(first) {
+    const order = this.tracks.map((_, index) => index);
+    if (this.files.shuffle) {
+      for (let i = order.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [order[i], order[j]] = [order[j], order[i]];
+      }
+      if (first !== undefined) order.unshift(...order.splice(order.indexOf(first), 1));
+    }
+    this.files.order = order;
+  }
+
+  ended() {
+    const { order, repeat } = this.files;
+    if (repeat === 'track') this.play();
+    else if (repeat === 'context' || order.indexOf(this.index) + 1 < order.length) this.skip(1);
+  }
+
+  shuffle() {
+    if (this.source === 'spotify') {
+      const on = !this.track.shuffle;
+      this.command('shuffle', { shuffle: on }, on);
+    } else {
+      this.files.shuffle = !this.files.shuffle;
+      this.deal(this.index);
+      this.show();
+    }
+  }
+
+  repeat() {
+    const state = this.source === 'spotify' ? this.track : this.files;
+    const mode = repeats[(repeats.indexOf(state.repeat) + 1) % repeats.length];
+    if (this.source === 'spotify') this.command('repeat', { repeat: mode }, mode);
+    else {
+      state.repeat = mode;
+      this.show();
+    }
+  }
+
+  // Dragging makes many small changes. Send Spotify the newest one, a few times a second at most.
+  setVolume(level) {
+    if (this.source !== 'spotify') {
+      this.audio.volume = level;
+      this.show();
+      return;
+    }
+    this.track = { ...this.track, volume: level };
+    this.volumeSet = Date.now();
+    this.show();
+    this.volumeTimer ??= setTimeout(() => {
+      this.volumeTimer = null;
+      if (this.track) this.command('volume', {}, this.track.volume);
+    }, 350);
+  }
+
+  // Lines up the pages above and below the song.
+  arrange() {
+    this.root.querySelectorAll('.list').forEach(list => list.remove());
+    const lists = this.source === 'spotify' ? this.playlistPages()
+      : this.source === 'files' ? this.pagesOf(this.tracks.slice(0, longest).map((file, index) => ({
+        name: file.name.replace(/\.[^.]+$/, ''), action: () => { this.open(index); this.home(true); }
+      }))) : [];
+    this.levels.before(...lists);
+    // The playlists can arrive while you are already looking at their page.
+    const page = this.pager.pages.length > 1 ? Math.min(this.pager.page, lists.length + 1) : 1;
+    this.sound.hidden = !this.source;
+    const pages = this.source ? [this.sound, this.now, ...lists] : [this.now];
+    const dots = pages.map(() => document.createElement('i'));
+    this.levels.replaceChildren(...this.source ? dots : []);
+    this.pager.use(pages, dots, this.source ? page : 0);
+  }
+
+  playlistPages() {
+    if (!this.spotify.canList) return [this.listPage('Your playlists', { name: 'Allow playlists', action: () =>
+      this.spotify.connect(this.spotify.app).catch(error => this.report(error)) })];
+    if (!this.playlists) return [this.listPage('Finding your playlists…')];
+    if (!this.playlists.length) return [this.listPage('No playlists yet')];
+    return this.pagesOf(this.playlists.map(list => ({ name: list.name, action: () => this.start(list) })));
+  }
+
+  pagesOf(items) {
+    const pages = [];
+    for (let i = 0; i < items.length; i += perPage)
+      pages.push(this.listPage(this.source === 'spotify' ? 'Shuffle a playlist' : 'Your files', ...items.slice(i, i + perPage)));
+    return pages;
+  }
+
+  listPage(title, ...items) {
+    const page = document.createElement('div'), heading = document.createElement('h3');
+    page.className = 'panel list';
+    page.setAttribute('role', 'group');
+    page.setAttribute('aria-label', title);
+    if (this.source === 'spotify') {
+      const link = this.link.cloneNode(true);
+      link.removeAttribute('data-player');
+      link.href = 'https://open.spotify.com/collection/playlists';
+      heading.append(link);
+    }
+    heading.append(title);
+    const buttons = items.map(({ name, action }) => {
+      const button = document.createElement('button'), label = document.createElement('span');
+      label.textContent = button.title = name;
+      button.append(label);
+      button.onclick = action;
+      return button;
+    });
+    const grid = document.createElement('div');
+    grid.append(...buttons);
+    page.append(heading, ...buttons.length ? [grid] : []);
+    if (items.length === 1) grid.className = 'single';
+    return page;
+  }
+
+  // Back to the song, sliding there if you can see it happen.
+  home(slide) {
+    const index = this.pager.pages.indexOf(this.now);
+    if (slide) this.pager.go(index);
+    else this.pager.use(this.pager.pages, this.pager.dots, index);
+  }
+
+  start(list) {
+    this.onStart();
+    this.home(true);
+    this.command('start', null, list);
+  }
+
+  async findPlaylists() {
+    this.listed = Date.now();
+    try {
+      const playlists = await this.spotify.playlists();
+      if (this.source !== 'spotify' || JSON.stringify(playlists) === JSON.stringify(this.playlists)) return;
+      this.playlists = playlists;
+      this.arrange();
+    } catch (error) {
+      this.report(error);
+      // Try again in a minute.
+      this.listed += 60000 - listAge;
+    }
+  }
+
   // Show the expected result at once and let the next look at Spotify correct it.
-  async command(name, expected) {
+  async command(name, expected, ...values) {
     const before = this.track;
     if (this.track && expected) this.track = { ...this.track, position: this.position, at: Date.now(), ...expected };
     this.acting++;
     this.commands++;
     this.show();
     try {
-      await this.spotify[name]();
+      await this.spotify[name](...values);
       this.onNote();
     } catch (error) {
       if (expected) this.track = before;
@@ -202,6 +369,7 @@ export class Player {
   tick() {
     if (this.source !== 'spotify' || !this.shown || document.hidden) return;
     this.progress();
+    if (this.spotify.canList && Date.now() - this.listed > listAge) this.findPlaylists();
     if (Date.now() < this.nextPoll || this.polling || this.acting) return;
     this.poll();
   }
@@ -213,6 +381,8 @@ export class Player {
       const track = await this.spotify.now();
       // A button pressed meanwhile knows better than this answer.
       if (commands !== this.commands) return;
+      // Devices report a new volume late, so don't let the knob jump back meanwhile.
+      if (track && this.track && Date.now() - this.volumeSet < 3000) track.volume = this.track.volume;
       this.track = track && { ...track, at: Date.now() };
       if (this.failed) this.onNote();
       this.failed = false;
@@ -231,8 +401,9 @@ export class Player {
   report(error) {
     console.warn('Spotify', error.code ?? error);
     if (!this.spotify.connected && this.source === 'spotify') {
-      this.track = null;
+      this.track = this.playlists = null;
       this.source = this.tracks.length ? 'files' : null;
+      this.arrange();
     }
     this.onNote(problems[error.code] ?? problems.offline);
     this.show();
@@ -247,6 +418,19 @@ export class Player {
     this.link.href = track?.link ?? 'https://open.spotify.com/';
     this.nextKey.disabled = spotify && !track?.canSkip;
     this.backKey.disabled = spotify && !track?.canBack;
+    const state = spotify ? track : this.files;
+    this.device.textContent = !spotify ? 'This device' : !track ? 'Nothing playing'
+      : track.canVolume ? track.device : `${track.device || 'This device'} sets its own volume`;
+    this.volume.disabled = spotify && !track?.canVolume;
+    this.volume.value = spotify ? track?.volume ?? 0 : this.audio.volume;
+    this.volume.style.setProperty('--done', this.volume.value);
+    this.shuffleKey.disabled = spotify && !track?.canShuffle;
+    this.shuffleKey.setAttribute('aria-pressed', String(Boolean(state?.shuffle)));
+    const repeat = state?.repeat ?? 'off';
+    this.repeatKey.disabled = spotify && !track?.canRepeat;
+    this.repeatKey.setAttribute('aria-pressed', String(repeat !== 'off'));
+    this.repeatKey.setAttribute('aria-label', { off: 'Repeat', context: 'Repeat all', track: 'Repeat one' }[repeat]);
+    this.repeatKey.querySelector('b').hidden = repeat !== 'track';
     // Spotify asks for a line that only shows progress.
     this.seek.disabled = spotify;
     this.toggle.querySelector('path').setAttribute('d', shapes[this.playing ? 'pause' : 'play']);
