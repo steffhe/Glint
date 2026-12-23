@@ -5,6 +5,10 @@ const live = 'wss://generativelanguage.googleapis.com/ws/' +
   'google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=';
 const quietLimit = 180000;
 const patience = 8000;
+// The free limit counts tokens per minute, and every answer counts the whole conversation again.
+// It therefore clears by itself, and a shorter conversation stays under it afterwards.
+const pauses = [20000, 20000, 25000], careful = 600000;
+let carefulUntil = 0;
 // Now and then Gemini ends its turn without a word, or goes quiet after a view has answered.
 const nudge = '(A note from the page, not from the person: they have not heard an answer yet. ' +
   'Answer their last message now, in the language they used, without mentioning this note.)';
@@ -31,13 +35,15 @@ function decode(text) {
 }
 
 export class Talk {
-  #server; #passcode; #onWords; #onHeard; #onFeeling; #onAction; #onEnd;
+  #server; #passcode; #onWords; #onHeard; #onFeeling; #onAction; #onPause; #onEnd;
   #context; #stream; #input; #output; #socket; #handle;
   #samples = new Float32Array(2048);
   #sources = new Set();
   #playUntil = 0;
   #cues = [];  // What happens when the voice gets there.
   #waiting = [];  // Written before the connection was ready.
+  #written;
+  #acted = false;  // Asking again could do the same thing twice.
   #busy = false;  // A written message has no answer yet.
   #calls = [];
   #pending = new Set();  // Actions that Gemini waits for.
@@ -52,8 +58,9 @@ export class Talk {
   #ended = false;
   #aloud = false;
   ready = false;
+  paused = false;
 
-  constructor(server, passcode, { voice = true, handle, onWords, onHeard, onFeeling, onAction, onEnd }) {
+  constructor(server, passcode, { voice = true, handle, onWords, onHeard, onFeeling, onAction, onPause, onEnd }) {
     this.voice = voice;
     this.#handle = handle;
     this.#server = server;
@@ -62,6 +69,7 @@ export class Talk {
     this.#onHeard = onHeard;
     this.#onFeeling = onFeeling;
     this.#onAction = onAction;
+    this.#onPause = onPause;
     this.#onEnd = onEnd;
   }
 
@@ -94,6 +102,8 @@ export class Talk {
     this.#lastExchange = performance.now();
     this.#busy = this.#owed = true;
     this.#nudges = 0;
+    this.#written = text;
+    this.#acted = false;
     if (this.#socket?.ready) this.#send({ realtimeInput: { text } });
     else this.#waiting.push(text);
   }
@@ -101,7 +111,7 @@ export class Talk {
   // Call directly from a tap: Safari only starts audio created inside one.
   async start() {
     if (!this.voice) {
-      try { await this.#open(); }
+      try { await this.#connect(); }
       catch (error) {
         this.#close();
         throw error;
@@ -124,7 +134,7 @@ export class Talk {
       source.connect(this.#input);
       source.connect(capture);
       this.#stream.getAudioTracks()[0].onended = () => this.stop('microphone');
-      await this.#open();
+      await this.#connect();
       this.#lastExchange = performance.now();
       this.ready = true;
     } catch (error) {
@@ -174,13 +184,39 @@ export class Talk {
     if (this.#socket?.ready) this.#socket.send(JSON.stringify(message));
   }
 
+  // Waits when the free limit is reached, for about a minute at most.
+  async #connect(limited = false) {
+    let tries = 0;
+    for (;;) {
+      if (limited) {
+        carefulUntil = Date.now() + careful;
+        this.#drop();
+        if (tries === pauses.length) throw new TalkError('quota');
+        this.paused = true;
+        if (!tries) this.#onPause(true);
+        await new Promise(resolve => setTimeout(resolve, pauses[tries++]));
+        if (this.#ended) throw new TalkError('stopped');
+      }
+      try {
+        await this.#open();
+        break;
+      } catch (error) {
+        if (error.code !== 'quota') throw error;
+        limited = true;
+      }
+    }
+    this.paused = false;
+    this.#lastExchange = performance.now();
+    if (tries) this.#onPause(false, this.#busy);
+  }
+
   async #open() {
     let response;
     try {
       response = await fetch(this.#server, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ passcode: this.#passcode, handle: this.#handle }),
+        body: JSON.stringify({ passcode: this.#passcode, handle: this.#handle, careful: Date.now() < carefulUntil }),
       });
     } catch { throw new TalkError('server'); }
     const answer = await response.json().catch(() => ({}));
@@ -204,22 +240,25 @@ export class Talk {
       socket.onclose = event => {
         clearTimeout(timer);
         console.warn('Voice connection closed', event.code, event.reason);
-        const limited = /quota|exhausted|rate/i.test(event.reason);
+        const limited = /quota|exhausted|rate.?limit/i.test(event.reason);
         if (!socket.ready) reject(new TalkError(limited ? 'quota' : 'connection'));
-        else if (limited) this.stop('quota');
+        else if (limited) this.#reopen(true);
         else this.#reopen();
       };
     });
   }
 
   // Google ends each connection after about ten minutes. The handle keeps the memory.
-  async #reopen() {
+  async #reopen(limited = false) {
     this.#leaving = false;
     this.#drop();
     if (++this.#failures > 3) return this.stop('connection');
     try {
-      await this.#open();
-      if (!this.#busy) return;
+      // What the limit refused was never answered, and may not be in Gemini's memory.
+      const again = limited && this.#busy && !this.#acted && !this.#waiting.length;
+      if (again) this.#waiting.push(this.#written);
+      await this.#connect(limited);
+      if (!this.#busy || again) return;
       // The connection was lost before the answer came.
       this.#owed = true;
       this.#expect(2500);
@@ -296,6 +335,7 @@ export class Talk {
   // Gemini waits silently for these, so each gets an answer, and all of them together.
   async #act(calls) {
     const socket = this.#socket;
+    this.#acted = true;
     clearTimeout(this.#overdue);
     for (const { id } of calls) this.#pending.add(id);
     const answers = await Promise.all(calls.map(async ({ id, name, args }) => {

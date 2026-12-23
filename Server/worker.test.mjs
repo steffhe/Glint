@@ -44,6 +44,14 @@ test('a resumed session keeps its handle', async () => {
   assert.deepEqual(JSON.parse(calls[0].body).bidiGenerateContentSetup.sessionResumption, { handle: 'h1' });
 });
 
+test('a conversation gets shorter after the free limit was reached', async () => {
+  const window = async body => JSON.parse((await ask({ passcode: 'sparkle', ...body })).calls[0].body).bidiGenerateContentSetup.contextWindowCompression;
+  const usual = await window({}), careful = await window({ careful: true });
+  assert.ok(careful.triggerTokens < usual.triggerTokens);
+  assert.ok(careful.slidingWindow.targetTokens < careful.triggerTokens);
+  assert.deepEqual(await window({ careful: 'yes' }), usual);
+});
+
 test('Gemini knows the day and answers in the language it hears', async () => {
   const { calls } = await ask({ passcode: 'sparkle' });
   const { text } = JSON.parse(calls[0].body).bidiGenerateContentSetup.systemInstruction.parts[0];
@@ -189,7 +197,7 @@ test('searching YouTube needs the passcode, and keeps the key secret', async t =
 function remembering() {
   const kept = new Map();
   const store = new Memory({ storage: { get: async key => structuredClone(kept.get(key)), put: async (key, value) => void kept.set(key, structuredClone(value)) } });
-  return { ...env, NOTES_MODEL: 'small', MEMORY: { idFromName: name => name, get: () => ({ fetch: (url, options) => store.fetch(new Request(url, options)) }) } };
+  return { ...env, NOTES_MODELS: 'small spare', MEMORY: { idFromName: name => name, get: () => ({ fetch: (url, options) => store.fetch(new Request(url, options)) }) } };
 }
 const noted = answer => () => Response.json({ candidates: [{ content: { parts: [{ text: 'Hm.', thought: true }, { text: JSON.stringify(answer) }] } }] });
 
@@ -215,6 +223,10 @@ test('Glint remembers, and forgets for good', async t => {
   const sent = JSON.parse(JSON.parse(learned.calls[0].body).contents[0].parts[0].text);
   assert.deepEqual(sent.conversation, ['Person: Jeg heter Stefan og liker kaffe', 'Glint: Hei!']);
   assert.deepEqual(sent.notes, [{ number: 1, text: 'Heter Steffen' }]);
+  // A model without any free requests left hands over to the next, but a broken request does not.
+  const spare = status => url => url.includes('/small:') ? new Response('', { status }) : noted({ learned: [], talk: '' })();
+  assert.deepEqual((await memory({ conversation }, { google: spare(429) })).calls.map(({ url }) => /models\/(\w+)/.exec(url)[1]), ['small', 'spare']);
+  assert.equal((await memory({ conversation }, { google: spare(400) })).calls.length, 1);
   // The same conversation, going on.
   const more = await memory({ conversation, chapter: 'a' }, { google: noted({ learned: [], talk: 'Snakket om kaffe og te.' }) });
   assert.equal(JSON.parse(JSON.parse(more.calls[0].body).contents[0].parts[0].text).summary_so_far, 'Snakket om kaffe.');

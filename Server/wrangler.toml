@@ -8,8 +8,9 @@ workers_dev = true
 ALLOWED_ORIGINS = "https://steffhe.github.io"
 # gemini-4-live is the voice model with a free tier.
 MODEL = "gemini-4-live"
-# Reads each conversation once afterwards and picks out what to remember. It has a free tier too.
-NOTES_MODEL = "gemini-3.5-flash-lite"
+# Reads each conversation once afterwards and picks out what to remember. Both have a free tier with
+# limits of their own, so the second takes over when the first is used up.
+NOTES_MODELS = "gemini-3.5-flash-lite gemini-3.1-flash-lite"
 
 # GEMINI_API_KEY, PASSCODE, GOOGLE_CALENDAR, OUTLOOK_CALENDAR, GITHUB_TOKEN and YOUTUBE_API_KEY are secrets. Never write them in this file.
 

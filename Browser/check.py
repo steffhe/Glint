@@ -1291,11 +1291,18 @@ with sync_playwright() as pw:
             heard = gemini.heard
             page.wait_for_timeout(300)
             assert gemini.heard == heard, "Audio was sent after the conversation ended"
-            # The saved passcode starts the next one directly. A spent quota ends it with a reason.
+            # The saved passcode starts the next one directly. At the free limit it takes a break, then goes on.
             press("#talk")
             expect(talk).to_have_text("End talk")
             gemini.socket.close(code=1011, reason="You exceeded your current quota")
-            expect(page.locator("#hint")).to_contain_text("free voice limit")
+            expect(page.locator("#hint")).to_contain_text("Catching my breath")
+            expect(talk).to_have_text("End talk")
+            page.screenshot(path=f"screens/{name}-break.png")
+            if name == "desktop":
+                expect(page.locator("#hint")).to_contain_text("I’m back", timeout=25000)
+                assert gemini.asked[-1]["careful"] and gemini.asked[-1]["handle"], gemini.asked[-1]
+            press("#talk")
+            expect(talk).to_have_text("Talk")
             page.evaluate("""() => { navigator.mediaDevices.getUserMedia =
                 () => Promise.reject(new DOMException('', 'NotAllowedError')); }""")
             press("#mic")
