@@ -1,7 +1,8 @@
+import { spring } from './liquid.js';
 import { Chess, becomes, from, levels, nameOf, text, to, won, worth } from './chess.js';
 
 // The chess page: you against Glint, on a board where the pieces are drops of liquid.
-const key = 'glint-chess', pause = 650;  // Even an easy move takes Glint a moment.
+const key = 'glint-chess', recordKey = 'glint-chess-record', soundKey = 'glint-chess-sound', pause = 650;  // Even an easy move takes Glint a moment.
 const names = ['', 'pawn', 'knight', 'bishop', 'rook', 'queen', 'king'];
 const shapes = ['',
   '<circle cx="20" cy="13" r="6"/><path d="M16.5 20H23.5Q23 25 26.5 28Q29 30 29 33H11Q11 30 13.5 28Q17 25 16.5 20Z"/>',
@@ -12,7 +13,21 @@ const shapes = ['',
   '<path class="line" d="M20 4V12M16.6 7H23.4"/><path d="M20 13C23.5 9 32.5 11 31 18.5C30.3 22 28 24.5 27.5 27Q30 29 30 33H10Q10 29 12.5 27C12 24.5 9.7 22 9 18.5C7.5 11 16.5 9 20 13Z"/><path class="cut" d="M16.5 18V21M23.5 18V21"/>'];
 export const drawing = kind => `<svg viewBox="3 2.5 34 34" aria-hidden="true">${shapes[Math.abs(kind)]}</svg>`;
 const make = (tag, className = '', content = '') => Object.assign(document.createElement(tag), { className, textContent: content });
-const draws = { stalemate: 'no moves left', material: 'too few pieces left', fifty: '50 quiet moves', repetition: 'the same position three times' };
+const draws = { stalemate: 'No moves left', material: 'Too few pieces left', fifty: '50 quiet moves', repetition: 'Same position three times' };
+
+// What Glint says when something happens. The rest of the time it only tells its move.
+const lines = {
+  start: ['Good luck!', 'You go first', 'Let’s play!'],
+  hurt: ['Ouch, my {piece}!', 'Not my {piece}!', 'I liked that {piece}'],
+  checked: ['Hey, that’s my king!', 'Yikes, my king!', 'Oh, sneaky!'],
+  took: ['Thanks for the {piece}!', 'Your {piece} is mine!', 'Yum, a {piece}!'],
+  checks: ['Watch your king!', 'Check! Got you?', 'Run, little king!'],
+  crowned: ['Meet my new {piece}!'],
+  worried: ['Hmm, I’m in trouble', 'You’re good at this', 'This looks bad for me'],
+  proud: ['I like my chances', 'This is going well'],
+  sure: ['I see something…', 'You won’t like this']
+};
+const after = { won: ['Well played!', 'I want a rematch!', 'How did you do that?'], lost: ['Good game!', 'That was fun!', 'Another one?'] };
 
 export class Game {
   thinking = false;
@@ -20,10 +35,10 @@ export class Game {
   men = new Map();  // The piece on each square.
   squares = new Map();
 
-  // onFeel tells how Glint takes it, and onLook where it looks.
-  constructor(root, { newDialog, crownDialog, onFeel, onLook, shown }) {
+  // onFeel tells how Glint takes it, onLook where it looks, and onSound what there is to hear.
+  constructor(root, { newDialog, crownDialog, onFeel, onLook, onSound, shown }) {
     const find = name => root.querySelector(name);
-    Object.assign(this, { root, newDialog, crownDialog, onFeel, onLook, shown, seat: find('.seat'), board: find('.squares'), line: find('p'), more: find('small'), undo: find('.undo') });
+    Object.assign(this, { root, newDialog, crownDialog, onFeel, onLook, onSound, shown, seat: find('.seat'), board: find('.squares'), line: find('p'), more: find('small'), undo: find('.undo') });
     for (let row = 0; row < 8; row++) for (let column = 0; column < 8; column++) {
       const at = 16 * row + column, button = make('button', (row + column) % 2 ? 'dark' : '');
       button.onclick = () => this.tap(at);
@@ -32,10 +47,18 @@ export class Game {
       this.squares.set(at, button);
       this.board.append(button);
     }
+    // Rings spread under the pieces, and a word can stand on top of them.
+    this.rings = make('div', 'rings');
+    this.shout = make('div', 'shout');
+    this.shout.append(make('b'), make('span'));
+    this.board.append(this.rings, this.shout);
     this.follow();
     this.undo.onclick = () => this.takeBack();
+    this.seat.onclick = () => this.poke();
     find('.new').onclick = () => this.ask();
     newDialog.querySelector('[name=level]').append(...levels.map(({ name }, value) => Object.assign(make('option', '', name), { value })));
+    newDialog.querySelector('[name=level]').onchange = () => this.tellRecord();
+    newDialog.querySelector('[name=sound]').onchange = e => localStorage.setItem(soundKey, e.target.checked ? 'on' : 'off');
     newDialog.querySelector('form').onsubmit = e => {
       if (e.submitter?.value === 'cancel') return;
       const { level, side } = e.target.elements;
@@ -59,7 +82,7 @@ export class Game {
   }
 
   load() {
-    this.selected = this.last = null;
+    this.selected = this.last = this.hint = this.quip = this.back = null;
     let saved;
     try { saved = JSON.parse(localStorage.getItem(key)); } catch { /* A new game, then. */ }
     this.level = levels[saved?.level] ? saved.level : 1;
@@ -72,7 +95,13 @@ export class Game {
       this.game.play(move);
       this.played.push(each);
     }
+    this.finish();
+  }
+
+  // Whether the game is over, and who lost it.
+  finish() {
     this.over = this.game.over;
+    this.loser = this.over === 'checkmate' ? this.game.turn : 0;
   }
 
   save() { localStorage.setItem(key, JSON.stringify({ level: this.level, side: this.side, played: this.played })); }
@@ -87,11 +116,48 @@ export class Game {
     const { level, side } = this.newDialog.querySelector('form').elements;
     level.value = this.level;
     side.value = this.side;
+    this.newDialog.querySelector('[name=sound]').checked = localStorage.getItem(soundKey) !== 'off';
+    this.tellRecord();
     this.newDialog.showModal();
   }
 
+  get record() {
+    try { return JSON.parse(localStorage.getItem(recordKey)) ?? {}; } catch { return {}; }
+  }
+
+  // Adds the game that just ended to your record, or takes it out again.
+  count(by) {
+    const { record, level } = this, sum = record[level] ??= [0, 0, 0], kind = !this.loser ? 2 : this.loser === this.side ? 1 : 0;
+    sum[kind] = Math.max(0, sum[kind] + by);
+    localStorage.setItem(recordKey, JSON.stringify(record));
+  }
+
+  tellRecord() {
+    const [won, lost, drawn] = this.record[this.newDialog.querySelector('[name=level]').value] ?? [0, 0, 0];
+    this.newDialog.querySelector('.record').textContent = won + lost + drawn
+      ? `You have won ${won} and lost ${lost}${drawn ? `, with ${drawn} ${drawn > 1 ? 'draws' : 'draw'}` : ''}` : 'No finished games on this level yet';
+  }
+
+  // Something Glint says, now and then in other words.
+  speak(kind, piece) {
+    const choices = lines[kind].filter(each => each !== this.spoken);
+    this.spoken = (choices.length ? choices : lines[kind])[Math.floor(Math.random() * Math.max(1, choices.length))];
+    this.quip = this.spoken.replace('{piece}', names[Math.abs(piece ?? 0)]);
+  }
+
+  // Tapping Glint gives you a hint. After the game, it looks back at where the game turned.
+  poke() {
+    if (this.thinking) return;
+    if (this.back) return this.forward();
+    if (this.over ? !this.played.length : !this.mine) return;
+    if (this.hint) this.hint = null;
+    this.quip = null;
+    this.wonder(this.over ? 'turning' : 'hint');
+  }
+
   begin(level, side) {
-    Object.assign(this, { level, side, game: new Chess(), played: [], over: null, last: null, selected: null });
+    Object.assign(this, { level, side, game: new Chess(), played: [], over: null, loser: 0, last: null, selected: null, hint: null, back: null, quip: null });
+    if (side > 0) this.speak('start');
     this.stop();
     this.save();
     this.lay();
@@ -102,17 +168,21 @@ export class Game {
   // Back to your last turn.
   takeBack() {
     this.stop();
+    if (this.back) this.forward();
+    if (this.over) this.count(-1);
     do {
       this.game.back();
       this.played.pop();
     } while (this.played.length && this.game.turn !== this.side);
-    this.over = this.last = this.selected = null;
+    this.over = this.last = this.selected = this.hint = this.quip = null;
+    this.loser = 0;
     this.save();
     this.lay();
     this.onFeel('ready');
   }
 
   stop() {
+    this.outlook = '';
     this.asked++;
     this.thinking = false;
     clearTimeout(this.musing);
@@ -196,31 +266,101 @@ export class Game {
   }
 
   go(m) {
-    const { game } = this, mine = game.turn === this.side, taken = Math.abs(game.board[to(m)]);
+    const { game } = this, mine = game.turn === this.side;
     game.play(m);
+    const taken = Math.abs(game.past.at(-6)), { check } = game, big = worth[taken] > 300;
     this.played.push(text(m));
-    this.selected = null;
+    this.selected = this.hint = this.quip = null;
     this.last = mine ? null : m;
-    this.over = game.over;
+    this.finish();
     this.save();
+    if (!this.over) {
+      if (mine) {
+        if (big) this.speak('hurt', taken);
+        else if (check) this.speak('checked');
+      } else if (becomes(m)) this.speak('crowned', becomes(m));
+      else if (check) this.speak('checks');
+      else if (big) this.speak('took', taken);
+    }
     this.move(m);
     if (!mine) this.onLook(this.squares.get(to(m)));
     if (this.over) return this.end();
+    this.play(check ? 'check' : taken ? 'take' : 'move');
+    if (check) this.strike();
     if (!mine) return;
-    // Losing a big piece takes a moment to get over.
-    if (worth[taken] > 300) this.onFeel('shocked');
-    this.think(worth[taken] > 300 ? 900 : 150);
+    // Losing a big piece takes a moment to get over, and so does a check.
+    if (big || check) this.onFeel('shocked');
+    this.think(big || check ? 900 : 150);
   }
 
+  play(name) { if (localStorage.getItem(soundKey) !== 'off') this.onSound(name); }
+
   end() {
-    const mate = this.over === 'checkmate', yours = mate && this.game.turn !== this.side;
-    this.onFeel(!mate ? 'draw' : yours ? 'lost' : 'won', this.squares.get(this.game.kings[(yours ? this.side : -this.side) + 1]));
+    const { game, side, loser } = this, yours = loser === -side, result = !loser ? 'draw' : yours ? 'won' : 'lost';
+    this.count(1);
+    this.play(result);
+    if (loser) this.strike(yours ? 'You won!' : 'Glint won');
+    // The star strikes the king that lost, and then honours the one that won.
+    this.onFeel(!loser ? 'draw' : yours ? 'lost' : 'won', ...[game.turn, -game.turn].map(each => this.squares.get(game.kings[each + 1])));
+  }
+
+  // Check hits the board where the king stands. Checkmate goes through all of it, and the king falls over.
+  strike(result = '') {
+    const { game, squares, men, rings, shout } = this, at = game.kings[game.turn + 1], [column, row] = this.spot(at), landing = 230;
+    navigator.vibrate?.(result ? [60, 70, 60, 70, 160] : 45);
+    if (this.still) return;
+    for (const [square, button] of squares) {
+      const [x, y] = this.spot(square), far = Math.hypot(x - column, y - row), delay = landing + 55 * far;
+      if (!result && far > 2.3) continue;
+      const deep = result ? .7 : .6 + .12 * far;
+      button.animate([{ scale: '1' }, { scale: deep, offset: .3 }, { scale: 1.1, offset: .6 }, { scale: '1' }], { duration: 520, delay, easing: 'ease-in-out' });
+      if (result && square !== at) men.get(square)?.firstChild.animate(
+        [{ transform: 'none' }, { transform: 'translateY(8%) scale(1.15,.8)', offset: .2 }, { transform: 'translateY(-34%) scale(.9,1.14)', offset: .5 }, { transform: 'translateY(4%) scale(1.12,.86)', offset: .8 }, { transform: 'none' }],
+        { duration: 620, delay, easing: 'ease-in-out' });
+    }
+    if (!result) men.get(at).firstChild.animate([0, -16, 14, -10, 7, -3, 0].map((angle, i) => ({ transform: `rotate(${angle}deg) scale(${[1, 1.25, 1.2, 1.15, 1.1, 1.05, 1][i]})` })), { duration: 720, delay: landing });
+    for (let i = 0; i < (result ? 4 : 2); i++) {
+      const ring = make('i');
+      ring.style.cssText = `left:${12.5 * column + 6.25}%;top:${12.5 * row + 6.25}%`;
+      ring.classList.toggle('gold', Boolean(result) && i % 2 > 0);
+      rings.append(ring);
+      // It gets thinner as it grows, like a ring in water.
+      ring.animate([{ width: '0', height: '0', borderWidth: '0' }, { borderWidth: result ? '16px' : '11px', offset: .25 }, { width: result ? '230%' : '62%', height: result ? '230%' : '62%', borderWidth: '0' }],
+        { duration: result ? 1300 : 750, delay: landing + (result ? 230 : 150) * i, easing: 'cubic-bezier(.2,.6,.4,1)', fill: 'backwards' }).onfinish = () => ring.remove();
+    }
+    // The word grows out of the king, on the side of the board where it hides the least.
+    shout.classList.toggle('mate', Boolean(result));
+    shout.firstChild.textContent = result ? 'Checkmate!' : 'Check!';
+    shout.lastChild.textContent = result;
+    const height = row < 4 ? 64 : 36, from = `translate(${12.5 * column + 6.25 - 50}cqw,${12.5 * row + 6.25 - height}cqw) scale(0)`;
+    shout.style.top = `${height}%`;
+    const time = result ? 2900 : 1150, easing = spring(), grown = result ? .28 : .5;
+    this.shouting?.cancel();
+    this.shouting = shout.animate([
+      { transform: from, visibility: 'visible', easing }, { transform: 'none', offset: grown }, { transform: 'none', offset: 1 - 230 / time, easing: 'ease-in' },
+      { transform: `translate(0,${100 - height}cqw) scale(0)`, visibility: 'visible' }
+    ], { duration: time, delay: landing + (result ? 350 : 60) });
+  }
+
+  // A new message swells into place.
+  say(message, more) {
+    this.more.textContent = more;
+    if (this.line.textContent === message) return;
+    this.line.textContent = message;
+    if (!this.still) this.line.animate([{ transform: 'scale(.7,.5)' }, { transform: 'none' }], { duration: 600, easing: spring() });
   }
 
   think(wait = 0) {
+    this.wonder('move', wait);
+  }
+
+  // Asks the worker for Glint's move, a hint, or the move that decided the game.
+  wonder(what, wait = 0) {
     const id = ++this.asked;
+    clearTimeout(this.musing);
+    clearTimeout(this.waiting);
     this.ready = performance.now() + wait + pause;
-    this.thinking = true;
+    this.thinking = what;
     this.mark();
     this.musing = setTimeout(() => this.onFeel('thinking'), wait);
     if (!this.worker) {
@@ -231,17 +371,60 @@ export class Game {
       };
       this.worker.onerror = () => {
         this.stop();
-        this.line.textContent = 'Glint lost its train of thought. Take back your move.';
+        this.say('Glint lost its thread', 'Take back your move');
       };
     }
-    this.worker.postMessage({ id, played: this.played, level: this.level });
+    // A hint comes from a better player than most of its levels.
+    this.worker.postMessage({ id, what, played: this.played, level: what === 'hint' ? Math.max(3, this.level) : this.level, loser: this.loser });
   }
 
-  answer({ move, score }) {
+  answer({ what, move, score, found }) {
     this.thinking = false;
-    const m = this.game.moves.find(each => text(each) === move), took = this.game.board[to(m)];
+    if (what === 'turning') {
+      this.onFeel('ready');
+      return this.rewind(found);
+    }
+    const m = this.game.moves.find(each => text(each) === move);
+    if (what === 'hint') {
+      this.hint = { m, since: performance.now() };
+      this.onFeel('ready');
+      this.select(from(m));
+      return this.onLook(this.squares.get(to(m)));
+    }
+    const took = this.game.board[to(m)];
     this.go(m);
-    if (!this.over) this.onFeel(score < -250 ? 'worried' : took || this.game.check || score > won - 200 ? 'pleased' : 'ready');
+    if (this.over) return;
+    // It tells once when the game tips over, unless there was something else to say.
+    const outlook = score > won - 200 ? 'sure' : score < -250 ? 'worried' : score > 350 ? 'proud' : '';
+    if (outlook !== this.outlook && outlook && !this.quip) {
+      this.speak(outlook);
+      this.mark();
+    }
+    this.outlook = outlook;
+    this.onFeel(outlook === 'worried' ? 'worried' : took || this.game.check || outlook === 'sure' ? 'pleased' : 'ready');
+  }
+
+  // Shows the board as it was when the game turned.
+  rewind(found) {
+    if (!found) {
+      this.back = { };
+      return this.mark();
+    }
+    const game = new Chess(), find = each => game.moves.find(m => text(m) === each);
+    for (const each of this.played.slice(0, found.index)) game.play(find(each));
+    const better = find(found.better), played = find(this.played[found.index]), name = m => `${names[Math.abs(game.board[from(m)])]} to ${nameOf(to(m))}`;
+    this.back = { game: this.game, last: this.last, told: `${game.turn === this.side ? 'You' : 'Glint'}: ${name(played)}`, better: `Better: ${name(better)}` };
+    game.play(played);
+    Object.assign(this, { game, last: played });
+    this.lay();
+    this.onLook(this.squares.get(to(played)));
+  }
+
+  // Back to how the game ended.
+  forward() {
+    const { game = this.game, last = this.last } = this.back;
+    Object.assign(this, { game, last, back: null });
+    this.lay();
   }
 
   // Where a square is, seen from your side.
@@ -307,7 +490,7 @@ export class Game {
 
   // Shows where the chosen piece can go, the last move, and a king in danger.
   mark() {
-    const { game, selected, last, side } = this, mine = this.mine, check = game.check;
+    const { game, selected, last, side, over } = this, yours = this.loser === -side, mine = this.mine, check = game.check;
     const moves = mine ? game.moves : [], targets = new Set(moves.filter(m => from(m) === selected).map(to)), movable = new Set(moves.map(from));
     for (const [at, button] of this.squares) {
       const piece = game.board[at], [column, row] = this.spot(at), { classList } = button;
@@ -317,6 +500,7 @@ export class Game {
       classList.toggle('target', targets.has(at));
       classList.toggle('prey', targets.has(at) && Boolean(piece));
       classList.toggle('left', Boolean(last) && at === from(last));
+      classList.toggle('advised', at === (this.hint && to(this.hint.m)));
       classList.toggle('danger', check && at === game.kings[game.turn + 1]);
       button.firstChild.textContent = row === 7 ? nameOf(at)[0] : '';
       button.dataset.rank = column === 0 ? nameOf(at)[1] : '';
@@ -326,20 +510,32 @@ export class Game {
     }
     const focus = [...this.squares.values()].find(button => button === document.activeElement) ?? this.squares.get(selected ?? 100);
     focus.tabIndex = 0;
-    for (const [at, man] of this.men) man.classList.toggle('up', at === selected);
-    const { over } = this, yours = game.turn !== side;
+    for (const [at, man] of this.men) {
+      man.classList.toggle('up', at === selected);
+      man.classList.toggle('fallen', Boolean(this.loser) && !this.back?.game && at === game.kings[game.turn + 1]);
+    }
     this.root.classList.toggle('over', Boolean(over));
     this.undo.disabled = this.played.length < (side > 0 ? 1 : 2);
-    this.line.textContent = over === 'checkmate' ? yours ? 'Checkmate. You won!' : 'Checkmate. Glint won' : over ? `Draw: ${draws[over]}`
-      : this.thinking || !mine ? 'Glint is thinking…' : check ? 'You are in check' : last ? `Glint: ${names[Math.abs(game.board[to(last)])]} to ${nameOf(to(last))}` : 'Your turn';
     const lead = [...game.board].reduce((sum, piece) => sum + Math.sign(piece) * side * [0, 1, 3, 3, 5, 9, 0][Math.abs(piece)], 0);
-    this.more.textContent = levels[this.level].name + (lead ? ` · ${lead > 0 ? 'You lead' : 'Glint leads'} by ${Math.abs(lead)}` : '');
+    const { thinking, hint, quip, back } = this, name = m => `${names[Math.abs(game.board[to(m)])]} to ${nameOf(to(m))}`, big = each => each[0].toUpperCase() + each.slice(1);
+    const standing = levels[this.level].name + (lead ? ` · ${lead > 0 ? 'You lead' : 'Glint leads'} by ${Math.abs(lead)}` : '');
+    this.seat.setAttribute('aria-label', over ? back ? 'Back to the end of the game' : 'See where the game turned' : 'Ask Glint for a hint');
+    if (thinking === 'turning') this.say('Glint is thinking back…', standing);
+    else if (back) this.say(back.game ? back.told : 'Nobody slipped', back.better ?? 'It was even until the end');
+    else if (over) this.say(over !== 'checkmate' ? 'It’s a draw' : yours ? 'Checkmate. You won!' : 'Checkmate. Glint won', draws[over] ? `${draws[over]} · Tap Glint to look back` : `${after[yours ? 'won' : 'lost'][this.played.length % 3]} Tap me to look back`);
+    else if (hint) this.say(`Try ${names[Math.abs(game.board[from(hint.m)])]} to ${nameOf(to(hint.m))}`, standing);
+    else if (thinking || !mine) this.say(quip ?? 'Glint is thinking…', standing);
+    else if (last) this.say(quip ?? (check ? 'You are in check' : `Glint: ${name(last)}`), quip ? `${check ? 'Check · ' : ''}${big(name(last))}` : standing);
+    else this.say(quip ?? (check ? 'You are in check' : 'Your turn'), standing);
   }
 
   // Where the star sits: at the corner of the square that Glint moved to.
   get star() {
-    if (!this.last || this.thinking) return null;
-    const box = this.squares.get(to(this.last)).getBoundingClientRect();
+    const { hint, last } = this;
+    if (this.thinking || !hint && !last) return null;
+    // For a hint, it hops between the piece and where to put it.
+    const at = !hint ? to(last) : Math.floor((performance.now() - hint.since) / 1100) % 2 ? to(hint.m) : from(hint.m), box = this.squares.get(at).getBoundingClientRect();
+    if (hint) return { x: box.x + box.width / 2, y: box.y + box.height / 2, size: .3 * box.width };
     return { x: box.right - .14 * box.width, y: box.y + .14 * box.height, size: Math.max(6, .19 * box.width) };
   }
 
@@ -348,7 +544,7 @@ export class Game {
     const { over, side } = this;
     return {
       level: levels[this.level].name, person_plays: side > 0 ? 'white' : 'black', moves_so_far: this.played.join(' ') || 'none',
-      ...over ? { result: over !== 'checkmate' ? `draw, ${draws[over]}` : this.game.turn === side ? 'you won' : 'the person won' } : { turn: this.mine ? 'the person' : 'you' }
+      ...over ? { result: over !== 'checkmate' ? `draw, ${draws[over].toLowerCase()}` : this.loser === side ? 'you won' : 'the person won' } : { turn: this.mine ? 'the person' : 'you' }
     };
   }
 }

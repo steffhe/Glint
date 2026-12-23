@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Chess, choose, judge, levels, text, won } from './wwwroot/chess.js';
+import { Chess, choose, judge, levels, text, turning, won } from './wwwroot/chess.js';
 
 const play = (game, ...moves) => {
   for (const each of moves) assert.ok(game.play(game.moves.find(m => text(m) === each)), each);
@@ -74,4 +74,12 @@ test('answers with a legal move on every level, and leaves the game as it was', 
 test('begins in more than one way', () => {
   const first = new Set(Array.from({ length: 12 }, (_, i) => text(choose(new Chess(), 4, () => i / 12, []).move)));
   assert.ok(first.size > 2, [...first]);
+});
+
+test('finds the move that decided a game', () => {
+  const lost = turning(['e2e4', 'e7e5', 'd1h5', 'b8c6', 'f1c4', 'g8f6', 'h5f7'], -1);
+  assert.equal(lost.index, 5);
+  assert.notEqual(lost.better, 'g8f6');
+  assert.equal(turning(['f2f3', 'e7e5', 'g2g4', 'd8h4'], 1).index, 2);
+  assert.equal(turning(['g1f3', 'g8f6', 'f3g1', 'f6g8', 'g1f3', 'g8f6', 'f3g1', 'f6g8'], 0), null);
 });

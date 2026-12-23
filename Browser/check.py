@@ -648,9 +648,19 @@ def chess(page, name, press, touch):
     expect(square("f3")).to_have_attribute("aria-label", "f3, white knight")
     press("#chess .undo")
     expect(square("g1")).to_have_attribute("aria-label", "g1, white knight")
+    # Tapping Glint gives a hint: the star hops between the piece and its square.
+    press("#chess .seat")
+    expect(line).to_have_text(re.compile("^Try "), timeout=15000)
+    expect(page.locator(f"{squares} .chosen")).to_have_count(1)
+    expect(page.locator(f"{squares} .advised.target")).to_have_count(1)
+    page.wait_for_function("""() => { const at = star(), box = document.querySelector('#chess .advised').getBoundingClientRect();
+        return at.x > box.left && at.x < box.right && at.y > box.top && at.y < box.bottom; }""")
+    page.screenshot(path=f"screens/{name}-chess-hint.png")
+    press("#chess .undo")
     expect(line).to_have_text("Your turn")
     page.wait_for_timeout(900)
     expect(page.locator("#status")).to_have_text("Classic")
+    expect(square("e2")).to_have_attribute("aria-label", "e2, white pawn")
     # Black begins at the top, and Glint makes the first move.
     press("#chess .new")
     page.locator("#new-game [name=level]").select_option("2")
@@ -669,17 +679,49 @@ def chess(page, name, press, touch):
     page.screenshot(path=f"screens/{name}-chess-crown.png")
     press("#crown [value='2']")
     expect(square("b8")).to_have_attribute("aria-label", "b8, white knight")
+    # Glint notices when it loses something big.
+    seed("e2e4 d7d5 g1f3 d8d6 b1c3 d6a3", 1)
+    tap("b2")
+    tap("a3")
+    expect(line).to_have_text(re.compile("queen"))
+    # Check hits the king, and the word shows for a moment.
+    seed("e2e4 e7e5 d1h5 b8c6", 1)
+    tap("h5")
+    tap("f7")
+    expect(page.locator("#chess .shout")).to_be_visible()
+    expect(page.locator("#chess .shout b")).to_have_text("Check!")
+    expect(page.locator("#chess .shout")).to_be_hidden()
     # The shortest way to win.
+    page.evaluate("delete localStorage['glint-chess-record']")
     seed("f2f3 e7e5 g2g4", -1)
     expect(line).to_have_text("Your turn")
     tap("d8")
     tap("h4")
     expect(line).to_have_text("Checkmate. You won!")
     page.wait_for_function("star().burst")
-    page.wait_for_timeout(300)
+    page.wait_for_timeout(900)
     page.screenshot(path=f"screens/{name}-chess-won.png")
+    expect(page.locator("#chess .fallen")).to_have_count(1)
+    expect(page.locator("#chess .shout")).to_be_hidden()
+    page.wait_for_timeout(300)
+    page.screenshot(path=f"screens/{name}-chess-over.png")
+    # Afterwards, Glint looks back at the mistake, and returns to the end.
+    press("#chess .seat")
+    expect(line).to_have_text("Glint: pawn to g4", timeout=15000)
+    expect(page.locator("#chess small")).to_have_text(re.compile("^Better: "))
+    expect(square("d8")).to_have_attribute("aria-label", "d8, black queen")
+    page.wait_for_timeout(700)
+    page.screenshot(path=f"screens/{name}-chess-turn.png")
+    press("#chess .seat")
+    expect(line).to_have_text("Checkmate. You won!")
+    expect(square("h4")).to_have_attribute("aria-label", "h4, black queen")
+    press("#chess .new")
+    expect(page.locator("#new-game .record")).to_have_text("You have won 1 and lost 0")
+    press("#new-game [value=cancel]")
+    # Taking the last move back takes back the victory too.
     press("#chess .undo")
     expect(square("d8")).to_have_attribute("aria-label", "d8, black queen")
+    assert page.evaluate("JSON.parse(localStorage['glint-chess-record'])[0]") == [0, 0, 0]
 
 
 def widgets(page, name, press, gemini):

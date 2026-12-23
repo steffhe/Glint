@@ -421,9 +421,9 @@ const openings = ['e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5a4 g8f6', 'e2e4 e7e5 g1f3 b8c
 
 const mind = new Search();
 
-// Picks a move. The score is how good Glint thinks its own position is after it.
+// Picks a move, on one of the levels or with limits of its own. The score is how good Glint thinks its own position is after it.
 export function choose(game, level, random = Math.random, played = null) {
-  const { depth, slip, time = 4000 } = levels[level], moves = game.moves;
+  const { depth, slip, time = 4000 } = levels[level] ?? level, moves = game.moves;
   if (played) {
     const line = played.join(' '), next = openings.filter(each => each.startsWith(line) && each.length > line.length)
       .map(each => each.slice(line.length).trim().split(' ')[0]);
@@ -457,4 +457,22 @@ export function choose(game, level, random = Math.random, played = null) {
   const tempted = ranked.map(each => ({ ...each, tempting: each.score + slip * random() }));
   const { m, score } = tempted.reduce((best, each) => each.tempting > best.tempting ? each : best);
   return { move: m, score };
+}
+
+// Finds the move that cost the loser the most, and what would have been better. In a draw, it can be anyone's.
+export function turning(played, loser, time = 5000) {
+  const game = new Chess(), quick = { depth: 4, slip: 0, time: Math.min(90, time / (played.length + 1)) }, views = [];
+  // Beyond this, a game is decided anyway.
+  const plain = score => Math.max(-900, Math.min(900, score));
+  for (const each of [...played, null]) {
+    views.push(game.moves.length ? choose(game, quick) : { score: game.check ? -won : 0 });
+    if (each) game.play(game.moves.find(m => text(m) === each));
+  }
+  let worst = { cost: 100 };
+  played.forEach((each, index) => {
+    if (loser && loser !== (index % 2 ? -1 : 1) || text(views[index].move) === each) return;
+    const cost = plain(views[index].score) + plain(views[index + 1].score);
+    if (cost > worst.cost) worst = { cost, index, better: text(views[index].move) };
+  });
+  return worst.better ? worst : null;
 }

@@ -43,7 +43,9 @@ Swipe left or right on the face to go around a clock, Today, music, YouTube, sho
 
 Tap a piece and then a square, or drag the piece. Glint thinks about its answer, the star lands on the square it moved to, and its face shows how it feels about the game. **New game** lets you choose one of five levels and your colour, and the arrow beside it takes your last move back. The game is saved in your browser and goes on after a reload.
 
-Glint plays by itself on your device, without a chess service or an account, so it also works offline once the page has loaded. The rules and its way of thinking are in `chess.js`, which runs in a worker (`thinker.js`), and the board is in `game.js`. In a conversation you can ask how the game is going, but moves are made by touch only.
+Tap Glint for a hint, and the star hops between a good move's piece and its square. When the game is over, tap Glint to see the move that decided it and what would have been better, and once more to go back to the end. **New game** also shows how many games you have won and lost on each level, and turns the board's sounds on and off. The board is silent while Glint listens to you.
+
+Glint plays by itself on your device, without a chess service or an account, so it also works offline once the page has loaded. The rules and its way of thinking are in `chess.js`, which runs in a worker (`thinker.js`), and the board is in `game.js`. `sound.js` makes the sounds. In a conversation you can ask how the game is going, but moves are made by touch only.
 
 ### Glint speaks up
 

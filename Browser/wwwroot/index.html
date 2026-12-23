@@ -317,7 +317,9 @@
     <form method="dialog">
       <h2 id="new-game-title">New game</h2>
       <label>How good should Glint be? <select name="level"></select></label>
+      <p class="record" role="status"></p>
       <label>You play <select name="side"><option value="1">White, and begin</option><option value="-1">Black</option></select></label>
+      <label class="switch"><input type="checkbox" name="sound"> Sounds from the board</label>
       <div class="actions">
         <button type="submit" value="start" class="primary">Start</button>
         <button type="submit" value="cancel">Cancel</button>
