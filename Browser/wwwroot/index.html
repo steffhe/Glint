@@ -158,8 +158,8 @@
       <p>Your voice is sent to Google Gemini while you talk. The passcode is saved on this device.</p>
       <label>Passcode <input id="passcode" type="password" autocomplete="current-password" required></label>
       <div class="actions">
-        <button type="submit" value="cancel" formnovalidate>Cancel</button>
         <button type="submit" value="talk" class="primary">Talk</button>
+        <button type="submit" value="cancel" formnovalidate>Cancel</button>
       </div>
     </form>
   </dialog>
@@ -175,8 +175,8 @@
       <p>Anyone with a link can read that calendar, so don’t paste it anywhere else.</p>
       <label>Passcode <input name="passcode" type="password" autocomplete="current-password" required></label>
       <div class="actions">
-        <button type="submit" value="cancel" formnovalidate>Cancel</button>
         <button type="submit" value="show" class="primary">Show my events</button>
+        <button type="submit" value="cancel" formnovalidate>Cancel</button>
       </div>
     </form>
   </dialog>
@@ -191,8 +191,8 @@
       </ol>
       <label>Passcode <input name="passcode" type="password" autocomplete="current-password" required></label>
       <div class="actions">
-        <button type="submit" value="cancel" formnovalidate>Cancel</button>
         <button type="submit" value="show" class="primary">Show my work</button>
+        <button type="submit" value="cancel" formnovalidate>Cancel</button>
       </div>
     </form>
   </dialog>
@@ -210,8 +210,8 @@
       <h2 id="todo-title">Add to-do</h2>
       <label>What do you need to do? <input maxlength="80" autocomplete="off"></label>
       <div class="actions">
-        <button type="submit" value="cancel">Cancel</button>
         <button type="submit" value="add" class="primary">Add</button>
+        <button type="submit" value="cancel">Cancel</button>
       </div>
     </form>
   </dialog>
@@ -223,6 +223,33 @@
       <div class="actions">
         <button type="submit" value="save" class="primary">Save</button>
         <button type="submit" value="remove" formnovalidate>Remove</button>
+        <button type="submit" value="cancel" formnovalidate>Cancel</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="search" aria-labelledby="search-title">
+    <form method="dialog">
+      <h2 id="search-title">Search YouTube</h2>
+      <label>What do you want to watch? <input type="search" enterkeyhint="search" maxlength="100" pattern=".*\S.*" autocomplete="off" required></label>
+      <p class="credit">Results come from YouTube. <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube’s terms</a> and <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google’s privacy policy</a> apply.</p>
+      <div class="actions">
+        <button type="submit" value="search" class="primary">Search</button>
+        <button type="submit" value="cancel" formnovalidate>Cancel</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="connect-youtube" aria-labelledby="connect-youtube-title">
+    <form method="dialog">
+      <h2 id="connect-youtube-title">YouTube search</h2>
+      <p>Searching needs a free key from Google. Your Cloudflare Worker keeps it, and only the passcode opens it.</p>
+      <ol>
+        <li>In Google Cloud, enable the <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">YouTube Data API v3</a>.</li>
+        <li>Create an <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">API key</a> in the same project, and restrict it to that API.</li>
+        <li>In <a href="https://dash.cloudflare.com/" target="_blank" rel="noopener">Cloudflare</a>, open <b>glint-voice</b>, then <b>Settings</b>. Under <b>Variables and Secrets</b>, add it as a secret named <code>YOUTUBE_API_KEY</code>.</li>
+      </ol>
+      <label>Passcode <input type="password" autocomplete="current-password" required></label>
+      <div class="actions">
+        <button type="submit" value="connect" class="primary">Continue</button>
         <button type="submit" value="cancel" formnovalidate>Cancel</button>
       </div>
     </form>

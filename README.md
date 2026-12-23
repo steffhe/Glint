@@ -20,7 +20,7 @@ Swipe left or right on the face to go around a clock, Today, music, YouTube, sho
 - **Timer** is above the clock. Swipe down, set the minutes and tap the drop to start or pause it. It empties as time runs out, and then Glint looks surprised and rings. Keep the page open, because a phone may not ring from a closed page or with the screen off.
 - **Today** shows the weather, your next event and a to-do list. Tap a to-do to tick it off. The list is saved in your browser. Swipe up for departures from your stop in Norway, which you choose by tapping the weather. Swipe down for trains from another station. Its list shows only trains, so buses that replace them are left out.
 - **Music** controls [Spotify](#spotify), or plays audio files you choose from your device. The files are never uploaded, and you choose them again after a reload. Swipe down for volume, shuffle and repeat, and swipe up for your playlists or files. The up and down arrow keys work too, here and on the clock.
-- **YouTube** plays videos and playlists you save by pasting their links. Hold one to change or remove it. The list is saved in your browser. YouTube's own player opens as a plain rectangle, because [its rules](https://developers.google.com/youtube/terms/required-minimum-functionality) don't allow anything to cover it, and it may show ads. Some owners don't allow their videos outside YouTube, so there is a link to open them there. Music pauses when a video starts.
+- **YouTube** finds videos when you [add a key](#youtube-search), and plays videos and playlists you save by pasting their links. Hold a result to save it, or a saved one to change or remove it. The list is saved in your browser. YouTube's own player opens in a plain screen, because [its rules](https://developers.google.com/youtube/terms/required-minimum-functionality) don't allow anything to cover it, and it may show ads. Some owners don't allow their videos outside YouTube, so there is a link to open them there. Music pauses when a video starts.
 - **Shortcuts** holds up to six web links, saved in your browser. Hold one, or right-click it, to change or remove it.
 - **GitHub** shows [your contributions](#your-github). Swipe up for the latest builds and for open pull requests, and tap one to open it.
 
@@ -60,6 +60,17 @@ The Worker you set up for [Talk](#real-conversation) can also keep a read-only G
 3. In Glint, swipe right from the face and press **Connect GitHub**.
 
 A build is the newest commit with GitHub Actions runs in each of the six repositories you pushed to last. Requests for your review come before your own pull requests. A fine-grained token covers one account or organization, and a company may have to approve it. Glint asks every two minutes while you look, or every minute while something builds. The Worker stores nothing and can't change anything on GitHub with this token.
+
+### YouTube search
+
+Pasted links work without any setup. To search as well, let the Worker you set up for [Talk](#real-conversation) keep a free key, which the same passcode opens:
+
+1. In Google Cloud, enable the [YouTube Data API v3](https://console.cloud.google.com/apis/library/youtube.googleapis.com).
+2. Create an [API key](https://console.cloud.google.com/apis/credentials) in the same project, and restrict it to that API.
+3. In the Worker's **Settings**, under **Variables and Secrets**, add it as a secret named `YOUTUBE_API_KEY`.
+4. In Glint, open the YouTube page and press **Search YouTube**.
+
+Google allows [100 searches a day](https://developers.google.com/youtube/data/determine_quota_cost). The Worker sends Google your search and your country, and stores nothing. Only videos that may play outside YouTube show up. [YouTube's terms](https://www.youtube.com/t/terms) and [Google's privacy policy](https://policies.google.com/privacy) apply.
 
 The text is set in [Barlow](https://github.com/jpt/barlow) (SIL Open Font License): Condensed Bold for headings, SemiBold for values and times, Medium for the interface and Regular for descriptions. It is part of the site in `Browser/wwwroot/fonts`. The clock's digits are drawn as lines, so they can bend into each other.
 

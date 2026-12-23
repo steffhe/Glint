@@ -2,6 +2,15 @@ import { Pager } from './pager.js';
 import { onHold } from './shortcuts.js';
 
 const key = 'glint-youtube', perPage = 4, limit = 40;
+const problems = {
+  passcode: 'That passcode didn’t work.',
+  attempts: 'Too many tries. Wait a minute.',
+  setup: 'The voice server needs its passcode.',
+  missing: 'Cloudflare has no YouTube key yet.',
+  quota: 'No searches left today.',
+  youtube: 'YouTube refused the search. Check the key.',
+  server: 'Couldn’t reach YouTube.'
+};
 const make = (tag, className = '', text = '') => Object.assign(document.createElement(tag), { className, textContent: text });
 
 // Finds the video or playlist in a YouTube link. Mixes and Watch Later belong to an account and can't be embedded.
@@ -33,12 +42,17 @@ export function links({ video, list, start }) {
   };
 }
 
-// Videos and playlists you saved. One opens as a plain rectangle, because nothing may cover YouTube's player.
+// YouTube's search answers in HTML, such as &amp; for an ampersand.
+const plain = html => new DOMParser().parseFromString(html, 'text/html').body.textContent;
+
+// Videos and playlists you saved, or the ones a search found. One opens in a plain screen,
+// because nothing may cover YouTube's player.
 export class YouTube {
   playing = false;
+  found = null;  // What the search for `query` gave. Until then, your own videos show.
 
-  constructor(root, dialog, tv, stage, { enabled, onPlay, onChange }) {
-    Object.assign(this, { root, dialog, tv, onPlay, onChange, levels: root.querySelector('.levels') });
+  constructor(root, { dialog, searchDialog, connectDialog, tv }, stage, { server, enabled, onPlay, onChange, onNote }) {
+    Object.assign(this, { root, dialog, searchDialog, connectDialog, tv, server, onPlay, onChange, onNote, levels: root.querySelector('.levels') });
     try { this.videos = JSON.parse(localStorage.getItem(key)); } catch { /* Start over. */ }
     if (!Array.isArray(this.videos)) this.videos = [];
     const form = dialog.querySelector('form'), { name, url } = form.elements;
@@ -61,6 +75,17 @@ export class YouTube {
         if (!entry.name || !entry.video && !entry.thumb) this.describe(entry);
       }
       this.save();
+      if (this.found) this.onNote('Saved to your videos');
+    };
+    searchDialog.querySelector('form').onsubmit = e => {
+      if (e.submitter?.value !== 'cancel') this.search(searchDialog.querySelector('input').value.trim());
+    };
+    connectDialog.querySelector('form').onsubmit = e => {
+      if (e.submitter?.value === 'cancel') return;
+      localStorage.setItem('glint-passcode', connectDialog.querySelector('input').value);
+      localStorage.setItem('glint-youtube-search', 'on');
+      // This dialog has to close first.
+      setTimeout(() => this.ask());
     };
     tv.querySelector('button').onclick = () => this.close();
     this.pager = new Pager(stage, {
@@ -92,21 +117,89 @@ export class YouTube {
     }
   }
 
+  // Searching needs the voice server, which keeps the key and wants the passcode.
+  ask() {
+    if (!localStorage.getItem('glint-youtube-search') || !localStorage.getItem('glint-passcode')) {
+      this.connectDialog.querySelector('input').value = localStorage.getItem('glint-passcode') ?? '';
+      this.connectDialog.showModal();
+      return;
+    }
+    const input = this.searchDialog.querySelector('input');
+    input.value = this.found ? this.query : '';
+    this.searchDialog.showModal();
+    input.select();
+  }
+
+  async search(query) {
+    const turn = this.turn = {};
+    this.query = query;
+    this.show([]);
+    let problem;
+    try {
+      const response = await fetch(new URL('videos', this.server), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ passcode: localStorage.getItem('glint-passcode'), search: query })
+      });
+      const answer = await response.json();
+      if (turn !== this.turn) return;
+      if (response.ok) {
+        this.turn = null;
+        this.show(answer.videos.map(({ video, name }) => ({ video, name: plain(name).slice(0, 100) })));
+        this.onNote();
+        return;
+      }
+      problem = answer.error;
+    } catch (error) {
+      if (turn !== this.turn) return;
+      console.warn('YouTube search', error);
+      problem = 'server';
+    }
+    if (problem === 'passcode') localStorage.removeItem('glint-passcode');
+    if (problem === 'passcode' || problem === 'missing') localStorage.removeItem('glint-youtube-search');
+    this.show(null);
+    this.onNote(problems[problem] ?? problems.server);
+  }
+
+  show(found) {
+    if (!found) this.turn = null;
+    this.found = found;
+    this.draw();
+    this.home();
+    this.onChange();
+  }
+
+  // The same line starts a search, shows what you searched for and leads back to your videos.
+  line() {
+    const line = make('div', 'find'), button = make('button');
+    button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></svg>';
+    button.append(make('span', '', this.found ? this.query : 'Search YouTube'));
+    button.onclick = () => this.ask();
+    line.append(button);
+    if (this.found) {
+      const back = make('button', 'back', 'Saved');
+      back.setAttribute('aria-label', 'Back to your saved videos');
+      back.onclick = () => this.show(null);
+      line.append(back);
+    }
+    return line;
+  }
+
   draw() {
-    const tiles = this.videos.map((video, index) => this.tile(video, index));
-    if (tiles.length < limit) {
-      const add = make('button', 'add', tiles.length ? '+ Add' : 'Add a video');
+    const tiles = (this.found ?? this.videos).map((video, index) => this.tile(video, index));
+    if (!this.found && tiles.length < limit) {
+      const add = make('button', 'add', tiles.length ? '+ Add' : 'Paste a link');
       add.onclick = () => this.edit(this.videos.length);
       tiles.push(add);
     }
     const pages = [];
-    for (let i = 0; i < tiles.length; i += perPage) {
-      const page = make('div', 'panel videos'), grid = make('div');
+    for (let i = 0; i === 0 || i < tiles.length; i += perPage) {
+      const page = make('div', 'panel videos'), grid = make('div', 'tiles');
       page.setAttribute('role', 'group');
       page.setAttribute('aria-label', 'Videos');
       grid.append(...tiles.slice(i, i + perPage));
-      if (!this.videos.length) page.append(make('h3', '', 'What do you want to watch?'));
-      page.append(grid);
+      if (!this.found && !this.videos.length) page.append(make('h3', '', 'What do you want to watch?'));
+      if (this.server) page.append(this.line());
+      page.append(tiles.length ? grid : make('p', '', this.turn ? 'Searching…' : 'Nothing found'));
       pages.push(page);
     }
     this.root.querySelectorAll('.panel').forEach(page => page.remove());
@@ -128,15 +221,20 @@ export class YouTube {
     button.title = name;
     button.append(picture, make('span', '', name));
     button.onclick = () => this.play(entry, name);
-    onHold(button, () => { if (!this.dialog.open) this.edit(index); });
+    onHold(button, () => { if (this.dialog.open) return;
+      if (!this.found) this.edit(index);
+      else if (this.videos.length < limit) this.edit(this.videos.length, entry);
+      else this.onNote('Your list is full');
+    });
     return button;
   }
 
-  edit(index) {
-    const entry = this.videos[index], form = this.dialog.querySelector('form'), { name, url } = form.elements;
+  // A video that isn't saved yet can come from a search.
+  edit(index, found) {
+    const saved = this.videos[index], entry = saved ?? found, form = this.dialog.querySelector('form'), { name, url } = form.elements;
     this.editing = index;
-    this.dialog.querySelector('h2').textContent = entry ? 'Change video' : 'Add a video';
-    form.querySelector('[value=remove]').hidden = !entry;
+    this.dialog.querySelector('h2').textContent = saved ? 'Change video' : found ? 'Save this video' : 'Add a video';
+    form.querySelector('[value=remove]').hidden = !saved;
     name.value = entry?.name ?? '';
     url.value = entry ? links(entry).watch : '';
     url.setCustomValidity('');

@@ -36,7 +36,7 @@ const hints = [$('hint').textContent, 'Swipe up for the calendar · Down for a t
 // The line at the bottom belongs to the open page until something more urgent needs it.
 function say(message, problem) {
   const empty = pager.page === music && !player.source || pager.page === code && !github.data || pager.page === video && !youtube.videos.length;
-  $('hint').textContent = message || (empty ? 'Swipe for more' : hints[pager.page]);
+  $('hint').textContent = message || (pager.page === video && youtube.found?.length ? 'Hold a video to save it' : empty ? 'Swipe for more' : hints[pager.page]);
   $('hint').classList.toggle('resting', !message);
   $('hint').classList.toggle('problem', Boolean(problem));
 }
@@ -302,8 +302,10 @@ function connect() {
     enabled: () => pager?.page === todayPage
   });
   new Shortcuts($('shortcuts'), $('shortcut'));
-  youtube = new YouTube($('youtube'), $('video'), $('tv'), $('stage'), {
-    enabled: () => pager?.page === video,
+  youtube = new YouTube($('youtube'), {
+    dialog: $('video'), searchDialog: $('search'), connectDialog: $('connect-youtube'), tv: $('tv')
+  }, $('stage'), {
+    server: voiceServer, onNote: note, enabled: () => pager?.page === video,
     onChange: () => { if (pager.page === video && $('hint').classList.contains('resting')) say(); },
     onPlay: () => {
       player.hush();

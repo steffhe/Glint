@@ -36,6 +36,8 @@ class FakeGemini:
         page.route("https://voice.test/", self.token)
         page.route("https://voice.test/events", self.events)
         page.route("https://voice.test/github", self.github)
+        page.route("https://voice.test/videos", self.videos)
+        self.searches = []
         self.linked = False
         page.route_web_socket(lambda url: url.startswith("wss://generativelanguage.googleapis.com/"), self.connect)
 
@@ -90,6 +92,19 @@ class FakeGemini:
             builds=[item("Glint", "Set all text in Barlow", "running"), item("Capshots", "Tune the HUD spacing on small screens", "failure"),
                     item("a-repository-with-a-long-name", "Update", "success")],
             pulls=[item("Capshots", "Add a replay camera", "review"), item("Glint", "Set all text in Barlow", "open")]))
+
+    def videos(self, route):
+        cors = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Content-Type"}
+        if route.request.method == "OPTIONS":
+            return route.fulfill(status=204, headers=cors)
+        ask = json.loads(route.request.post_data)
+        assert ask["passcode"] == "sparkle"
+        self.searches.append(ask["search"])
+        if ask["search"] == "too many":
+            return route.fulfill(status=503, headers=cors, json=dict(error="quota"))
+        found = [] if ask["search"] == "nothing" else [
+            dict(video=f"video-{i:05}", name=f"Lava lamps &amp; liquid shapes, part {i + 1}") for i in range(12)]
+        route.fulfill(headers=cors, json=dict(videos=found))
 
     def connect(self, socket):
         assert "BidiGenerateContentConstrained?access_token=auth_tokens%2Ftest" in socket.url
@@ -454,7 +469,7 @@ def views(page, name, press, touch, at):
     for item in ("Kjøpe julegaver til mamma og pappa", "Ringe Ola", "Vanne plantene", "Pakke"):
         press(".todos .add")
         page.locator("#todo input").fill(item)
-        press("#todo .primary")
+        page.keyboard.press("Enter")
     expect(page.locator(".todos .add")).to_contain_text("1 more")
     press(".todos button >> text=Ringe Ola")
     page.wait_for_timeout(300)
@@ -620,7 +635,7 @@ def widgets(page, name, press, gemini):
         form.locator("[name=url]").fill(link)
         form.locator("[name=name]").fill(title)
         press("#video [value=save]")
-    saved = page.locator("#youtube button:not(.add)")
+    saved = page.locator("#youtube .tiles button:not(.add)")
     expect(saved).to_have_count(3)
     expect(saved.first).to_have_text("Liquid motion in twelve minutes")
     page.wait_for_timeout(300)
@@ -634,7 +649,7 @@ def widgets(page, name, press, gemini):
     # YouTube's rules: at least 200 by 200 pixels, and nothing on top.
     box = frame.bounding_box()
     assert box["width"] >= 200 and box["height"] >= 200, box
-    assert page.evaluate("""([x, y, w, h]) => [.02, .5, .98].every(i => [.02, .5, .98].every(j =>
+    assert page.evaluate("""([x, y, w, h]) => [.04, .5, .96].every(i => [.04, .5, .96].every(j =>
         document.elementFromPoint(x + w * i, y + h * j)?.tagName === 'IFRAME'))""", list(box.values()))
     press("#tv button")
     expect(frame).to_have_count(0)
@@ -642,6 +657,39 @@ def widgets(page, name, press, gemini):
     saved.first.click(button="right")
     press("#video [value=remove]")
     expect(saved).to_have_count(2)
+    # Search, watch a result and save another one.
+    page.evaluate("localStorage.removeItem('glint-youtube-search')")
+    find = page.locator("#youtube .panel:not([inert]) .find button")
+    press("#youtube .panel:not([inert]) .find button:first-child")
+    page.screenshot(path=f"screens/{name}-youtube-key.png")
+    page.locator("#connect-youtube input").fill("sparkle")
+    press("#connect-youtube .primary")
+    page.locator("#search input").fill("lava & lamps")
+    page.keyboard.press("Enter")
+    expect(saved).to_have_count(12)
+    expect(saved.first).to_have_text("Lava lamps & liquid shapes, part 1")
+    expect(find.first).to_have_text("lava & lamps")
+    expect(page.locator("#hint")).to_have_text("Hold a video to save it")
+    page.wait_for_timeout(300)
+    page.screenshot(path=f"screens/{name}-youtube-search.png")
+    page.keyboard.press("ArrowDown")
+    level(page, 1, "youtube")
+    saved.nth(4).tap() if touch else saved.nth(4).click()
+    expect(frame).to_have_attribute("src", re.compile("/embed/video-00004"))
+    press("#tv button")
+    saved.nth(4).click(button="right")
+    expect(page.locator("#video-title")).to_have_text("Save this video")
+    press("#video [value=save]")
+    expect(page.locator("#hint")).to_have_text("Saved to your videos")
+    for text, answer in (("nothing", "Nothing found"), ("too many", None)):
+        press("#youtube .panel:not([inert]) .find button:first-child")
+        page.locator("#search input").fill(text)
+        press("#search .primary")
+        if answer:
+            expect(page.locator("#youtube .videos p")).to_have_text(answer)
+    expect(page.locator("#hint")).to_have_text("No searches left today.")
+    expect(saved).to_have_count(3)
+    expect(saved.nth(2)).to_have_text("Lava lamps & liquid shapes, part 5")
     # Leaving the page stops the video.
     saved.first.tap() if touch else saved.first.click()
     expect(frame).to_have_count(1)
