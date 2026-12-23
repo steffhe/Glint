@@ -1,4 +1,5 @@
 import { Pager } from './pager.js';
+import { hour } from './clock.js';
 import { findStops, departures, weather, summary } from './travel.js';
 
 const todoKey = 'glint-todo', stopKey = 'glint-stop', stationKey = 'glint-station';
@@ -26,7 +27,6 @@ export class Today {
     this.sky = root.querySelector('.sky');
     this.upcoming = root.querySelector('.upcoming');
     this.list = root.querySelector('.todos');
-    this.hour = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
     this.weekday = new Intl.DateTimeFormat(undefined, { weekday: 'short' });
     this.short = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' });
     const todos = read(todoKey), saved = key => {
@@ -178,7 +178,7 @@ export class Today {
     const now = new Date(), days = (new Date(start.getFullYear(), start.getMonth(), start.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000;
     if (start <= now) return allDay ? 'Today' : 'Now';
     const day = days < .5 ? '' : days < 6.5 ? this.weekday.format(start) : this.short.format(start);
-    return allDay || days >= 6.5 ? day : `${day} ${this.hour.format(start)}`.trim();
+    return allDay || days >= 6.5 ? day : `${day} ${hour.format(start)}`.trim();
   }
 
   save() {
@@ -227,9 +227,11 @@ export class Today {
   }
 
   departures(place, known, calls, trains, now) {
-    const page = make('div', 'panel board'), stop = make('button', 'stop', place?.name ?? (trains ? 'Choose your train station' : 'Choose your stop'));
+    const kind = trains ? 'Trains' : 'Departures', page = make('div', 'panel board');
+    const stop = make('button', 'stop', place ? `${kind} · ${place.name}` : trains ? 'Choose your train station' : 'Choose your stop');
+    stop.title = place?.name ?? '';
     page.setAttribute('role', 'group');
-    page.setAttribute('aria-label', trains ? 'Trains' : 'Departures');
+    page.setAttribute('aria-label', kind);
     stop.onclick = () => this.chooseStop(trains);
     page.append(stop, ...calls.map(call => this.row(call, now)));
     if (place && !calls.length) page.append(make('p', '', !known ? 'Finding departures…' : trains ? 'No trains in the next day' : 'No departures today'));
@@ -240,7 +242,7 @@ export class Today {
     const row = make('div', 'call'), minutes = Math.floor((at - now) / 60000);
     const badge = make('b', '', line);
     badge.dataset.mode = mode;
-    const time = make('span', live ? 'live' : '', cancelled ? 'Cancelled' : minutes < 1 ? 'Now' : minutes < 15 ? `${minutes} min` : this.hour.format(at));
+    const time = make('span', live ? 'live' : '', cancelled ? 'Cancelled' : minutes < 1 ? 'Now' : minutes < 15 ? `${minutes} min` : hour.format(at));
     row.classList.toggle('cancelled', cancelled);
     row.title = to;
     row.append(badge, make('span', '', to), time);

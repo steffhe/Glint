@@ -13,7 +13,7 @@ internal static class Preview
         Directory.CreateDirectory(folder);
         var buddy = new Companion();
         var motion = new Expression(new Random(7));
-        var face = new Face(buddy, motion) { Bare = true };
+        var face = new Face(buddy, motion);
         var size = new Size(960, 540);
         face.Measure(size);
         face.Arrange(new Rect(size));

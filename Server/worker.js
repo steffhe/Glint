@@ -1,6 +1,6 @@
 // Trades a passcode for a short-lived Gemini Live token, so the API key never
 // reaches the browser. Audio goes straight from the page to Google, not through here.
-// The same passcode opens the calendars and GitHub, whose private links and token stay here too.
+// The same passcode opens the calendars, GitHub and YouTube's search, whose links and keys stay here too.
 
 const persona = `You are Glint, a small desk companion with an expressive animated face.
 You are warm, curious and a little playful. You are talking out loud, so answer in one to
@@ -52,13 +52,15 @@ export default {
     const address = request.headers.get('CF-Connecting-IP') ?? 'unknown';
     if (!(await env.ATTEMPTS.limit({ key: address })).success) return reply(429, { error: 'attempts' });
 
-    const { passcode, handle, calendar } = await request.json().catch(() => null) ?? {};
+    const { passcode, handle, calendar, search } = await request.json().catch(() => null) ?? {};
     if (typeof passcode !== 'string' || !(await same(passcode, env.PASSCODE)))
       return reply(401, { error: 'passcode' });
 
     const { pathname } = new URL(request.url);
     if (pathname === '/github')
       return env.GITHUB_TOKEN ? github(env.GITHUB_TOKEN.trim(), reply) : reply(404, { error: 'missing' });
+    if (pathname === '/videos')
+      return env.YOUTUBE_API_KEY ? videos(env.YOUTUBE_API_KEY.trim(), search, request.cf?.country, reply) : reply(404, { error: 'missing' });
     if (pathname === '/events') {
       const link = calendar === 'google' ? env.GOOGLE_CALENDAR : calendar === 'outlook' && env.OUTLOOK_CALENDAR;
       return link ? events(link, headers, reply) : reply(404, { error: 'missing' });
@@ -93,6 +95,29 @@ async function events(link, headers, reply) {
     console.error('A calendar link could not be opened');
   }
   return reply(502, { error: 'calendar' });
+}
+
+// Finds videos that may play outside YouTube, and in your country.
+async function videos(key, search, country, reply) {
+  const text = typeof search === 'string' ? search.trim().slice(0, 100) : '';
+  if (!text) return reply(400, { error: 'search' });
+  const query = new URLSearchParams({
+    part: 'snippet', type: 'video', videoEmbeddable: 'true', videoSyndicated: 'true', maxResults: '12', q: text,
+    ...(/^(?!XX)[A-Z]{2}$/.test(country) && { regionCode: country }),
+  });
+  try {
+    const response = await fetch(`https://youtube.googleapis.com/youtube/v3/search?${query}`, { headers: { 'x-goog-api-key': key } });
+    const answer = await response.json();
+    if (response.ok) return reply(200, {
+      videos: (answer.items ?? []).filter(({ id }) => id?.videoId).map(({ id, snippet }) => ({ video: id.videoId, name: snippet.title })),
+    });
+    const reason = answer.error?.errors?.[0]?.reason;
+    console.error('YouTube refused a search', response.status, reason);
+    if (response.status === 429 || /quota|limit/i.test(reason)) return reply(503, { error: 'quota' });
+  } catch (error) {
+    console.error('YouTube search failed', error.message);
+  }
+  return reply(502, { error: 'youtube' });
 }
 
 // Only this fixed question can be asked. A token that lacks a permission leaves its part empty.

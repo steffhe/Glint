@@ -68,7 +68,7 @@ internal sealed class Simulator : Window
     {
         Title = "Glint";
         Width = 720; Height = 540; MinWidth = 480; MinHeight = 330;
-        Background = new SolidColorBrush(Color.Parse("#111925"));
+        Background = ink;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         face = new Face(buddy);
         header.Children.Add(status);
@@ -140,9 +140,6 @@ internal sealed class Simulator : Window
         bool entering = header.IsVisible;
         if (entering) previous = WindowState;
         header.IsVisible = controls.IsVisible = !entering;
-        face.Bare = entering;
-        face.InvalidateVisual();
-        Background = entering ? ink : new SolidColorBrush(Color.Parse("#111925"));
         WindowState = entering ? WindowState.FullScreen : previous;
         face.Focus();
     }

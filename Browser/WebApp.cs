@@ -80,14 +80,13 @@ public sealed partial class WebApp : Application
     }
 
     [JSExport]
-    public static void Options(bool reduced, bool bare)
+    public static void Options(bool reduced)
     {
         face.Reduced = reduced;
-        face.Bare = bare;
         lastRevision = -1;
     }
 
-    // How far the face has slid out of the visor, as a share of its width.
+    // How far the face has slid off the screen, as a share of its width.
     [JSExport]
     public static void Slide(double offset) => face.Slide = offset;
 

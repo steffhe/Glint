@@ -7,6 +7,7 @@ import { Today } from './today.js';
 import { Player } from './player.js';
 import { Shortcuts } from './shortcuts.js';
 import { GitHub } from './github.js';
+import { YouTube } from './youtube.js';
 
 const $ = id => document.getElementById(id);
 const choices = [...document.querySelectorAll('[data-mood]')];
@@ -14,11 +15,11 @@ const touch = $('touch');
 const exit = $('exit');
 const loading = $('loading');
 const preference = matchMedia('(prefers-reduced-motion: reduce)');
-let reduced = preference.matches, bare = false, api, frame, last, exitTimer, pager, clock, nightClock, calendar, timer, today, player, github;
+let reduced = preference.matches, bare = false, api, frame, last, exitTimer, pager, clock, nightClock, calendar, timer, today, player, github, youtube;
 
 function options() {
-  api.Options(reduced, bare);
-  for (const each of [pager, calendar.pager, today.pager, player.pager, github.pager]) {
+  api.Options(reduced);
+  for (const each of [pager, calendar.pager, today.pager, player.pager, youtube.pager, github.pager]) {
     each.reduced = reduced;
     if (reduced) each.jump();
   }
@@ -30,12 +31,12 @@ function options() {
 // The microphone feeds a volume meter in this tab. Audio is never recorded or sent.
 let mic;
 const samples = new Float32Array(2048);
-const hints = [$('hint').textContent, 'Swipe up for the calendar · Down for a timer', 'Swipe up for departures · Down for trains', 'Swipe up for a list · Down for volume', 'Hold a shortcut to change it', 'Swipe up for builds and pull requests'];
+const hints = [$('hint').textContent, 'Swipe up for the calendar · Down for a timer', 'Swipe up for departures · Down for trains', 'Swipe up for a list · Down for volume', 'Hold a video to change it', 'Hold a shortcut to change it', 'Swipe up for builds and pull requests'];
 
 // The line at the bottom belongs to the open page until something more urgent needs it.
 function say(message, problem) {
-  const empty = pager.page === music && !player.source || pager.page === code && !github.data;
-  $('hint').textContent = message || (empty ? 'Swipe for more' : hints[pager.page]);
+  const empty = pager.page === music && !player.source || pager.page === code && !github.data || pager.page === video && !youtube.videos.length;
+  $('hint').textContent = message || (pager.page === video && youtube.found?.length ? 'Hold a video to save it' : empty ? 'Swipe for more' : hints[pager.page]);
   $('hint').classList.toggle('resting', !message);
   $('hint').classList.toggle('problem', Boolean(problem));
 }
@@ -185,6 +186,7 @@ function animate(time) {
   player.pager.step(dt);
   calendar.step(dt);
   today.pager.step(dt);
+  youtube.pager.step(dt);
   github.pager.step(dt);
   timer.step(dt, reduced);
   if (night) nightClock.step(dt, true);
@@ -212,7 +214,10 @@ function revealExit() {
   }, 2800);
 }
 
-function faceOnly(enabled) {
+const canFill = document.fullscreenEnabled;
+
+// Either the whole screen or only this window.
+function faceOnly(enabled, full = true) {
   if (!enabled && night) return nightOff();
   bare = enabled;
   document.body.classList.toggle('bare', bare);
@@ -220,7 +225,7 @@ function faceOnly(enabled) {
   if (bare) {
     revealExit();
     // An embedded browser may allow only the in-page version.
-    document.documentElement.requestFullscreen?.().catch(() => {});
+    if (full) document.documentElement.requestFullscreen?.().catch(() => {});
   } else {
     clearTimeout(exitTimer);
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
@@ -274,7 +279,7 @@ function timeUp() {
   noted = true;
 }
 
-const clockPage = 1, todayPage = 2, music = 3, code = 5;
+const clockPage = 1, todayPage = 2, music = 3, video = 4, code = 6;
 
 // A widget's problem stays until it is solved or you leave the page.
 let noted = false;
@@ -297,14 +302,24 @@ function connect() {
     enabled: () => pager?.page === todayPage
   });
   new Shortcuts($('shortcuts'), $('shortcut'));
+  youtube = new YouTube($('youtube'), {
+    dialog: $('video'), searchDialog: $('search'), connectDialog: $('connect-youtube'), tv: $('tv')
+  }, $('stage'), {
+    server: voiceServer, onNote: note, enabled: () => pager?.page === video,
+    onChange: () => { if (pager.page === video && $('hint').classList.contains('resting')) say(); },
+    onPlay: () => {
+      player.hush();
+      if (mic) micOff();
+    }
+  });
   github = new GitHub($('github'), $('connect-github'), $('stage'), {
     server: voiceServer, enabled: () => pager?.page === code, onNote: note
   });
   const dots = [...$('pages').children];
   dots.forEach((dot, index) => dot.onclick = () => pager.go(index));
   pager = new Pager($('stage'), {
-    loop: true, enabled: () => !night, size: () => $('screen').clientWidth,
-    pages: [touch, $('clock'), $('today'), $('player'), $('shortcuts'), $('github')], dots,
+    loop: true, enabled: () => !night && !youtube.playing, size: () => $('screen').clientWidth,
+    pages: [touch, $('clock'), $('today'), $('player'), $('youtube'), $('shortcuts'), $('github')], dots,
     // The face is drawn on a canvas, which slides its own contents.
     onPlace: (index, offset) => index === 0 && (api.Slide(offset), true),
     onPage: page => {
@@ -315,6 +330,8 @@ function connect() {
       if (player.shown && $('player').style.visibility === 'hidden') player.home();
       if (page === clockPage && $('clock').style.visibility === 'hidden') calendar.home();
       if (page === todayPage && $('today').style.visibility === 'hidden') today.home();
+      youtube.close();
+      if (page === video && $('youtube').style.visibility === 'hidden') youtube.home();
       github.shown = page === code;
       if (github.shown && $('github').style.visibility === 'hidden') github.home();
       today.look();
@@ -350,7 +367,9 @@ function connect() {
   document.addEventListener('visibilitychange', () => { if (document.hidden && talk?.ready) talk.stop(); });
   // The browser lets the screen sleep again when you leave the tab.
   document.addEventListener('visibilitychange', () => { if (!document.hidden && night) stayAwake(); });
+  $('full').hidden = !canFill;
   $('full').onclick = () => faceOnly(true);
+  $('window').onclick = () => faceOnly(true, false);
   $('dim').onclick = nightOn;
   exit.onclick = () => faceOnly(false);
   document.addEventListener('fullscreenchange', () => {
@@ -400,13 +419,13 @@ function connect() {
       e.preventDefault();
       return;
     }
-    const inner = { [clockPage]: calendar.pager, [todayPage]: today.pager, [music]: player.pager, [code]: github.pager };
+    const inner = { [clockPage]: calendar.pager, [todayPage]: today.pager, [music]: player.pager, [video]: youtube.pager, [code]: github.pager };
     if (/^[1-6]$/.test(key)) choices[Number(key) - 1].click();
     else if (key === 'arrowleft' || key === 'arrowright') {
       if (e.target.matches('input')) return;
       pager.turn(pager.target + (key === 'arrowleft' ? -1 : 1));
     }
-    else if ((key === 'arrowup' || key === 'arrowdown') && inner[pager.page]) {
+    else if ((key === 'arrowup' || key === 'arrowdown') && inner[pager.page] && !youtube.playing) {
       if (e.target.matches('input')) return;
       const { target } = inner[pager.page];
       inner[pager.page].turn(target + (key === 'arrowup' ? -1 : 1));
@@ -416,9 +435,11 @@ function connect() {
     else if (key === 'm') $('motion').click();
     else if (key === 't') $('talk').click();
     else if (key === 'v') $('mic').click();
-    else if (key === 'f') faceOnly(!bare);
+    // From the window, F goes on to the whole screen.
+    else if (key === 'f') faceOnly(!bare || canFill && !document.fullscreenElement);
+    else if (key === 'w') faceOnly(!bare, false);
     else if (key === 'n') nightOn();
-    else if (key === 'escape') bare ? faceOnly(false) : act('Classic');
+    else if (key === 'escape') youtube.playing ? youtube.close() : bare ? faceOnly(false) : act('Classic');
     else return;
     e.preventDefault();
   });

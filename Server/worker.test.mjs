@@ -147,6 +147,37 @@ test('GitHub needs the passcode, and shows builds and pull requests', async t =>
   assert.equal(refused.text, '{"error":"github"}');
 });
 
+test('searching YouTube needs the passcode, and keeps the key secret', async t => {
+  t.mock.method(console, 'error', () => {});
+  const use = { ...env, GEMINI_API_KEY: '', YOUTUBE_API_KEY: ' hidden-key\n' };
+  const items = [{ id: { videoId: 'dQw4w9WgXcQ' }, snippet: { title: 'Drops &amp; dots' } }, { id: { channelId: 'x' }, snippet: { title: 'A channel' } }];
+  const find = (search, options) => ask({ passcode: 'sparkle', search }, { path: 'videos', use, google: () => Response.json({ items }), ...options });
+
+  const { response, text, calls } = await find(' drops & key=x ');
+  assert.equal(response.status, 200);
+  assert.deepEqual(JSON.parse(text), { videos: [{ video: 'dQw4w9WgXcQ', name: 'Drops &amp; dots' }] });
+  const url = new URL(calls[0].url);
+  assert.equal(url.host, 'youtube.googleapis.com');
+  assert.equal(url.searchParams.get('q'), 'drops & key=x');
+  assert.equal(url.searchParams.get('videoEmbeddable'), 'true');
+  assert.equal(url.searchParams.has('key'), false);
+  assert.equal(calls[0].headers['x-goog-api-key'], 'hidden-key');
+
+  const guessed = await ask({ passcode: 'wrong', search: 'x' }, { path: 'videos', use });
+  assert.equal(guessed.response.status, 401);
+  assert.equal(guessed.calls.length, 0);
+  for (const search of ['  ', undefined, ['x']]) {
+    const empty = await find(search);
+    assert.equal(empty.response.status, 400);
+    assert.equal(empty.calls.length, 0);
+  }
+  assert.equal((await find('x', { use: env })).text, '{"error":"missing"}');
+  const refuse = (status, reason) => () => Response.json({ error: { message: 'hidden-key', errors: [{ reason }] } }, { status });
+  assert.equal((await find('x', { google: refuse(403, 'quotaExceeded') })).text, '{"error":"quota"}');
+  assert.equal((await find('x', { google: refuse(400, 'badRequest') })).text, '{"error":"youtube"}');
+  assert.equal((await find('x', { google: () => new Response('hidden-key', { status: 500 }) })).text, '{"error":"youtube"}');
+});
+
 test('browsers may ask first', async () => {
   const { response } = await ask(null, { method: 'OPTIONS' });
   assert.equal(response.status, 204);

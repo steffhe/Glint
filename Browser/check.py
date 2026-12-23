@@ -36,6 +36,8 @@ class FakeGemini:
         page.route("https://voice.test/", self.token)
         page.route("https://voice.test/events", self.events)
         page.route("https://voice.test/github", self.github)
+        page.route("https://voice.test/videos", self.videos)
+        self.searches = []
         self.linked = False
         page.route_web_socket(lambda url: url.startswith("wss://generativelanguage.googleapis.com/"), self.connect)
 
@@ -90,6 +92,19 @@ class FakeGemini:
             builds=[item("Glint", "Set all text in Barlow", "running"), item("Capshots", "Tune the HUD spacing on small screens", "failure"),
                     item("a-repository-with-a-long-name", "Update", "success")],
             pulls=[item("Capshots", "Add a replay camera", "review"), item("Glint", "Set all text in Barlow", "open")]))
+
+    def videos(self, route):
+        cors = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Content-Type"}
+        if route.request.method == "OPTIONS":
+            return route.fulfill(status=204, headers=cors)
+        ask = json.loads(route.request.post_data)
+        assert ask["passcode"] == "sparkle"
+        self.searches.append(ask["search"])
+        if ask["search"] == "too many":
+            return route.fulfill(status=503, headers=cors, json=dict(error="quota"))
+        found = [] if ask["search"] == "nothing" else [
+            dict(video=f"video-{i:05}", name=f"Lava lamps &amp; liquid shapes, part {i + 1}") for i in range(12)]
+        route.fulfill(headers=cors, json=dict(videos=found))
 
     def connect(self, socket):
         assert "BidiGenerateContentConstrained?access_token=auth_tokens%2Ftest" in socket.url
@@ -358,8 +373,9 @@ class FakeTravel:
             return route.fulfill(status=204, headers=self.cors)
         assert request.headers["et-client-name"] == "glint-companion"
         if "autocomplete" in request.url:
+            number, stop = (59872, "Oslo S") if "q=oslo" in request.url else (58366, "Jernbanetorget")
             return route.fulfill(headers=self.cors, json=dict(features=[dict(
-                properties=dict(id="NSR:StopPlace:58366", names=dict(default="Jernbanetorget", display="Jernbanetorget, Oslo")),
+                properties=dict(id=f"NSR:StopPlace:{number}", names=dict(default=stop, display=f"{stop}, Oslo")),
                 geometry=dict(coordinates=[10.75123, 59.91187]))]))
         self.asked.append(json.loads(request.post_data)["query"])
         trains = "whiteListedModes: [rail]" in self.asked[-1]
@@ -434,11 +450,11 @@ def views(page, name, press, touch, at):
     level(page, 0, "today")
     press("[aria-label=Trains] .stop")
     expect(page.locator("#stops h2")).to_have_text("Your train station")
-    page.locator("#stops input").press_sequentially("jernb")
+    page.locator("#stops input").press_sequentially("oslo")
     press(".results button")
     trains = page.locator("[aria-label=Trains] .call")
     expect(trains).to_have_count(1)
-    expect(trains).to_contain_text("L2Ski")
+    expect(trains).to_have_text(re.compile(r"^L2Ski\d\d:\d\d$"))
     page.wait_for_timeout(400)
     page.screenshot(path=f"screens/{name}-trains.png")
     swipe(page, -1, touch, vertical=True)
@@ -453,7 +469,7 @@ def views(page, name, press, touch, at):
     for item in ("Kjøpe julegaver til mamma og pappa", "Ringe Ola", "Vanne plantene", "Pakke"):
         press(".todos .add")
         page.locator("#todo input").fill(item)
-        press("#todo .primary")
+        page.keyboard.press("Enter")
     expect(page.locator(".todos .add")).to_contain_text("1 more")
     press(".todos button >> text=Ringe Ola")
     page.wait_for_timeout(300)
@@ -470,6 +486,22 @@ def views(page, name, press, touch, at):
     assert '"NSR:StopPlace:58366"' in travel.asked[-1] and "rail" not in travel.asked[-1]
     page.wait_for_timeout(400)
     page.screenshot(path=f"screens/{name}-departures.png")
+    # Choosing either station leaves the other alone. Both pages with departures follow the same stop.
+    title = page.locator("[aria-label=Trains] .stop")
+    expect(title).to_have_text("Trains · Oslo S")
+    expect(page.locator("[aria-label=Departures] .stop")).to_have_text(["Departures · Jernbanetorget"] * 2)
+    press(".board:not([inert]) .stop")
+    page.locator("#stops input").press_sequentially("oslo")
+    press(".results button >> text=Oslo S")
+    expect(page.locator("[aria-label=Departures] .stop").first).to_have_text("Departures · Oslo S")
+    page.keyboard.press("ArrowUp")
+    page.keyboard.press("ArrowUp")
+    level(page, 0, "today")
+    press("[aria-label=Trains] .stop")
+    page.locator("#stops input").press_sequentially("jernb")
+    press(".results button >> text=Jernbanetorget")
+    expect(title).to_have_text("Trains · Jernbanetorget")
+    expect(page.locator("[aria-label=Departures] .stop").first).to_have_text("Departures · Oslo S")
 
 
 def widgets(page, name, press, gemini):
@@ -485,7 +517,7 @@ def widgets(page, name, press, gemini):
     swipe(page, -1, touch)
     at(1)
     expect(page.locator("#status")).to_have_text(mood)  # A swipe is not a tap.
-    expect(page.locator("#time")).to_have_attribute("aria-label", re.compile(r"\d.*\d"))
+    expect(page.locator("#time")).to_have_attribute("aria-label", re.compile(r"^\d\d:\d\d, "))
     assert page.locator("#time path").count() == 4
     page.screenshot(path=f"screens/{name}-clock.png")
 
@@ -528,8 +560,9 @@ def widgets(page, name, press, gemini):
     rows = page.locator(".agenda .event")
     expect(rows).to_have_count(8)
     expect(rows.nth(0)).to_contain_text("TodayJulaften")
-    expect(rows.nth(1)).to_contain_text("Tannlege")
+    expect(rows.nth(1)).to_have_text(re.compile("10:00Tannlege$"))
     expect(rows.nth(2)).to_contain_text("Planning")
+    expect(rows.nth(3)).to_have_text(re.compile("18:00Trening$"))
     page.wait_for_timeout(700)
     page.screenshot(path=f"screens/{name}-events.png")
     swipe(page, -1, touch, vertical=True)
@@ -581,15 +614,102 @@ def widgets(page, name, press, gemini):
 
     swipe(page, -1, touch)
     at(4)
+    asked = []
+    def youtube(route):
+        asked.append(route.request.url)
+        if "/oembed" in route.request.url:
+            return route.fulfill(headers={"Access-Control-Allow-Origin": "*"}, json=dict(title="Liquid motion in twelve minutes"))
+        route.fulfill(content_type="text/html", body="<body style='margin:0;background:#333'>")
+    page.route("https://www.youtube.com/**", youtube)
+    page.route("https://i.ytimg.com/**", lambda route: route.fulfill(
+        content_type="image/svg+xml", body="<svg xmlns='http://www.w3.org/2000/svg' width='320' height='180'><path fill='#73b0d4' d='M0 0h320v180H0z'/></svg>"))
+    page.screenshot(path=f"screens/{name}-youtube-start.png")
+    form = page.locator("#video")
+    press("#youtube .add")
+    form.locator("[name=url]").fill("vg.no")
+    press("#video [value=save]")
+    expect(form).to_be_visible()
+    for link, title in (("https://youtu.be/dQw4w9WgXcQ?si=x", ""), ("https://www.youtube.com/playlist?list=PLabcdefghijklmnop", "Focus"),
+                        ("https://www.youtube.com/watch?v=abcdefghijk", "Lo-fi")):
+        press("#youtube .add") if not form.is_visible() else None
+        form.locator("[name=url]").fill(link)
+        form.locator("[name=name]").fill(title)
+        press("#video [value=save]")
+    saved = page.locator("#youtube .tiles button:not(.add)")
+    expect(saved).to_have_count(3)
+    expect(saved.first).to_have_text("Liquid motion in twelve minutes")
+    page.wait_for_timeout(300)
+    expect(page.locator("#hint")).to_have_text("Hold a video to change it")
+    page.screenshot(path=f"screens/{name}-youtube.png")
+    saved.first.tap() if touch else saved.first.click()
+    frame = page.locator(".tube iframe")
+    expect(frame).to_have_attribute("src", re.compile(r"^https://www\.youtube\.com/embed/dQw4w9WgXcQ\?autoplay=1"))
+    page.wait_for_timeout(700)
+    page.screenshot(path=f"screens/{name}-video.png")
+    # YouTube's rules: at least 200 by 200 pixels, and nothing on top.
+    box = frame.bounding_box()
+    assert box["width"] >= 200 and box["height"] >= 200, box
+    assert page.evaluate("""([x, y, w, h]) => [.04, .5, .96].every(i => [.04, .5, .96].every(j =>
+        document.elementFromPoint(x + w * i, y + h * j)?.tagName === 'IFRAME'))""", list(box.values()))
+    press("#tv button")
+    expect(frame).to_have_count(0)
+    at(4)
+    saved.first.click(button="right")
+    press("#video [value=remove]")
+    expect(saved).to_have_count(2)
+    # Search, watch a result and save another one.
+    page.evaluate("localStorage.removeItem('glint-youtube-search')")
+    find = page.locator("#youtube .panel:not([inert]) .find button")
+    press("#youtube .panel:not([inert]) .find button:first-child")
+    page.screenshot(path=f"screens/{name}-youtube-key.png")
+    page.locator("#connect-youtube input").fill("sparkle")
+    press("#connect-youtube .primary")
+    page.locator("#search input").fill("lava & lamps")
+    page.keyboard.press("Enter")
+    expect(saved).to_have_count(12)
+    expect(saved.first).to_have_text("Lava lamps & liquid shapes, part 1")
+    expect(find.first).to_have_text("lava & lamps")
+    expect(page.locator("#hint")).to_have_text("Hold a video to save it")
+    page.wait_for_timeout(300)
+    page.screenshot(path=f"screens/{name}-youtube-search.png")
+    page.keyboard.press("ArrowDown")
+    level(page, 1, "youtube")
+    saved.nth(4).tap() if touch else saved.nth(4).click()
+    expect(frame).to_have_attribute("src", re.compile("/embed/video-00004"))
+    press("#tv button")
+    saved.nth(4).click(button="right")
+    expect(page.locator("#video-title")).to_have_text("Save this video")
+    press("#video [value=save]")
+    expect(page.locator("#hint")).to_have_text("Saved to your videos")
+    for text, answer in (("nothing", "Nothing found"), ("too many", None)):
+        press("#youtube .panel:not([inert]) .find button:first-child")
+        page.locator("#search input").fill(text)
+        press("#search .primary")
+        if answer:
+            expect(page.locator("#youtube .videos p")).to_have_text(answer)
+    expect(page.locator("#hint")).to_have_text("No searches left today.")
+    expect(saved).to_have_count(3)
+    expect(saved.nth(2)).to_have_text("Lava lamps & liquid shapes, part 5")
+    # Leaving the page stops the video.
+    saved.first.tap() if touch else saved.first.click()
+    expect(frame).to_have_count(1)
+    page.keyboard.press("ArrowLeft")
+    at(3)
+    expect(frame).to_have_count(0)
+
+    swipe(page, -1, touch)
+    at(4)
+    swipe(page, -1, touch)
+    at(5)
     tiles = page.locator("#shortcuts button")
     expect(tiles).to_have_count(6)
     page.screenshot(path=f"screens/{name}-shortcuts.png")
     # Starting a swipe on a shortcut must not open it.
     page.evaluate("() => { window.opened = []; window.open = url => { opened.push(url); }; }")
     swipe(page, 1, touch)
-    at(3)
-    swipe(page, -1, touch)
     at(4)
+    swipe(page, -1, touch)
+    at(5)
     assert page.evaluate("opened.length") == 0
     press("#shortcuts button:last-child")
     form = page.locator("#shortcut")
@@ -608,7 +728,7 @@ def widgets(page, name, press, gemini):
     expect(tiles.last).to_contain_text("Add")
 
     swipe(page, -1, touch)
-    at(5)
+    at(6)
     press("#github button")
     page.screenshot(path=f"screens/{name}-github-setup.png")
     press("#connect-github .primary")
@@ -628,9 +748,9 @@ def widgets(page, name, press, gemini):
     swipe(page, -1, touch)
     at(0)
     swipe(page, 1, touch)
-    at(5)
+    at(6)
     page.keyboard.press("ArrowLeft")
-    at(4)
+    at(5)
     press('[data-mood="Happy"]')
     at(0)
     assert page.evaluate("document.documentElement.scrollHeight <= innerHeight + 1")
@@ -740,7 +860,16 @@ with sync_playwright() as pw:
             expect(page.locator("#hint")).to_contain_text("Microphone blocked")
             expect(page.locator("#mic")).to_be_enabled()
             widgets(page, name, press, gemini)
+            # Face only in the window leaves the browser alone. The other one fills the screen.
+            press("#window")
+            expect(page.locator("#status")).to_be_hidden()
+            assert not page.evaluate("Boolean(document.fullscreenElement)")
+            assert page.locator("#stage").bounding_box() == dict(x=0, y=0, width=width, height=height)
+            page.wait_for_timeout(300)
+            page.screenshot(path=f"screens/{name}-face-only.png")
+            press("#exit")
             press("#full")
+            page.wait_for_function("document.fullscreenElement")
             expect(page.locator("#status")).to_be_hidden()
             press("#exit")
             expect(page.locator("#status")).to_be_visible()
