@@ -1,6 +1,6 @@
 // A conversation with Gemini Live. The voice server in Server/ trades the passcode for a
 // short-lived token, then audio streams straight to Google and back. A written conversation
-// uses no microphone and stays silent: Gemini still speaks, and only its transcript is shown.
+// uses no microphone: Gemini still speaks, its transcript is shown, and the sound is optional.
 const live = 'wss://generativelanguage.googleapis.com/ws/' +
   'google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=';
 const quietLimit = 180000;
@@ -45,6 +45,7 @@ export class Talk {
   #failures = 0;
   #lastExchange = 0;
   #ended = false;
+  #aloud = false;
   ready = false;
 
   constructor(server, passcode, { voice = true, handle, onWords, onFeeling, onAction, onEnd }) {
@@ -60,6 +61,28 @@ export class Talk {
 
   // Lets a later conversation remember this one.
   get handle() { return this.#handle; }
+
+  // Reads written answers aloud. Call it from a tap the first time, for Safari.
+  set aloud(on) {
+    this.#aloud = on;
+    if (!on) this.quiet();
+    else if (!this.#ended && !this.#context) this.#listen(new AudioContext());
+  }
+
+  // Skips the rest of the sound, but none of the words.
+  quiet() {
+    for (const { run } of this.#cues.splice(0)) run();
+    this.#hush();
+  }
+
+  // Glint's voice passes a meter on its way out.
+  #listen(context) {
+    this.#context = context;
+    context.resume();
+    this.#output = context.createAnalyser();
+    this.#output.fftSize = 1024;
+    this.#output.connect(context.destination);
+  }
 
   write(text) {
     this.#lastExchange = performance.now();
@@ -80,8 +103,8 @@ export class Talk {
       this.ready = true;
       return;
     }
-    const context = this.#context = new AudioContext();
-    context.resume();
+    const context = new AudioContext();
+    this.#listen(context);
     try {
       this.#stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
@@ -89,9 +112,6 @@ export class Talk {
       await context.audioWorklet.addModule('./capture.js');
       const source = context.createMediaStreamSource(this.#stream);
       this.#input = context.createAnalyser();
-      this.#output = context.createAnalyser();
-      this.#output.fftSize = 1024;
-      this.#output.connect(context.destination);
       const capture = new AudioWorkletNode(context, 'capture', { numberOfOutputs: 0, channelCount: 1, channelCountMode: 'explicit' });
       capture.port.onmessage = e => this.#send({ realtimeInput: { audio: { mimeType: 'audio/pcm;rate=16000', data: encode(e.data) } } });
       source.connect(this.#input);
@@ -108,13 +128,13 @@ export class Talk {
 
   // Call on every frame. Gives the loudness of both voices. A negative voice means Glint is silent.
   levels() {
-    const speaking = this.voice ? this.#context.currentTime < this.#playUntil : this.#busy;
-    if (speaking) this.#lastExchange = performance.now();
+    const speaking = this.#context?.currentTime < this.#playUntil;
+    if (speaking || this.#busy && !this.voice) this.#lastExchange = performance.now();
     else if (this.#leaving && !this.#pending.size && !this.#owed) this.#reopen();
     if (performance.now() - this.#lastExchange > quietLimit) this.stop('quiet');
-    if (this.#ended || !this.voice) return [0, -1];
+    if (this.#ended || !this.#context) return [0, -1];
     while (this.#cues[0]?.at <= this.#context.currentTime) this.#cues.shift().run();
-    return [volume(this.#input, this.#samples), speaking ? volume(this.#output, new Float32Array(1024)) : -1];
+    return [this.voice ? volume(this.#input, this.#samples) : 0, speaking ? volume(this.#output, new Float32Array(1024)) : -1];
   }
 
   stop(reason) {
@@ -217,12 +237,14 @@ export class Talk {
       if (part.inlineData?.data) {
         this.#spoke = true;
         this.#owed = false;
-        if (this.voice) this.#play(decode(part.inlineData.data));
+        if (this.voice || this.#aloud) this.#play(decode(part.inlineData.data));
       }
     if (serverContent.outputTranscription?.text) {
       const { text } = serverContent.outputTranscription, fresh = this.#fresh;
       this.#fresh = false;
-      this.#cue(() => this.#onWords(text, fresh));
+      // Subtitles keep the voice's pace. Whoever writes wants to read right away.
+      if (this.voice) this.#cue(() => this.#onWords(text, fresh));
+      else this.#onWords(text, fresh);
     }
     if (serverContent.turnComplete || serverContent.interrupted) {
       this.#fresh = true;
@@ -265,7 +287,7 @@ export class Talk {
   }
 
   #cue(run) {
-    if (this.voice) this.#cues.push({ at: this.#playUntil, run });
+    if (this.voice || this.#aloud) this.#cues.push({ at: this.#playUntil, run });
     else run();
   }
 

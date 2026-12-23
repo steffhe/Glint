@@ -362,7 +362,7 @@ def spotify(page, name, press):
 
 def swipe(page, direction, touch, vertical=False):
     """Drags across the visor. Phones get real touch events, so touch-action is tested too."""
-    box = page.locator("#widgets").bounding_box()
+    box = page.locator("#screen").bounding_box()
     if vertical:
         x, y = box["x"] + box["width"] * .5, box["y"] + box["height"] * (.5 - .3 * direction)
         steps = [(x + i, y + direction * box["height"] * .6 * i / 8) for i in range(9)]
@@ -895,7 +895,8 @@ def in_writing(page, name, press, gemini):
     page.wait_for_timeout(900)
     press("#pen")
     expect(box).to_be_focused()
-    assert page.evaluate("[...document.querySelectorAll('#write button, #talk')].every(each => each.getBoundingClientRect().right <= innerWidth - 10)")
+    page.wait_for_timeout(900)
+    assert page.evaluate("[...document.querySelectorAll('#write button')].every(each => { const box = each.getBoundingClientRect(); return box.width && box.right <= innerWidth - 10 && box.bottom <= innerHeight; })")
     page.evaluate("localStorage.removeItem('glint-passcode')")
     box.fill("Når går neste tog?")
     page.keyboard.press("Enter")
@@ -929,15 +930,31 @@ def in_writing(page, name, press, gemini):
     expect(page.locator("#motion")).to_have_attribute("aria-pressed", "true")
     assert page.evaluate("() => { const w = document.getElementById('words'); return w.scrollHeight > w.clientHeight && w.scrollTop + w.clientHeight >= w.scrollHeight - 2; }")
     page.screenshot(path=f"screens/{name}-write-long.png")
-    # The conversation never covers the view or the buttons.
-    text, view, under = (page.locator(at).bounding_box() for at in ("#words", "#widgets", "#pages"))
-    assert view["y"] + view["height"] <= text["y"] + 1, (view, text)
-    assert name == "landscape" or text["y"] + text["height"] <= under["y"] + 1, (text, under)
+    # The view keeps a place of its own beside the conversation, or above it on a tall screen.
+    text, view = (page.locator(at).bounding_box() for at in ("#words", "#widgets"))
+    assert view["y"] + view["height"] <= text["y"] + 1 if name == "phone" else view["x"] + view["width"] <= text["x"] + 1, (view, text)
     assert page.evaluate("microphones") == 0 and page.locator("#talk").text_content().strip() == "Talk"
+    # Read aloud, the mouth follows the sound for as long as it lasts.
+    press("#aloud")
+    box.fill("Les det høyt")
+    page.keyboard.press("Enter")
+    tone = struct.pack("<24000h", *(int(9000 * math.sin(i / 9)) for i in range(24000)))
+    gemini.send(serverContent=dict(modelTurn=dict(parts=[dict(inlineData=dict(mimeType="audio/pcm;rate=24000", data=base64.b64encode(tone).decode()))]),
+                                   outputTranscription=dict(text="Neste tog går snart.")))
+    gemini.send(serverContent=dict(turnComplete=True))
+    expect(lines.last).to_have_text("Neste tog går snart.")
+    expect(page.locator("#status")).to_have_text("Speaking")
+    expect(page.locator("#status")).to_have_text("Classic", timeout=3000)
+    assert page.evaluate("microphones") == 0
+    press("#aloud")
+    if name == "landscape":
+        press("#leave")
+        expect(page.locator("#write")).to_be_hidden()
     # Going on by voice keeps the memory, and typing still works while talking.
     press("#talk")
     expect(page.locator("#talk")).to_have_text("End talk")
     assert page.evaluate("microphones") == 1 and gemini.asked[-1].get("handle"), gemini.asked[-1]
+    press("#pen") if name == "landscape" else None
     box.fill("Og hva med i morgen?")
     page.keyboard.press("Enter")
     page.wait_for_timeout(300)
@@ -956,9 +973,28 @@ def in_writing(page, name, press, gemini):
     press("#window")
     page.wait_for_timeout(1000)
     page.screenshot(path=f"screens/{name}-subtitles-bare.png")
-    press("#exit")
-    press("#talk")
+    # Face only has the conversation too. A swipe on the face opens and closes it.
+    touch = name != "desktop"
+    page.keyboard.press("t")
     expect(page.locator("#words")).to_be_hidden()
+    whole = page.locator("#screen").bounding_box()
+    swipe(page, -1, touch, vertical=True)
+    expect(page.locator("#write")).to_be_visible()
+    page.wait_for_timeout(900)
+    page.screenshot(path=f"screens/{name}-write-bare.png")
+    aside, chat = page.locator("#screen").bounding_box(), page.locator("#chat").bounding_box()
+    assert aside["height"] < whole["height"] / 2 and chat["y"] >= aside["height"] if name == "phone" else aside["width"] < whole["width"] / 2 and chat["x"] >= aside["width"], (aside, chat)
+    box.fill("Hei")
+    press("#write .primary")
+    page.wait_for_timeout(300)
+    assert gemini.written[-1] == "Hei"
+    gemini.send(serverContent=dict(outputTranscription=dict(text="Hei på deg!"), turnComplete=True))
+    expect(lines.last).to_have_text("Hei på deg!")
+    swipe(page, 1, touch, vertical=True)
+    expect(page.locator("#write")).to_be_hidden()
+    page.wait_for_timeout(900)
+    assert page.locator("#screen").bounding_box() == whole
+    press("#exit")
     assert page.evaluate("document.documentElement.scrollHeight <= innerHeight + 1")
 
 

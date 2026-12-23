@@ -94,7 +94,7 @@ Open http://127.0.0.1:8028/ in a browser. Anything shipped to the browser is pub
 
 **Subtitles** show what Glint says in step with its voice, under the face or the view, also with **Face only**. Switch them off with the button beside **End talk**, or with the S key. Your browser remembers the choice.
 
-Press **Write** (or /) to type instead. Glint answers in text, makes no sound and doesn't use the microphone. You can type while you talk as well, or press **Talk** to go on by voice. A new conversation continues the last one if it ended less than ten minutes ago. What you write is sent to Google, and the text on the page is gone after a reload. Gemini's voice model only answers with speech, so the written answer is Google's own transcript of it and may now and then misspell a name.
+Swipe up or down on the face, or press **Write** (or /), to type instead. Glint moves to the left and the conversation fills the rest of the screen. On a phone held upright, Glint moves to the top. This works with **Face only** and **Full screen** too, and another swipe on the face closes it. Glint answers in text and doesn't use the microphone. The speaker button beside the text field reads the answers aloud as well, and your browser remembers the choice. You can type while you talk as well, or press **Talk** to go on by voice. A new conversation continues the last one if it ended less than ten minutes ago. What you write is sent to Google, and the text on the page is gone after a reload. Gemini's voice model only answers with speech, so the written answer is Google's own transcript of it and may now and then misspell a name.
 
 Speak or write English or Norwegian, and Glint is told to answer in the language of your last sentence. You can switch at any time.
 

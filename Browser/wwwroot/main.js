@@ -157,22 +157,55 @@ function showSubtitles(on) {
 // Writing uses the same conversation. Without Talk, it needs no microphone and stays silent.
 let unsent = [], felt, resting;
 const writing = () => document.body.classList.contains('writing');
+let leaving, mouth = false;
 
-function write(open) {
-  if (open === writing() || open && (night || youtube.playing)) return;
-  if (open && bare) faceOnly(false);
+// The face glides between the middle of the stage and its place beside the conversation.
+function write(open, typing = true) {
+  if (open === writing() || open && (!voiceServer || night || youtube.playing)) return;
+  const screen = $('screen'), chat = $('chat'), from = screen.getBoundingClientRect();
+  leaving?.cancel();
+  document.body.classList.remove('leaving');
   document.body.classList.toggle('writing', open);
-  $('write').hidden = !open;
+  if (!reduced) {
+    const to = screen.getBoundingClientRect(), middle = box => [box.x + box.width / 2, box.y + box.height / 2];
+    const [x, y] = middle(from).map((at, axis) => at - middle(to)[axis]);
+    const size = Math.min(from.width / to.width, from.height / to.height);
+    const spring = { duration: 650, easing: 'cubic-bezier(.3,1.35,.5,1)' };
+    screen.animate([{ transform: `translate(${x}px,${y}px) scale(${size})` }, { transform: 'none' }], spring);
+    const away = { transform: innerWidth > innerHeight ? 'translateX(100%)' : 'translateY(100%)' };
+    if (open) chat.animate([away, { transform: 'none' }], spring);
+    else if (!document.body.classList.contains('talking')) {
+      document.body.classList.add('leaving');
+      leaving = chat.animate([{ transform: 'none' }, away], { duration: 300, easing: 'ease-in' });
+      leaving.onfinish = () => document.body.classList.remove('leaving');
+    }
+  }
   if (open) {
     if (!words.childElementCount) line('tip', tip);
     words.scrollTop = words.scrollHeight;
-    $('write').querySelector('input').focus();
+    // After a swipe, a phone's keyboard would hide the conversation.
+    if (typing) $('write').querySelector('input').focus({ preventScroll: true });
     if (!talk) say('Google Gemini reads what you write');
   } else {
+    $('write').querySelector('input').blur();
     if (talk && !talk.voice) talk.stop();
     rest();
     if (!talk) say();
   }
+}
+
+const readsAloud = () => $('aloud').getAttribute('aria-pressed') === 'true';
+function readAloud(on) {
+  localStorage.setItem('glint-aloud', on ? 'on' : 'off');
+  $('aloud').setAttribute('aria-pressed', String(on));
+  $('aloud').title = on ? 'Answers are read aloud' : 'Answers are only written';
+  if (talk && !talk.voice) talk.aloud = on;
+}
+
+// Music, a video and Glint's voice must not play at the same time.
+function silence() {
+  if (talk?.voice) talk.stop();
+  else talk?.quiet();
 }
 
 function send(text) {
@@ -188,6 +221,7 @@ function send(text) {
 }
 
 function think() {
+  if (readsAloud()) player.hush();
   api.Select('Thinking');
   felt = null;
   clearTimeout(resting);
@@ -206,9 +240,9 @@ function unsend() {
   unsent = [];
 }
 
-// The face reads a written answer aloud without a sound, then relaxes.
+// Without sound, the face still speaks for a moment, then relaxes.
 function rest() {
-  if (resting && !talk?.voice) api.Select('Classic');
+  if (resting && !talk?.voice && !mouth) api.Select('Classic');
   clearTimeout(resting);
   resting = felt = null;
 }
@@ -216,11 +250,16 @@ function rest() {
 function heard(text, fresh) {
   line('glint', text, fresh);
   if (talk?.voice) return;
+  clearTimeout(resting);
+  // With sound, the mouth follows the voice instead.
+  if (readsAloud()) {
+    resting = setTimeout(rest, 5000);
+    return;
+  }
   if (fresh) {
     api.Select('Speaking');
     if (felt) api.Feel(felt);
   }
-  clearTimeout(resting);
   resting = setTimeout(rest, 2200);
 }
 
@@ -242,6 +281,7 @@ async function talkOn(passcode, voice = true) {
     voice, handle: past && Date.now() - past.at < remember ? past.handle : undefined,
     onWords: heard, onFeeling: feel, onAction: actions, onEnd: reason => talkOff(next, reason)
   });
+  if (!voice) next.aloud = readsAloud();
   for (const text of unsent) next.write(text);
   try {
     await next.start();
@@ -268,9 +308,9 @@ function toggleTalk() {
   else ask(true);
 }
 
-let aloud;
+let spoken;
 function ask(voice) {
-  aloud = voice;
+  spoken = voice;
   $('ask').querySelector('h2').textContent = voice ? 'Talk with Glint' : 'Write to Glint';
   $('ask').querySelector('p span').textContent = voice ? 'Your voice is sent to Google Gemini while you talk.' : 'What you write is sent to Google Gemini.';
   $('ask').querySelector('.primary').textContent = voice ? 'Talk' : 'Send';
@@ -285,6 +325,19 @@ function hear() {
     const { voice } = talk, levels = talk.levels();
     if (talk && voice) api.Converse(...levels);
     if (voice) return;
+    // Reading a written answer aloud moves the mouth just for as long as it lasts.
+    if (levels[1] >= 0) {
+      api.Converse(...levels);
+      if (!mouth && felt) api.Feel(felt);
+      mouth = true;
+      return;
+    }
+  }
+  if (mouth) {
+    mouth = false;
+    clearTimeout(resting);
+    resting = null;
+    api.Hear(-1);
   }
   if (!mic) return;
   mic.meter.getFloatTimeDomainData(samples);
@@ -346,7 +399,6 @@ const canFill = document.fullscreenEnabled;
 // Either the whole screen or only this window.
 function faceOnly(enabled, full = true) {
   if (!enabled && night) return nightOff();
-  if (enabled) write(false);
   bare = enabled;
   document.body.classList.toggle('bare', bare);
   exit.hidden = !bare;
@@ -451,7 +503,7 @@ function connect() {
     onPlay: () => {
       player.hush();
       // Glint would hear the video and answer it.
-      if (talk?.voice) talk.stop();
+      silence();
       if (mic) micOff();
     }
   });
@@ -487,7 +539,7 @@ function connect() {
   player = new Player($('player'), $('music'), $('stage'), {
     app: document.querySelector('meta[name=glint-spotify]').content,
     // Music and Glint's voice must not play at the same time.
-    onStart: () => { if (talk?.voice) talk.stop(); },
+    onStart: silence,
     onNote: note
   });
   actions = voice({ go: open, timer, calendar, today, youtube, github });
@@ -506,7 +558,7 @@ function connect() {
   $('talk').onclick = toggleTalk;
   // Start inside the tap itself, so Safari allows the sound.
   $('ask').querySelector('form').onsubmit = e => {
-    if (e.submitter?.value !== 'cancel') talkOn($('passcode').value, aloud);
+    if (e.submitter?.value !== 'cancel') talkOn($('passcode').value, spoken);
   };
   $('ask').onclose = () => {
     if (talk) return;
@@ -525,7 +577,9 @@ function connect() {
     pen.value = '';
     send(text);
   };
-  $('write').querySelector('[type=button]').onclick = () => write(false);
+  $('leave').onclick = () => write(false);
+  $('aloud').onclick = () => readAloud(!readsAloud());
+  readAloud(localStorage.getItem('glint-aloud') === 'on');
   pen.onkeydown = e => { if (e.key === 'Escape') write(false); };
   document.addEventListener('visibilitychange', () => { if (document.hidden && talk?.ready && talk.voice) talk.stop(); });
   // The browser lets the screen sleep again when you leave the tab.
@@ -543,7 +597,7 @@ function connect() {
   touch.onpointerdown = e => {
     if (!e.isPrimary || e.button !== 0) return;
     touch.setPointerCapture(e.pointerId);
-    down = { x: e.clientX, y: e.clientY };
+    down = { x: e.clientX, y: e.clientY, at: e.timeStamp };
     dragged = woken = false;
   };
   touch.onpointermove = e => {
@@ -561,6 +615,11 @@ function connect() {
     if (night && down && !dragged) {
       nightOff();
       woken = true;
+    }
+    // A quick swipe up or down. A slower drag only guides the eyes.
+    if (!night && down && e.timeStamp - down.at < 600) {
+      const x = Math.abs(e.clientX - down.x), y = Math.abs(e.clientY - down.y);
+      if (y > 50 && y > 1.4 * x) write(!writing(), false);
     }
     down = null;
     if (e.pointerType !== 'mouse') api.Select('release');
@@ -593,6 +652,7 @@ function connect() {
       const { target } = inner[pager.page];
       inner[pager.page].turn(target + (key === 'arrowup' ? -1 : 1));
     }
+    else if ((key === 'arrowup' || key === 'arrowdown') && pager.page === 0) write(!writing());
     else if (key === 'd') $('demo').click();
     else if (key === 'c') $('chase').click();
     else if (key === 'm') $('motion').click();
@@ -604,7 +664,7 @@ function connect() {
     else if (key === 'f') faceOnly(!bare || canFill && !document.fullscreenElement);
     else if (key === 'w') faceOnly(!bare, false);
     else if (key === 'n') nightOn();
-    else if (key === 'escape') youtube.playing ? youtube.close() : bare ? faceOnly(false) : act('Classic');
+    else if (key === 'escape') youtube.playing ? youtube.close() : writing() ? write(false) : bare ? faceOnly(false) : act('Classic');
     else return;
     e.preventDefault();
   });
