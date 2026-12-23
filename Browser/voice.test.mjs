@@ -25,6 +25,10 @@ function glint(more = {}) {
         { at: new Date(now + 400000), line: 'L2', to: 'Ski', mode: 'rail', live: true, cancelled: true }],
     },
     youtube: { found: [{ name: 'Lava' }], look: async () => undefined },
+    memory: {
+      talks: 2, load: async () => undefined, about: kind => [{ number: 7, kind, text: 'Liker kaffe', at: now }],
+      remember: async text => text ? { number: 8 } : { problem: 'Empty.' }, forget: async numbers => ({ forgot: numbers.includes(7) ? 1 : 0 }),
+    },
     github: { data: { builds: [{ repo: 'a', title: 'b', state: 'success', url: 'x' }], pulls: [] }, facts: { contributions_today: 1 }, latest: async () => undefined },
     ...more,
   });
@@ -98,6 +102,16 @@ test('to-dos are added, and one that is not found gives the list', async () => {
   assert.equal((await actions('change_todo', { action: 'finish', text: 'Ola' })).problem, undefined);
   assert.deepEqual((await actions('change_todo', { action: 'finish', text: 'x' })).todos, ['Ringe Ola', 'Melk']);
   assert.ok((await actions('change_todo', { action: 'add', text: '' })).problem);
+});
+
+test('Glint says it remembers or forgets only when that is so', async () => {
+  const { actions, went } = glint();
+  assert.deepEqual(await actions('remember', { text: 'Heter Kari' }), { saved: true, number: 8 });
+  assert.ok((await actions('remember', {})).problem);
+  assert.deepEqual(await actions('forget', { numbers: [7] }), { forgotten: 1 });
+  for (const numbers of [[9], [], ['all'], undefined]) assert.ok((await actions('forget', { numbers })).problem);
+  assert.equal((await actions('open_view', { view: 'conversations' })).notes[0].number, 7);
+  assert.deepEqual(went, ['memory 2']);
 });
 
 test('nothing about the music goes to Gemini', async () => {

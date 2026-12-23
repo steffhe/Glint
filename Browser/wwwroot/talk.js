@@ -31,7 +31,7 @@ function decode(text) {
 }
 
 export class Talk {
-  #server; #passcode; #onWords; #onFeeling; #onAction; #onEnd;
+  #server; #passcode; #onWords; #onHeard; #onFeeling; #onAction; #onEnd;
   #context; #stream; #input; #output; #socket; #handle;
   #samples = new Float32Array(2048);
   #sources = new Set();
@@ -53,12 +53,13 @@ export class Talk {
   #aloud = false;
   ready = false;
 
-  constructor(server, passcode, { voice = true, handle, onWords, onFeeling, onAction, onEnd }) {
+  constructor(server, passcode, { voice = true, handle, onWords, onHeard, onFeeling, onAction, onEnd }) {
     this.voice = voice;
     this.#handle = handle;
     this.#server = server;
     this.#passcode = passcode;
     this.#onWords = onWords;
+    this.#onHeard = onHeard;
     this.#onFeeling = onFeeling;
     this.#onAction = onAction;
     this.#onEnd = onEnd;
@@ -241,6 +242,7 @@ export class Talk {
       this.#pending.delete(id);
     }
     if (!serverContent) return;
+    if (serverContent.inputTranscription?.text) this.#onHeard(serverContent.inputTranscription.text);
     if (serverContent.interrupted) {
       // What you just wrote still needs its answer.
       if (this.voice) this.#answered();

@@ -52,7 +52,7 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 .widget>:not(.panel),.panel>*{translate:calc(var(--x)*var(--trail,0)*var(--u)) calc(var(--y,0)*var(--trail,0)*var(--u))}
 :is(.widget,.panel)>:nth-child(2){--trail:14}
 :is(.widget,.panel)>:nth-child(n+3){--trail:28}
-:is(#clock,#today,#player,#youtube,#github)>*,.panel>:first-child{--trail:0}
+:is(#clock,#today,#player,#youtube,#github,#memory)>*,.panel>:first-child{--trail:0}
 #now>.track{--trail:0}
 #now>.seek{--trail:14}
 #shortcuts>*{--trail:0}
@@ -87,7 +87,7 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 .event span:nth-child(2){flex:none;width:max(88px,calc(24*var(--u)));color:#9caec3;font-variant-numeric:tabular-nums}
 #calendar button{position:absolute;top:50%;left:calc(50% - 35.6*var(--u));width:max(44px,calc(9*var(--u)));height:max(44px,calc(9*var(--u)));border-radius:50%;transform:translate(-50%,-50%)}
 #calendar button:last-child{left:calc(50% + 35.6*var(--u))}
-:is(#clock,#player,#youtube,#github),:is(#clock,#player,#youtube,#github) :is(button,a,[type=search]){touch-action:none}
+:is(#clock,#player,#youtube,#github,#memory),:is(#clock,#player,#youtube,#github,#memory) :is(button,a,[type=search]){touch-action:none}
 .panel{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:max(4px,calc(2*var(--u)));transform:translateY(calc(var(--y)*100%))}
 #player:not([data-source=""]) #now>:is(p,.sources),#player[data-source=""] #now>:is(.track,.seek,.keys){display:none}
 .levels{position:absolute;right:max(4px,calc(50% - 46.5*var(--u)));top:50%;transform:translateY(-50%);display:grid;gap:5px;justify-items:center;translate:none}
@@ -185,6 +185,14 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 .job span:nth-of-type(1){flex:1;overflow:hidden;text-overflow:ellipsis;font-weight:400;color:#d5e3f6}
 .job span:nth-of-type(2){font-weight:600;color:var(--state)}
 .job:is([data-state=success],[data-state=approved]){--state:#b9e6a1}.job:is([data-state=failure],[data-state=changes]){--state:#ff8fb0}.job:is([data-state=running],[data-state=review]){--state:var(--gold)}
+.note{display:flex;align-items:center;gap:calc(1.8*var(--u));width:calc(74*var(--u));height:max(40px,calc(10.5*var(--u)));padding-left:calc(3*var(--u));border-radius:calc(5*var(--u));background:var(--panel);font-size:max(13px,calc(3.3*var(--u)));line-height:1.2}
+.note span{flex:1;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.note.whole{height:auto;min-height:max(40px,calc(10.5*var(--u)));padding-block:calc(1.4*var(--u))}
+.note.whole span{-webkit-line-clamp:none}
+.note small{flex:none;font-size:.85em;font-weight:600;color:#9caec3}
+.note button{flex:none;align-self:stretch;min-width:44px;min-height:0;padding:0 calc(2*var(--u));border:0;background:none;color:#9caec3;font-size:inherit}
+#memory .sure{background:#ff8fb0;color:var(--ink)}
+.levels:has(:nth-child(12)){gap:2px}
 .call{display:flex;align-items:center;gap:calc(2*var(--u));width:calc(70*var(--u));font-size:max(12px,calc(3.4*var(--u)));line-height:1.3;white-space:nowrap}
 button.call{min-height:max(30px,calc(7.4*var(--u)))!important;justify-content:flex-start;background:none;border:0;color:inherit;font-weight:500;text-align:left}
 .call[aria-pressed=true]{box-shadow:0 0 0 calc(1.2*var(--u)) #20374a;background:#20374a}

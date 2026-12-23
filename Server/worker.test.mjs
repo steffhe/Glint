@@ -1,7 +1,7 @@
 // Run with: node --test Server/worker.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import worker from './worker.js';
+import worker, { Memory } from './worker.js';
 
 const site = 'https://steffhe.github.io';
 const env = {
@@ -183,6 +183,83 @@ test('searching YouTube needs the passcode, and keeps the key secret', async t =
   assert.equal((await find('x', { google: refuse(403, 'quotaExceeded') })).text, '{"error":"quota"}');
   assert.equal((await find('x', { google: refuse(400, 'badRequest') })).text, '{"error":"youtube"}');
   assert.equal((await find('x', { google: () => new Response('hidden-key', { status: 500 }) })).text, '{"error":"youtube"}');
+});
+
+// Stands in for Cloudflare's storage.
+function remembering() {
+  const kept = new Map();
+  const store = new Memory({ storage: { get: async key => structuredClone(kept.get(key)), put: async (key, value) => void kept.set(key, structuredClone(value)) } });
+  return { ...env, NOTES_MODEL: 'small', MEMORY: { idFromName: name => name, get: () => ({ fetch: (url, options) => store.fetch(new Request(url, options)) }) } };
+}
+const noted = answer => () => Response.json({ candidates: [{ content: { parts: [{ text: 'Hm.', thought: true }, { text: JSON.stringify(answer) }] } }] });
+
+test('Glint remembers, and forgets for good', async t => {
+  t.mock.method(console, 'error', () => {});
+  const use = remembering();
+  const memory = async (body, options) => {
+    const { text, response, calls } = await ask({ passcode: 'sparkle', ...body }, { path: 'memory', use, ...options });
+    return { ...JSON.parse(text), status: response.status, calls };
+  };
+  const texts = ({ notes }) => notes.map(({ text }) => text);
+  assert.deepEqual((await memory({})).notes, []);
+  assert.equal((await memory({ remember: ' Heter\n Steffen ' })).number, 1);
+  assert.deepEqual(texts(await memory({ remember: 'heter steffen' })), ['Heter Steffen']);
+  assert.equal((await memory({ remember: ' ' })).status, 400);
+
+  // A conversation gives facts and one line, and a changed fact replaces the old one.
+  const conversation = [{ who: 'you', text: 'Jeg heter Stefan og liker kaffe' }, { who: 'glint', text: 'Hei!' }, { who: 'system', text: 'x' }, null];
+  const learned = await memory({ conversation, chapter: 'a' }, { google: noted({ learned: [{ text: 'Heter Stefan', replaces: 1 }, { text: 'Liker kaffe', replaces: 99 }], talk: 'Snakket om kaffe.' }) });
+  assert.deepEqual(texts(learned), ['Heter Stefan', 'Liker kaffe', 'Snakket om kaffe.']);
+  assert.equal(learned.notes.some(note => 'chapter' in note), false);
+  assert.match(learned.calls[0].url, /models\/small:generateContent$/);
+  const sent = JSON.parse(JSON.parse(learned.calls[0].body).contents[0].parts[0].text);
+  assert.deepEqual(sent.conversation, ['Person: Jeg heter Stefan og liker kaffe', 'Glint: Hei!']);
+  assert.deepEqual(sent.notes, [{ number: 1, text: 'Heter Steffen' }]);
+  // The same conversation, going on.
+  const more = await memory({ conversation, chapter: 'a' }, { google: noted({ learned: [], talk: 'Snakket om kaffe og te.' }) });
+  assert.equal(JSON.parse(JSON.parse(more.calls[0].body).contents[0].parts[0].text).summary_so_far, 'Snakket om kaffe.');
+  assert.deepEqual(texts(more), ['Heter Stefan', 'Liker kaffe', 'Snakket om kaffe og te.']);
+
+  // Every conversation starts with the notes.
+  const { calls } = await ask({ passcode: 'sparkle' }, { use });
+  const setup = JSON.parse(calls[0].body).bidiGenerateContentSetup;
+  assert.match(setup.systemInstruction.parts[0].text, /\[1\] Heter Stefan\n\[2\] Liker kaffe\n[^]*\[3\] .*: Snakket om kaffe og te\./);
+  assert.deepEqual(setup.inputAudioTranscription, {});
+
+  // What you delete while a summary is under way stays deleted.
+  let forgetting;
+  const late = await memory({ conversation, chapter: 'b' }, { google: async () => {
+    forgetting = await (await use.MEMORY.get().fetch('https://memory/', { method: 'POST', body: '{"forget":[2]}' })).json();
+    return noted({ learned: [{ text: 'Liker kaffe' }], talk: 'Kaffe igjen.' })();
+  } });
+  assert.equal(forgetting.forgot, 1);
+  assert.deepEqual(texts(late), ['Heter Stefan', 'Snakket om kaffe og te.']);
+  assert.equal((await memory({ forget: [99] })).forgot, 0);
+  assert.deepEqual((await memory({ forget: 'all' })).notes, []);
+  assert.equal((await memory({ remember: 'Ny' })).number, 4, 'Numbers are never used again');
+});
+
+test('the memory needs the passcode, has a limit and survives a bad answer', async t => {
+  const errors = t.mock.method(console, 'error', () => {});
+  const use = remembering();
+  const guessed = await ask({ passcode: 'wrong', forget: 'all' }, { path: 'memory', use });
+  assert.equal(guessed.response.status, 401);
+  assert.equal((await ask({ passcode: 'sparkle' }, { path: 'memory' })).text, '{"error":"missing"}');
+  const conversation = [{ who: 'you', text: 'En hemmelighet' }];
+  for (const google of [() => new Response('secret-key', { status: 429 }), () => Response.json({}), noted('nonsense'),
+    () => Response.json({ candidates: [{ content: { parts: [{ text: 'En hemmelighet' }] } }] })]) {
+    const { text } = await ask({ passcode: 'sparkle', conversation }, { path: 'memory', use, google });
+    assert.ok(text === '{"error":"memory"}' || text === '{"notes":[]}', text);
+  }
+  assert.doesNotMatch(JSON.stringify(errors.mock.calls.map(call => call.arguments)), /hemmelighet|secret-key/);
+  for (let i = 0; i < 45; i++) await ask({ passcode: 'sparkle', remember: `Fact ${i}` }, { path: 'memory', use });
+  assert.equal((await ask({ passcode: 'sparkle', remember: 'One more' }, { path: 'memory', use })).text, '{"error":"full"}');
+  for (let i = 0; i < 14; i++) await ask({ passcode: 'sparkle', conversation, chapter: `c${i}` }, { path: 'memory', use, google: noted({ learned: [], talk: `Talk ${i}` }) });
+  const { notes } = JSON.parse((await ask({ passcode: 'sparkle' }, { path: 'memory', use })).text);
+  assert.deepEqual(notes.filter(({ kind }) => kind === 'talk').map(({ text }) => text), Array.from({ length: 12 }, (_, i) => `Talk ${i + 2}`));
+  // Glint still talks when its memory is broken.
+  const broken = await ask({ passcode: 'sparkle' }, { use: { ...use, MEMORY: { idFromName: () => 1, get: () => ({ fetch: async () => { throw new Error('down'); } }) } } });
+  assert.equal(broken.response.status, 200);
 });
 
 test('browsers may ask first', async () => {

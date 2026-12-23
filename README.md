@@ -14,7 +14,7 @@ Turn on **Mic** (or press V) and talk. Glint listens while you speak, the waves 
 
 ### Widgets
 
-Swipe left or right on the face to go around a clock, Today, music, YouTube, shortcuts and GitHub. The dots below it and the arrow keys do the same. Choosing an expression or starting **Talk** brings the face back.
+Swipe left or right on the face to go around a clock, Today, music, YouTube, shortcuts, GitHub and Glint's memory. The dots below it and the arrow keys do the same. Choosing an expression or starting **Talk** brings the face back.
 
 - **Clock** follows your device's time zone and language, and always shows 24-hour time. Swipe up for a calendar with today marked, and use its arrows to see other months. Below it are [your own events](#your-calendars). Tap a day to list what comes from then on.
 - **Timer** is above the clock. Swipe down, set the minutes and tap the drop to start or pause it. It empties as time runs out, and then Glint looks surprised and rings. Keep the page open, because a phone may not ring from a closed page or with the screen off.
@@ -23,6 +23,7 @@ Swipe left or right on the face to go around a clock, Today, music, YouTube, sho
 - **YouTube** finds videos when you [add a key](#youtube-search), and plays videos and playlists you save by pasting their links. Hold a result to save it, or a saved one to change or remove it. The list is saved in your browser. YouTube's own player opens in a plain screen, because [its rules](https://developers.google.com/youtube/terms/required-minimum-functionality) don't allow anything to cover it, and it may show ads. Some owners don't allow their videos outside YouTube, so there is a link to open them there. Music pauses when a video starts.
 - **Shortcuts** holds up to six web links, saved in your browser. Hold one, or right-click it, to change or remove it.
 - **GitHub** shows [your contributions](#your-github). Swipe up for the latest builds and for open pull requests, and tap one to open it.
+- **Memory** shows [what Glint remembers](#memory) about you. Swipe up for your earlier conversations. Tap a long note to read all of it, and tap its cross twice to delete it. The last page deletes everything.
 
 ### Glint speaks up
 
@@ -69,7 +70,7 @@ The Worker you set up for [Talk](#real-conversation) can also keep a read-only G
 
 1. Create a [fine-grained token](https://github.com/settings/personal-access-tokens/new) for all your repositories or the ones you want. Under the repository permissions, add **Actions** and **Pull requests**, both read-only.
 2. In the Worker's **Settings**, under **Variables and Secrets**, add it as a secret named `GITHUB_TOKEN`.
-3. In Glint, swipe right from the face and press **Connect GitHub**.
+3. In Glint, swipe right twice from the face and press **Connect GitHub**.
 
 A build is the newest commit with GitHub Actions runs in each of the six repositories you pushed to last. Requests for your review come before your own pull requests. A fine-grained token covers one account or organization, and a company may have to approve it. Glint asks every two minutes while the page is visible, or every minute while something builds. With [alerts](#glint-speaks-up) off, it asks only while you look at the GitHub view. The Worker stores nothing and can't change anything on GitHub with this token.
 
@@ -106,7 +107,7 @@ Open http://127.0.0.1:8028/ in a browser. Anything shipped to the browser is pub
 
 **Subtitles** show what Glint says in step with its voice, under the face or the view, also with **Face only**. Switch them off with the button beside **End talk**, or with the S key. Your browser remembers the choice.
 
-Swipe up or down on the face, or press **Write** (or /), to type instead. Glint moves to the left and the conversation fills the rest of the screen. On a phone held upright, Glint moves to the top. This works with **Face only** and **Full screen** too, and another swipe on the face closes it. Glint answers in text and doesn't use the microphone. The speaker button beside the text field reads the answers aloud as well, and your browser remembers the choice. You can type while you talk as well, or press **Talk** to go on by voice. A new conversation continues the last one if it ended less than ten minutes ago. What you write is sent to Google, and the text on the page is gone after a reload. Gemini's voice model only answers with speech, so the written answer is Google's own transcript of it and may now and then misspell a name.
+Swipe up or down on the face, or press **Write** (or /), to type instead. Glint moves to the left and the conversation fills the rest of the screen. On a phone held upright, Glint moves to the top. This works with **Face only** and **Full screen** too, and another swipe on the face closes it. Glint answers in text and doesn't use the microphone. The speaker button beside the text field reads the answers aloud as well, and your browser remembers the choice. You can type while you talk as well, or press **Talk** to go on by voice. A new conversation continues the last one if it ended less than ten minutes ago. What you write is sent to Google, and the text on the page is gone after a reload, apart from [what Glint remembers](#memory). Gemini's voice model only answers with speech, so the written answer is Google's own transcript of it and may now and then misspell a name.
 
 Speak or write English or Norwegian, and Glint is told to answer in the language of your last sentence. You can switch at any time.
 
@@ -117,6 +118,7 @@ Glint can also open its views and answer from them. For example:
 - "Set a timer for ten minutes", then "add two minutes", "pause it" or "stop it"
 - "Add milk to my list" or "Kryss av melk"
 - "Did my build pass?" or "Find videos about lava lamps"
+- "Remember that I like strong coffee", "Hva husker du om meg?" or "Glem at jeg liker kaffe"
 - "Show me your face" to go back
 
 When you ask, what that view shows is sent to Gemini so that it can answer. This can include event titles, to-dos, the names of your stops, and repository and pull request titles. Nothing is sent from views you don't ask about. Music and videos are started by touch, and nothing about Spotify is sent.
@@ -131,6 +133,14 @@ To set it up once:
 4. Put the Worker's `workers.dev` address in the `glint-voice` tag in `Browser/wwwroot/index.html`. The address is not a secret. **Talk** stays hidden while the tag is empty.
 
 Google's [terms](https://ai.google.dev/gemini-api/terms) require the paid tier for apps offered to other people in the EEA, Switzerland or the UK, so keep the passcode to yourself on the free tier. Free limits can change.
+
+### Memory
+
+Glint remembers your name, what you like and what you have talked about, on every device where you use the passcode. Ask it to remember or forget something, or let it pick things up by itself: when a conversation ends, or you leave the tab while writing, its text goes through your Worker to Google's `gemini-3.5-flash-lite`, which answers with new facts and one line about the conversation. Only those notes are kept, in your own Worker's storage, up to 45 facts and the 12 latest conversations. The conversation itself is not stored there. Every new conversation sends the notes to Gemini, so Glint knows you from the start.
+
+Glint is told never to save passwords or codes, and to save things such as health only if you ask. It can misjudge that, so look through the **Memory** page now and then. What you delete is gone from the notes at once, but a conversation that is still open may mention it until it ends. [Google's terms](https://ai.google.dev/gemini-api/terms) let it use what is sent on the free tier to improve its products, but not from people in the EEA, Switzerland or the UK.
+
+The storage is a [Durable Object](https://developers.cloudflare.com/durable-objects/platform/pricing/), which Cloudflare's free plan includes. Deploying the Worker creates it, so there is nothing to set up.
 
 Gemini learns what it can do from `Server/worker.js`, and `Browser/wwwroot/voice.js` carries it out. Change both together.
 

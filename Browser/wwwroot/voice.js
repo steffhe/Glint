@@ -7,7 +7,8 @@ const missing = {
   stop: 'No stop is chosen yet. It is chosen by tapping the weather on the Today view.',
   station: 'No train station is chosen yet. It is chosen by tapping the title of the view that is open now.',
   calendar: 'No calendar is connected yet. The view has a button for it.',
-  todo: 'No to-do matches.'
+  todo: 'No to-do matches.',
+  note: 'No note has that number.'
 };
 const longest = 180;  // Minutes, like the timer's own buttons.
 
@@ -35,7 +36,7 @@ export function forecast(hours, now = new Date()) {
 }
 
 // The place in each list is the page inside the view, counted from the top.
-export function voice({ go, timer, calendar, today, youtube, github }) {
+export function voice({ go, timer, calendar, today, youtube, github, memory }) {
   const board = async (what, place, page) => {
     go('today', page);
     if (!today[place]) return { problem: missing[place] };
@@ -57,6 +58,12 @@ export function voice({ go, timer, calendar, today, youtube, github }) {
     // The first answer adds the pages below.
     if (!data) go('github', page);
     return pick(github);
+  };
+  const recall = async (kind, page) => {
+    const problem = await memory.load();
+    go('memory', page());
+    if (problem) return { problem };
+    return { notes: memory.about(kind).map(({ number, text, at }) => ({ number, text, ...kind === 'talk' && { day: day.format(at) } })) };
   };
   const views = {
     face: () => go('face'),
@@ -99,7 +106,9 @@ export function voice({ go, timer, calendar, today, youtube, github }) {
     shortcuts: () => go('shortcuts'),
     github: () => code(0, ({ facts }) => facts),
     builds: () => code(1, ({ data }) => ({ builds: data.builds.map(({ repo, title, state }) => ({ repo, title, state })) })),
-    pull_requests: () => code(2, ({ data }) => ({ pull_requests: data.pulls.map(({ repo, title, state }) => ({ repo, title, state })) }))
+    pull_requests: () => code(2, ({ data }) => ({ pull_requests: data.pulls.map(({ repo, title, state }) => ({ repo, title, state })) })),
+    memory: () => recall('fact', () => 0),
+    conversations: () => recall('talk', () => memory.talks)
   };
 
   const actions = {
@@ -133,6 +142,16 @@ export function voice({ go, timer, calendar, today, youtube, github }) {
       if (!text) return { problem: 'What to search for is missing.' };
       const problem = await youtube.look(text);
       return problem ? { problem } : { videos: youtube.found.slice(0, 4).map(({ name }) => name), note: 'A tap on a video plays it, and Glint stops listening then.' };
+    },
+    remember: async ({ text }) => {
+      const { problem, number } = await memory.remember(String(text ?? ''));
+      return problem ? { problem } : { saved: true, number };
+    },
+    forget: async ({ numbers }) => {
+      numbers = [numbers ?? []].flat().map(Number).filter(Number.isInteger);
+      if (!numbers.length) return { problem: missing.note };
+      const { problem, forgot } = await memory.forget(numbers);
+      return problem ? { problem } : forgot ? { forgotten: forgot } : { problem: missing.note };
     }
   };
   return async (name, args) => {
