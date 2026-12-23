@@ -1,5 +1,6 @@
 import { hour } from './clock.js';
 import { summary } from './travel.js';
+import { moment } from './notes.js';
 
 // What Glint can do with its views during a conversation. The names and parameters are described
 // to Gemini in Server/worker.js. An answer holds only what the opened view shows, and goes to Gemini.
@@ -8,7 +9,8 @@ const missing = {
   station: 'No train station is chosen yet. It is chosen by tapping the title of the view that is open now.',
   calendar: 'No calendar is connected yet. The view has a button for it.',
   todo: 'No to-do matches.',
-  note: 'No note has that number.'
+  note: 'No note has that number.',
+  one: 'None matches, or several do. Ask which one, or use more of its words.'
 };
 const longest = 180;  // Minutes, like the timer's own buttons.
 
@@ -36,7 +38,7 @@ export function forecast(hours, now = new Date()) {
 }
 
 // The place in each list is the page inside the view, counted from the top.
-export function voice({ go, timer, calendar, today, youtube, github, memory }) {
+export function voice({ go, timer, calendar, today, youtube, github, memory, notes }) {
   const board = async (what, place, page) => {
     go('today', page);
     if (!today[place]) return { problem: missing[place] };
@@ -92,7 +94,8 @@ export function voice({ go, timer, calendar, today, youtube, github, memory }) {
       return {
         weather: hours ? { place: today.stop.name, ...forecast(hours, now) } : { problem: today.stop ? 'MET Norway did not answer.' : missing.stop },
         events_today: calendar.state === 'ready' ? calendar.events.between(now, midnight(now, 1)).map(event) : { problem: missing.calendar },
-        todos: today.open
+        todos: today.open,
+        reminders_today: notes.today()
       };
     },
     departures: () => board('calls', 'stop', 2),
@@ -108,6 +111,14 @@ export function voice({ go, timer, calendar, today, youtube, github, memory }) {
     builds: () => code(1, ({ data }) => ({ builds: data.builds.map(({ repo, title, state }) => ({ repo, title, state })) })),
     pull_requests: () => code(2, ({ data }) => ({ pull_requests: data.pulls.map(({ repo, title, state }) => ({ repo, title, state })) })),
     memory: () => recall('fact', () => 0),
+    reminders: () => {
+      go('notes', 0);
+      return { reminders: notes.open.map(each => notes.tell(each)) };
+    },
+    notes: () => {
+      go('notes', notes.below);
+      return { notes: notes.notes.map(({ text }) => text) };
+    },
     conversations: () => recall('talk', () => memory.talks)
   };
 
@@ -135,6 +146,40 @@ export function voice({ go, timer, calendar, today, youtube, github, memory }) {
       if (action === 'add' && text) today.add(text);
       else if (action !== 'finish' || !today.finish(text)) return { problem: missing.todo, todos: today.open };
       return { todos: today.open };
+    },
+    change_reminder: ({ action, text, ...when }) => {
+      go('notes', 0);
+      const known = () => ({ reminders: notes.open.map(each => notes.tell(each)) });
+      if (action === 'add') {
+        const { at, problem } = moment(when);
+        if (problem) return { problem };
+        const added = notes.add(text, at, when.repeat);
+        return added.problem ? added : { saved: notes.tell(added.reminder) };
+      }
+      const found = notes.find(notes.open, text);
+      if (!found) return { problem: missing.one, ...known() };
+      if (action === 'finish') notes.tick(found);
+      else if (action === 'delete') notes.remove(found);
+      else if (action === 'move') {
+        const repeat = when.repeat ?? found.repeat, { at, problem } = moment({ ...when, repeat });
+        if (problem) return { problem };
+        // "In ten minutes" is only for this once.
+        if (when.in_minutes > 0) notes.postpone(found, at);
+        else notes.change(found, { at, repeat });
+        return { saved: notes.tell(found) };
+      } else return { problem: 'There is no such action.' };
+      return known();
+    },
+    change_note: ({ action, text }) => {
+      go('notes', notes.below);
+      if (action === 'add') {
+        const { problem } = notes.write(text);
+        return problem ? { problem } : { saved: true };
+      }
+      const found = action === 'delete' && notes.find(notes.notes, text);
+      if (!found) return { problem: missing.one, notes: notes.notes.map(({ text }) => text) };
+      notes.erase(found);
+      return { deleted: found.text };
     },
     find_videos: async ({ search }) => {
       go('youtube');

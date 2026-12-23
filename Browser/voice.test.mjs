@@ -6,6 +6,7 @@ import worker from '../Server/worker.js';
 
 // Stands in for the widgets. Everything answers, unless a test takes something away.
 function glint(more = {}) {
+  const changed = [], reminder = { text: 'Ringe mamma', at: 1 };
   const went = [], todos = ['Ringe Ola'], now = Date.now();
   const actions = voice({
     go: (...at) => went.push(at.filter(part => part != null).join(' ')),
@@ -30,9 +31,15 @@ function glint(more = {}) {
       remember: async text => text ? { number: 8 } : { problem: 'Empty.' }, forget: async numbers => ({ forgot: numbers.includes(7) ? 1 : 0 }),
     },
     github: { data: { builds: [{ repo: 'a', title: 'b', state: 'success', url: 'x' }], pulls: [] }, facts: { contributions_today: 1 }, latest: async () => undefined },
+    notes: {
+      below: 1, open: [reminder], notes: [{ text: 'Nøkkelen ligger under matta' }], tell: ({ text, at }) => ({ text, at }), today: () => [],
+      find: (list, text) => list.find(each => text && each.text.includes(text)) ?? null, add: (text, at) => ({ reminder: { text, at } }),
+      write: text => text ? {} : { problem: 'Empty.' }, erase: note => changed.push(['erase', note.text]),
+      ...Object.fromEntries(['tick', 'remove', 'postpone', 'change'].map(name => [name, (...args) => changed.push([name, ...args.slice(1)])])),
+    },
     ...more,
   });
-  return { actions, went, todos };
+  return { actions, went, todos, changed };
 }
 
 test('every view and action that Gemini knows exists', async () => {
@@ -102,6 +109,31 @@ test('to-dos are added, and one that is not found gives the list', async () => {
   assert.equal((await actions('change_todo', { action: 'finish', text: 'Ola' })).problem, undefined);
   assert.deepEqual((await actions('change_todo', { action: 'finish', text: 'x' })).todos, ['Ringe Ola', 'Melk']);
   assert.ok((await actions('change_todo', { action: 'add', text: '' })).problem);
+});
+
+test('reminders need a time, and are found by their words', async () => {
+  const { actions, went, changed } = glint();
+  const { saved } = await actions('change_reminder', { action: 'add', text: 'Ta ut søpla', in_minutes: 20 });
+  assert.ok(Math.abs(saved.at - Date.now() - 20 * 60000) < 1000);
+  assert.match((await actions('change_reminder', { action: 'add', text: 'Ta ut søpla' })).problem, /time is missing/);
+  assert.equal((await actions('change_reminder', { action: 'finish', text: 'pappa' })).reminders.length, 1);
+  assert.deepEqual(changed, []);
+  await actions('change_reminder', { action: 'move', text: 'mamma', in_minutes: 10 });
+  await actions('change_reminder', { action: 'move', text: 'mamma', time: '17:30' });
+  await actions('change_reminder', { action: 'finish', text: 'mamma' });
+  await actions('change_reminder', { action: 'delete', text: 'mamma' });
+  assert.deepEqual(changed.map(([name]) => name), ['postpone', 'change', 'tick', 'remove']);
+  assert.ok((await actions('change_reminder', { action: 'explode', text: 'mamma' })).problem);
+  assert.deepEqual([...new Set(went)], ['notes 0']);
+});
+
+test('notes are written down, and only the one meant is deleted', async () => {
+  const { actions, changed } = glint();
+  assert.deepEqual(await actions('change_note', { action: 'add', text: 'Kode' }), { saved: true });
+  assert.ok((await actions('change_note', { action: 'add' })).problem);
+  assert.ok((await actions('change_note', { action: 'delete', text: 'x' })).notes);
+  assert.deepEqual(await actions('change_note', { action: 'delete', text: 'matta' }), { deleted: 'Nøkkelen ligger under matta' });
+  assert.equal(changed.length, 1);
 });
 
 test('Glint says it remembers or forgets only when that is so', async () => {

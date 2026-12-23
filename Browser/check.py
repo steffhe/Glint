@@ -869,13 +869,71 @@ def widgets(page, name, press, gemini):
     expect(page.locator("#memory .panel").first).to_contain_text("Tell me your name")
     assert gemini.notes == []
 
+    # Reminders, with notes below. Without a page to ask, both can be typed.
+    swipe(page, -1, touch)
+    at(8)
+    expect(page.locator("#notes .panel")).to_have_count(2)
+    page.screenshot(path=f"screens/{name}-reminders-empty.png")
+    open_panel, form = page.locator("#notes .panel:not([inert])"), page.locator("#reminder")
+    tomorrow = (date.today() + timedelta(1)).isoformat()
+    for text, at_time, repeat in (("Ringe mamma", "16:00", ""), ("Ta med gaver og saueskinn til mormor og morfar på Nesodden i kveld", "930", ""),
+                                  ("Vanne plantene", "8", "daily"), ("Levere pakke", "12.15", "")):
+        press("#notes .panel:not([inert]) .head button")
+        form.locator("[name=text]").fill(text)
+        form.locator("[name=date]").fill(tomorrow)
+        form.locator("[name=repeat]").select_option(repeat)
+        if text == "Ringe mamma":
+            form.locator("[name=time]").fill("fire")
+            press("#reminder [value=save]")
+            expect(form).to_be_visible()
+        form.locator("[name=time]").fill(at_time)
+        if text == "Ringe mamma":
+            page.wait_for_timeout(700)
+            page.screenshot(path=f"screens/{name}-reminder-form.png")
+        press("#reminder [value=save]")
+        expect(form).to_be_hidden()
+    expect(page.locator("#hint")).to_contain_text("Glint reminds you:")
+    expect(page.locator("#notes .panel")).to_have_count(3)
+    expect(open_panel.locator(".text")).to_have_text(["Vanne plantene", re.compile("^Ta med gaver"), "Levere pakke"])
+    expect(open_panel.locator("small")).to_have_text(["Daily 08:00", re.compile(r"^\w+ 09:30$"), re.compile(r"^\w+ 12:15$")])
+    page.wait_for_timeout(400)
+    page.screenshot(path=f"screens/{name}-reminders.png")
+    inside = """() => { const stage = document.getElementById('stage').getBoundingClientRect();
+        return [...document.querySelectorAll('#notes .panel:not([inert]) > *')].every(each => { const box = each.getBoundingClientRect();
+            return box.top >= stage.top && box.bottom <= stage.bottom && box.left >= 0 && box.right <= innerWidth; }); }"""
+    assert page.evaluate(inside)
+    press("#notes .text >> text=Levere pakke")
+    expect(form.locator("[name=time]")).to_have_value("12:15")
+    press("#reminder [value=remove]")
+    expect(page.locator("#notes .tick")).to_have_count(3)
+    press("#notes .note:has-text('Ringe mamma') .tick")
+    page.wait_for_function("star().burst")
+    expect(page.locator("#notes .tick")).to_have_count(2, timeout=5000)
+    swipe(page, -1, touch, vertical=True)
+    level(page, 1, "notes")
+    for text in ("Nøkkelen ligger under matta", "Gaveideer til mamma: en bok om hagen, ullsokker i en fin farge, en god kaffe og billetter til konserten i februar"):
+        press("#notes .panel:not([inert]) .head button")
+        page.locator("#note textarea").fill(text)
+        if "bok" in text:
+            page.wait_for_timeout(700)
+            page.screenshot(path=f"screens/{name}-note-form.png")
+        press("#note [value=save]")
+    slips = page.locator("#notes .slip")
+    expect(slips).to_have_text([re.compile("^Gaveideer"), re.compile("^Nøkkelen")])
+    page.wait_for_timeout(400)
+    page.screenshot(path=f"screens/{name}-notes.png")
+    assert page.evaluate(inside)
+    press("#notes .slip >> text=Nøkkelen")
+    press("#note [value=remove]")
+    expect(slips).to_have_count(1)
+
     # The last widget leads back to the face, from both sides.
     swipe(page, -1, touch)
     at(0)
     swipe(page, 1, touch)
-    at(7)
+    at(8)
     page.keyboard.press("ArrowLeft")
-    at(6)
+    at(7)
     assert page.evaluate("spill") <= 0, page.evaluate("spill")
     press('#pages [aria-current=true]')
     press('[data-mood="Happy"]')
@@ -958,6 +1016,17 @@ def by_voice(page, name, press, gemini):
     assert call("forget", numbers=[1]) == dict(forgotten=1) and "problem" in call("forget", numbers=[1])
     gemini.send(serverContent=dict(inputTranscription=dict(text="Jeg har en ")))
     gemini.send(serverContent=dict(inputTranscription=dict(text="katt.")))
+    saved = call("change_reminder", action="add", text="Ringe pappa", time="23:59", date=ahead.isoformat())
+    at(8, 0, "notes")
+    assert saved["saved"]["time"] == "23:59" and saved["saved"]["day"].startswith(ahead.strftime("%A")), saved
+    page.wait_for_timeout(700)
+    page.screenshot(path=f"screens/{name}-ask-reminder.png")
+    assert "time" in call("change_reminder", action="add", text="Ringe pappa")["problem"]
+    assert "Ringe pappa" not in str(call("change_reminder", action="delete", text="pappa"))
+    assert call("change_note", action="add", text="Wifi-ruteren står i boden") == dict(saved=True)
+    at(8, 1, "notes")
+    assert call("open_view", view="notes")["notes"][0] == "Wifi-ruteren står i boden"
+    assert call("change_note", action="delete", text="boden") == dict(deleted="Wifi-ruteren står i boden")
     assert call("open_view", view="music") == dict(note="The music is controlled by touch only.")
     at(3)
     # A feeling beside a question is answered together with it, or Gemini may wait for it in silence.
@@ -1196,6 +1265,34 @@ def by_itself(page, name, press, gemini):
     expect(notice).to_be_hidden()
     press("#bell")
     page.evaluate("delete localStorage['glint-going']")
+
+    # A reminder survives a reload, waits until you tap it, and can come back ten minutes later.
+    page.evaluate("""() => { const at = performance.timeOrigin + performance.now() + 5 * 60000;
+        localStorage['glint-reminders'] = JSON.stringify([{ id: 'a', text: 'Ringe mamma', at }, { id: 'b', text: 'Vanne', at: at + 864e5, repeat: 'daily' }]); }""")
+    page.reload()
+    expect(status).to_have_text("Classic", timeout=60000)
+    rested()
+    expect(notice).to_be_hidden()
+    skip(5)
+    expect(notice).to_have_text("ReminderRinge mamma")
+    expect(status).to_have_text("Surprised")
+    page.wait_for_timeout(1500)
+    page.screenshot(path=f"screens/{name}-alert-reminder.png")
+    skip(2)
+    expect(notice).to_have_text(re.compile(r"^(\w+ )?\d\d:\d\dRinge mamma$"))
+    press("#notice button")
+    expect(notice).to_be_hidden()
+    level(page, 0, "notes")
+    page.wait_for_timeout(900)
+    page.screenshot(path=f"screens/{name}-reminder-due.png")
+    press("#notes .later")
+    expect(page.locator("#notes .due")).to_have_count(0)
+    skip(10.1)
+    expect(notice).to_have_text("ReminderRinge mamma")
+    press("#notes .due .tick")
+    expect(notice).to_be_hidden()
+    expect(page.locator("#notes .tick")).to_have_count(1, timeout=5000)
+    page.evaluate("delete localStorage['glint-reminders']")
 
     # A meeting wakes Glint, also at night.
     gemini.meeting = datetime.now(timezone.utc) + timedelta(minutes=14)

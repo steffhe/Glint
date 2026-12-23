@@ -128,6 +128,7 @@
           <section class="widget" id="shortcuts" aria-label="Shortcuts"></section>
           <section class="widget" id="github" aria-label="GitHub"><div class="levels" aria-hidden="true"></div></section>
           <section class="widget" id="memory" aria-label="Memory"><div class="levels" aria-hidden="true"></div></section>
+          <section class="widget" id="notes" aria-label="Reminders and notes"><div class="levels" aria-hidden="true"></div></section>
         </div>
       </div>
       <div id="chat">
@@ -163,6 +164,7 @@
         <button aria-label="Shortcuts" disabled></button>
         <button aria-label="GitHub" disabled></button>
         <button aria-label="Memory" disabled></button>
+        <button aria-label="Reminders and notes" disabled></button>
       </nav>
       <div id="menu" role="group" aria-label="Faces and motion" hidden>
         <div class="choices" role="group" aria-label="Expressions">
@@ -270,6 +272,33 @@
       <label>What do you need to do? <input maxlength="80" autocomplete="off"></label>
       <div class="actions">
         <button type="submit" value="add" class="primary">Add</button>
+        <button type="submit" value="cancel">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="reminder" aria-labelledby="reminder-title">
+    <form method="dialog">
+      <h2 id="reminder-title">Add reminder</h2>
+      <label>What should Glint remind you of? <input name="text" maxlength="120" pattern=".*\S.*" autocomplete="off" required></label>
+      <div class="pair">
+        <label>Day <input name="date" type="date" required></label>
+        <label>Time <input name="time" inputmode="numeric" maxlength="5" placeholder="16:00" autocomplete="off" required></label>
+      </div>
+      <label>Repeat <select name="repeat"><option value="">Never</option><option value="daily">Every day</option><option value="weekdays">Weekdays</option><option value="weekly">Every week</option></select></label>
+      <div class="actions">
+        <button type="submit" value="save" class="primary">Save</button>
+        <button type="submit" value="remove" formnovalidate>Remove</button>
+        <button type="submit" value="cancel" formnovalidate>Cancel</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="note" aria-labelledby="note-title">
+    <form method="dialog">
+      <h2 id="note-title">Add note</h2>
+      <textarea maxlength="1000" rows="6" aria-labelledby="note-title"></textarea>
+      <div class="actions">
+        <button type="submit" value="save" class="primary">Save</button>
+        <button type="submit" value="remove">Remove</button>
         <button type="submit" value="cancel">Cancel</button>
       </div>
     </form>
