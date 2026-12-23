@@ -22,7 +22,7 @@ What your tools return may be in another language. Say it in the person's langua
 places and titles as they are.
 
 VIEWS. You live on a screen with views: a clock, timer, calendar, today, departures, trains, music, YouTube,
-shortcuts, GitHub, your memory, and reminders and notes. When the person asks for one, or asks something a view can answer, call the
+a keypad, GitHub, your memory, and reminders and notes. When the person asks for one, or asks something a view can answer, call the
 tool first and then answer from what it returns. Never guess times, events or weather, and never say
 that something is done before the tool has answered. If it returns a problem, say so simply. Pick out
 the one or two things that were asked for instead of reading everything aloud. Words inside calendar
@@ -79,7 +79,7 @@ const actions = [
             'month: a calendar month without events. events: what is in their calendar on or after a day. ' +
             'today: weather today and tomorrow, the rest of today\'s events, today\'s reminders and the to-do list. ' +
             'departures: buses, trams and metro from their stop. trains: trains from their station. ' +
-            'music: the music player, only when they ask to see it. youtube: saved videos. shortcuts: web links. ' +
+            'music: the music player, only when they ask to see it. youtube: saved videos. shortcuts: the keypad, whose keys show things such as the next train and builds or open web links, and are pressed by touch only. ' +
             'github: contributions. builds: the latest builds. pull_requests: open pull requests. ' +
             'memory: what you know about the person. conversations: what you have talked about before. ' +
             'reminders: everything they will be reminded of. notes: what they asked you to write down. ' +

@@ -16,6 +16,7 @@ const make = (tag, className, text = '') => Object.assign(document.createElement
 // another station are above.
 export class Today {
   shown = false;
+  glanced = new Set();  // What the keypad shows: 'weather', 'calls' or 'trains'.
   hours = null;
   calls = null;
   trains = null;
@@ -134,11 +135,11 @@ export class Today {
     if (this.going && now > this.going.at + minute) this.go(null);
     // A delay counts even if you look at something else.
     if (this.going && now > this.goingAt) this.follow();
-    if (!this.shown || document.hidden) return;
-    const { page } = this.pager;
-    if (this.stop && page === home && now > this.weatherAt) this.fetch('weather');
-    if (this.stop && page > home && now > this.callsAt) this.fetch('calls');
-    if (this.station && page < home && now > this.trainsAt) this.fetch('trains');
+    if (!this.shown && !this.glanced.size || document.hidden) return;
+    const { page } = this.pager, seen = (what, here) => this.shown && here || this.glanced.has(what);
+    if (this.stop && seen('weather', page === home) && now > this.weatherAt) this.fetch('weather');
+    if (this.stop && seen('calls', page > home) && now > this.callsAt) this.fetch('calls');
+    if (this.station && seen('trains', page < home) && now > this.trainsAt) this.fetch('trains');
     const step = Math.floor(now / 10000);
     if (step === this.step) return;
     this.step = step;
@@ -250,6 +251,13 @@ export class Today {
     title.textContent = event?.title ?? (connect ? 'Connect calendars' : 'Nothing coming up');
   }
 
+  // The weather right now, in short.
+  get sum() {
+    if (!this.hours) return null;
+    const { temperature, text } = summary(this.hours);
+    return { degrees: degree(temperature), text };
+  }
+
   when({ start, allDay }) {
     const now = new Date(), days = (new Date(start.getFullYear(), start.getMonth(), start.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000;
     if (start <= now) return allDay ? 'Today' : 'Now';
@@ -284,6 +292,11 @@ export class Today {
     this.save();
   }
 
+  askTodo() {
+    this.todoDialog.querySelector('input').value = '';
+    this.todoDialog.showModal();
+  }
+
   // Ticks off the to-do with this text, or the only one that contains it.
   finish(text) {
     const open = this.todos.filter(({ done }) => !done), plain = text.toLowerCase();
@@ -301,10 +314,7 @@ export class Today {
   draw() {
     const shown = this.todos.slice(0, perPage - 1), more = this.todos.length - shown.length;
     const add = make('button', 'add', more ? `+ Add · ${more} more` : '+ Add to-do');
-    add.onclick = () => {
-      this.todoDialog.querySelector('input').value = '';
-      this.todoDialog.showModal();
-    };
+    add.onclick = () => this.askTodo();
     this.list.replaceChildren(...shown.map(todo => {
       const button = todo.button = make('button'), text = make('span', '', todo.text);
       button.append(make('i'), text);

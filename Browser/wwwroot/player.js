@@ -3,7 +3,7 @@ import { Pager } from './pager.js';
 import { grow } from './liquid.js';
 
 // One set of controls for two sources: Spotify, or music files from this device.
-const shapes = {
+export const shapes = {
   play: 'M7 4L14 8.2L14 15.8L7 20ZM14 8.2L20 12L20 12L14 15.8Z',
   pause: 'M6 4L10 4L10 20L6 20ZM14 4L18 4L18 20L14 20Z'
 };
@@ -31,6 +31,7 @@ export class Player {
   index = 0;
   source = null;
   shown = false;
+  glanced = false;  // A key shows whether it plays.
   nextPoll = 0;
   acting = 0;
   commands = 0;
@@ -392,6 +393,14 @@ export class Player {
     this.command('start', null, list);
   }
 
+  // For choosing one. Null means that Spotify isn't connected, or doesn't let Glint see them.
+  async lists() {
+    if (!this.spotify.canList) return null;
+    if (this.source !== 'spotify') return this.spotify.playlists().catch(() => []);
+    if (!this.playlists) await this.findPlaylists();
+    return this.playlists ?? [];
+  }
+
   async findPlaylists() {
     this.listed = Date.now();
     try {
@@ -432,9 +441,9 @@ export class Player {
 
   // Look at Spotify only while the widget is in view, because the number of requests is limited.
   tick() {
-    if (this.source !== 'spotify' || !this.shown || document.hidden) return;
+    if (this.source !== 'spotify' || !(this.shown || this.glanced) || document.hidden) return;
     this.progress();
-    if (this.spotify.canList && Date.now() - this.listed > listAge) this.findPlaylists();
+    if (this.shown && this.spotify.canList && Date.now() - this.listed > listAge) this.findPlaylists();
     if (Date.now() < this.nextPoll || this.polling || this.acting) return;
     this.poll();
   }
