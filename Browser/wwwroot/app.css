@@ -68,7 +68,7 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 .event{display:flex;align-items:center;gap:calc(1.8*var(--u));width:calc(68*var(--u));font-size:max(12px,calc(3.4*var(--u)));line-height:1.3;white-space:nowrap}
 .event i{flex:none;width:calc(2*var(--u));height:calc(2*var(--u))}
 .event span{overflow:hidden;text-overflow:ellipsis}
-.event span:nth-child(2){flex:none;width:calc(24*var(--u));color:#9caec3;font-variant-numeric:tabular-nums}
+.event span:nth-child(2){flex:none;width:max(88px,calc(24*var(--u)));color:#9caec3;font-variant-numeric:tabular-nums}
 #calendar button{position:absolute;top:50%;left:calc(14.4*var(--u));width:max(44px,calc(9*var(--u)));height:max(44px,calc(9*var(--u)));border-radius:50%;transform:translate(-50%,-50%)}
 #calendar button:last-child{left:calc(85.6*var(--u))}
 .bare #calendar button{left:calc(50% - 35.6*var(--u))}
