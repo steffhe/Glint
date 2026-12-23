@@ -924,6 +924,15 @@ def by_voice(page, name, press, gemini):
     at(2, 1, "today")
     assert today["weather"]["now"] == dict(text="Rain", temperature=2), today
     assert today["events_today"][0]["title"].startswith("Julaften") and "Pakke" in today["todos"], today
+    call("open_view", view="face")
+    at(0)
+    brief = call("morning_brief")
+    at(2, 1, "today")
+    assert {each: brief[each] for each in today} == today, brief
+    assert brief["next_departures"]["from"] == "Jernbanetorget" and brief["next_departures"]["departures"][0]["line"] == "L2", brief
+    gemini.send(serverContent=dict(outputTranscription=dict(text=" God morgen, Steffen! Det er to grader og regn, og i dag er det julaften hos mormor og morfar.")))
+    page.wait_for_timeout(1000)
+    page.screenshot(path=f"screens/{name}-morning.png")
     assert "Kjøpe brød" in call("change_todo", action="add", text="Kjøpe brød")["todos"]
     assert "Pakke" not in call("change_todo", action="finish", text="pakke")["todos"]
     ahead = date.today() + timedelta(1)
