@@ -18,13 +18,58 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 #motion span{color:var(--sky)}
 #motion[aria-pressed=false] span{color:#acb7c8}
 #stage{width:100%;height:100%;min-height:0;position:relative;isolation:isolate}
-#visor,#touch,#loading{position:absolute;inset:0;margin:auto;width:100%;height:100%}
+#screen,#visor,#touch,#loading{position:absolute;inset:0;margin:auto;width:100%;height:100%}
 #visor{overflow:hidden;pointer-events:none}
 #touch{touch-action:none;background:transparent;cursor:pointer;border:0}
 #loading{flex-direction:column;gap:12px;background:#0c121c;color:#cfdfef}
 #loading svg{height:40px;width:40px;animation:pulse 1s ease-in-out infinite alternate}
 @keyframes pulse{to{transform:scale(.7) rotate(35deg);opacity:.5}}
 @media(prefers-reduced-motion:reduce){#loading svg{animation:none}}
+/* The widgets fill the visor, which Face.cs draws 1760 by 1012 in a 1860 by 1090 frame. One --u is 1% of its width. */
+#screen{container-type:size}
+/* Clip, not hidden: focusing a button mid-swipe must not scroll the pages. */
+#widgets{--u:min(.946cqw,1.614cqh);position:absolute;inset:0;margin:auto;width:calc(100*var(--u));height:calc(57.5*var(--u));overflow:clip;clip-path:ellipse(50% 50%);pointer-events:none}
+.bare #widgets{width:100%;height:100%;clip-path:none}
+.widget{--offset:1;position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(2.5*var(--u));transform:translateX(calc(var(--offset)*100%));visibility:hidden;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;pointer-events:auto}
+.widget[inert]{pointer-events:none}
+/* Later parts trail behind, so a widget arrives in a wave. */
+.widget>*{translate:calc(var(--offset)*var(--trail,0)*var(--u))}
+.widget>:nth-child(2){--trail:14}
+.widget>:nth-child(n+3){--trail:28}
+#shortcuts>*{--trail:0}
+#shortcuts>:nth-child(n+4){--trail:16}
+.widget p{margin:0;max-width:calc(66*var(--u));overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:max(14px,calc(4.4*var(--u)));color:#d5e3f6}
+.widget button{padding:0;touch-action:pan-y}
+#clock svg{width:calc(62*var(--u));height:auto;overflow:visible;stroke:#a7cbe2;stroke-width:13}
+#clock circle{fill:var(--gold);stroke:none}
+#clock p{color:var(--gold)}
+#player:not(.loaded) :is(.seek,.keys,[data-player=change]),#player.loaded :is(p,[data-player=choose]){display:none}
+#player [data-player=change]{max-width:calc(66*var(--u));background:none;border:0;font-size:max(14px,calc(4.4*var(--u)))}
+[data-player=change] svg{flex:none;width:1.2em;height:1.2em;color:var(--gold)}
+[data-player=title]{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#player [data-player=choose]{padding:0 22px;border-radius:99px}
+#player{gap:max(4px,calc(2*var(--u)))}
+.keys{display:flex;align-items:center;gap:max(8px,calc(2.4*var(--u)))}
+.keys button{width:max(44px,calc(9*var(--u)));height:max(44px,calc(9*var(--u)));border-radius:50%}
+.keys svg{width:46%;height:46%}
+.keys path{transition:d .35s cubic-bezier(.3,1.7,.5,1)}
+.seek{display:grid;justify-items:center;gap:2px;width:calc(62*var(--u));font-size:max(12px,calc(2.6*var(--u)));font-variant-numeric:tabular-nums;color:#9caec3}
+.seek input{--done:0;appearance:none;width:100%;height:30px;margin:0;background:transparent;pointer-events:none}
+.seek input::-webkit-slider-runnable-track{height:8px;border-radius:8px;background:linear-gradient(var(--sky) 0 0) 0/calc(var(--done)*(100% - 30px) + 15px) 100% no-repeat #2a3b50}
+.seek input::-webkit-slider-thumb{appearance:none;box-sizing:border-box;width:30px;height:30px;margin-top:-11px;border:6px solid transparent;border-radius:50%;background:var(--sky) padding-box;pointer-events:auto;cursor:pointer;touch-action:none}
+.seek input::-moz-range-track{height:8px;border-radius:8px;background:#2a3b50}
+.seek input::-moz-range-progress{height:8px;border-radius:8px;background:var(--sky)}
+.seek input::-moz-range-thumb{box-sizing:border-box;width:30px;height:30px;border:6px solid transparent;border-radius:50%;background:var(--sky) padding-box;pointer-events:auto;cursor:pointer;touch-action:none}
+.seek input:focus-visible{outline:3px solid var(--gold);border-radius:12px}
+#shortcuts{display:grid;align-items:stretch;grid-template-columns:repeat(3,calc(20*var(--u)));grid-auto-rows:calc(18*var(--u));place-content:center;gap:calc(2.4*var(--u))}
+#shortcuts button{min-height:0;flex-direction:column;gap:calc(.8*var(--u));border-radius:calc(5*var(--u));font-size:max(11px,calc(2.7*var(--u)));overflow:hidden}
+#shortcuts b{display:grid;place-items:center;width:calc(8.4*var(--u));height:calc(8.4*var(--u));border-radius:50%;background:var(--tint,#a7cbe2);color:var(--ink);font-size:calc(5*var(--u));line-height:1}
+#shortcuts button:nth-child(3n+2){--tint:var(--gold)}
+#shortcuts button:nth-child(3n){--tint:#ff8fb0}
+@media(prefers-reduced-motion:no-preference){.widget button{transition:scale .45s cubic-bezier(.3,2.4,.5,1)}.widget button:active{scale:1.06 .9}}
+#pages{display:flex;justify-content:center}
+#pages button{--near:0;min-height:0;width:44px;height:24px;padding:0;background:none;border:0}
+#pages button::before{content:"";width:calc(9px + 19px*var(--near));height:9px;border-radius:9px;background:color-mix(in srgb,var(--sky) calc(100%*var(--near)),#3a4d66)}
 footer{max-width:710px;width:100%;margin:auto;display:grid;gap:14px;text-align:center}
 output{font-weight:600;font-size:15px;color:var(--gold)}
 .choices{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
@@ -42,12 +87,16 @@ dialog::backdrop{background:#060a12b8}
 dialog h2{margin:0 0 8px;font-size:20px}dialog p{margin:0 0 16px;font-size:14px;color:#acb7c8}
 dialog label{display:grid;gap:6px;font-size:14px}
 dialog input{font:inherit;padding:11px 12px;border:1px solid #ffffff2e;border-radius:12px;background:#0c121c;color:inherit}
+dialog label+label{margin-top:12px}
 dialog .actions{margin-top:18px}
 .hint.problem{color:var(--gold)}
 #mic[aria-pressed=true]{color:var(--sky);background:#20374a;border-color:#89d5ff9c}
 body.bare,body.bare main{background:var(--ink);overflow:hidden}
 .bare main{min-height:0;max-width:none;display:block;padding:0}
-.bare header,.bare footer{display:none}
+.bare header,.bare footer>:not(#pages){display:none}
+.bare footer{position:absolute;inset:auto 0 max(10px,env(safe-area-inset-bottom));max-width:none}
+.bare:not(:has(#exit[hidden])) #pages,.bare #pages:focus-within{visibility:visible}
+.bare #pages{visibility:hidden}
 #exit{position:absolute;right:max(14px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));opacity:.72}
 @media(max-width:590px){
   .choices{grid-template-columns:repeat(3,1fr)}

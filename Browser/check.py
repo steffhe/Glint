@@ -92,6 +92,106 @@ class FakeGemini:
             self.send(serverContent=dict(turnComplete=True))
 
 
+def swipe(page, direction, touch):
+    """Drags across the visor. Phones get real touch events, so touch-action is tested too."""
+    box = page.locator("#stage").bounding_box()
+    x, y = box["x"] + box["width"] * (.5 - .2 * direction), box["y"] + box["height"] * .5
+    steps = [(x + direction * box["width"] * .4 * i / 8, y + i) for i in range(9)]
+    if touch:
+        client = page.context.new_cdp_session(page)
+        send = lambda kind, *at: client.send("Input.dispatchTouchEvent", dict(
+            type=kind, touchPoints=[dict(x=px, y=py) for px, py in at]))
+        send("touchStart", steps[0])
+        for step in steps[1:]:
+            send("touchMove", step)
+            page.wait_for_timeout(16)
+        send("touchEnd")
+        client.detach()
+    else:
+        page.mouse.move(*steps[0])
+        page.mouse.down()
+        for step in steps[1:]:
+            page.mouse.move(*step)
+            page.wait_for_timeout(16)
+        page.mouse.up()
+
+
+def widgets(page, name, press):
+    touch = name != "desktop"
+    dots = page.locator("#pages button")
+
+    def at(index):
+        expect(dots.nth(index)).to_have_attribute("aria-current", "true")
+        page.wait_for_function("i => +getComputedStyle(document.querySelectorAll('#pages button')[i]).getPropertyValue('--near') === 1", arg=index)
+
+    press("#motion") if page.locator("#motion").get_attribute("aria-pressed") == "false" else None
+    mood = page.locator("#status").text_content()
+    swipe(page, -1, touch)
+    at(1)
+    expect(page.locator("#status")).to_have_text(mood)  # A swipe is not a tap.
+    expect(page.locator("#clock")).to_have_attribute("aria-label", re.compile(r"\d.*\d"))
+    assert page.locator("#clock path").count() == 4
+    page.screenshot(path=f"screens/{name}-clock.png")
+
+    swipe(page, -1, touch)
+    at(2)
+    page.locator("[data-player=files]").set_input_files([
+        dict(name=title, mimeType="audio/wav", buffer=voice.read_bytes()) for title in ("Song 10.wav", "Song 2.wav")])
+    toggle = page.locator("[data-player=toggle]")
+    expect(page.locator("[data-player=title]")).to_have_text("Song 2")
+    expect(toggle).to_have_attribute("aria-label", "Pause")
+    expect(page.locator("[data-player=time]")).to_contain_text("/ 0:04")
+    press("[data-player=next]")
+    expect(page.locator("[data-player=title]")).to_have_text("Song 10")
+    page.wait_for_function("+document.querySelector('[data-player=seek]').value > .1")
+    page.screenshot(path=f"screens/{name}-music.png")
+    centre = lambda box: box["x"] + box["width"] / 2
+    assert abs(centre(toggle.bounding_box()) - centre(page.locator("#stage").bounding_box())) < 2
+    press("[data-player=toggle]")
+    expect(toggle).to_have_attribute("aria-label", "Play")
+    line = page.locator("[data-player=seek]").bounding_box()
+    (page.touchscreen.tap if touch else page.mouse.click)(line["x"] + line["width"] * .5, line["y"] + line["height"] / 2)
+    page.wait_for_function("Math.abs(document.querySelector('[data-player=seek]').value - .5) < .02")
+
+    swipe(page, -1, touch)
+    at(3)
+    tiles = page.locator("#shortcuts button")
+    expect(tiles).to_have_count(6)
+    page.screenshot(path=f"screens/{name}-shortcuts.png")
+    # Starting a swipe on a shortcut must not open it.
+    page.evaluate("() => { window.opened = []; window.open = url => { opened.push(url); }; }")
+    swipe(page, 1, touch)
+    at(2)
+    swipe(page, -1, touch)
+    at(3)
+    assert page.evaluate("opened.length") == 0
+    press("#shortcuts button:last-child")
+    form = page.locator("#shortcut")
+    form.locator("[name=name]").fill("VG")
+    form.locator("[name=url]").fill("javascript:alert(1)")
+    press("#shortcut [value=save]")
+    expect(form).to_be_visible()
+    form.locator("[name=url]").fill("vg.no")
+    press("#shortcut [value=save]")
+    expect(tiles.last).to_contain_text("VG")
+    press("#shortcuts button:last-child")
+    assert page.evaluate("opened") == ["https://vg.no/"]
+    tiles.last.click(button="right")
+    press("#shortcut [value=remove]")
+    expect(tiles.last).to_contain_text("Add")
+
+    # The last widget leads back to the face, from both sides.
+    swipe(page, -1, touch)
+    at(0)
+    swipe(page, 1, touch)
+    at(3)
+    page.keyboard.press("ArrowLeft")
+    at(2)
+    press('[data-mood="Happy"]')
+    at(0)
+    assert page.evaluate("document.documentElement.scrollHeight <= innerHeight + 1")
+
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(channel="chrome", args=[
         "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream",
@@ -193,10 +293,11 @@ with sync_playwright() as pw:
             press("#mic")
             expect(page.locator("#hint")).to_contain_text("Microphone blocked")
             expect(page.locator("#mic")).to_be_enabled()
+            widgets(page, name, press)
             press("#full")
-            expect(page.locator("footer")).to_be_hidden()
+            expect(page.locator("#status")).to_be_hidden()
             press("#exit")
-            expect(page.locator("footer")).to_be_visible()
+            expect(page.locator("#status")).to_be_visible()
             assert not errors, errors
             print(name, "passed")
         finally:
