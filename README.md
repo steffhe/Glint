@@ -49,7 +49,7 @@ The calendar can show events from Google and Outlook, through the private link e
 
 Anyone with such a link can read that calendar, so never put it in the code. Both services can replace a link that got out. The Worker passes the events to your browser and stores nothing. Glint reads them only while the calendar is open, at most every ten minutes, and never shares them with **Talk**. [ical.js](https://github.com/kewisch/ical.js) reads the files (MPL 2.0).
 
-The text is set in [Barlow](https://github.com/jpt/barlow) (SIL Open Font License), which is part of the site in `Browser/wwwroot/fonts`. The clock's digits are drawn as lines, so they can bend into each other.
+The text is set in [Barlow](https://github.com/jpt/barlow) (SIL Open Font License): Condensed Bold for headings, SemiBold for values and times, Medium for the interface and Regular for descriptions. It is part of the site in `Browser/wwwroot/fonts`. The clock's digits are drawn as lines, so they can bend into each other.
 
 To add a widget, put a `section` in `#widgets` and a dot in `#pages` in `index.html`, then add it to the list of pages in `main.js`. `pager.js` handles the swiping. The desktop app has no widgets yet.
 
