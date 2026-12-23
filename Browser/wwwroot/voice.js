@@ -11,6 +11,7 @@ const missing = {
   note: 'No note has that number.'
 };
 const longest = 180;  // Minutes, like the timer's own buttons.
+const patience = 5000;  // Shorter than the conversation's own, so one slow service doesn't hold back the rest.
 
 // Weekdays help more than bare dates, and the model translates them.
 const day = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -35,19 +36,44 @@ export function forecast(hours, now = new Date()) {
   };
 }
 
+// Resolves to nothing if it takes too long.
+async function soon(answer) {
+  let timer;
+  const late = new Promise(resolve => timer = setTimeout(resolve, patience));
+  try { return await Promise.race([answer, late]); }
+  finally { clearTimeout(timer); }
+}
+
 // The place in each list is the page inside the view, counted from the top.
 export function voice({ go, timer, calendar, today, youtube, github, memory }) {
-  const board = async (what, place, page) => {
-    go('today', page);
+  const leaving = async (what, place, most) => {
     if (!today[place]) return { problem: missing[place] };
-    const calls = await today.latest(what);
+    const calls = await soon(today.latest(what));
     if (!calls) return { problem: 'Entur did not answer.' };
     const now = Date.now();
     return {
       from: today[place].name,
-      departures: calls.filter(({ at }) => at > now - 30000).slice(0, 8).map(({ at, live, cancelled, line, mode, to }) => ({
+      departures: calls.filter(({ at }) => at > now - 30000).slice(0, most).map(({ at, live, cancelled, line, mode, to }) => ({
         line, mode, to, time: hour.format(at), in_minutes: Math.max(0, Math.floor((at - now) / 60000)), live, ...cancelled && { cancelled }
       }))
+    };
+  };
+  const board = (what, place, page) => {
+    go('today', page);
+    return leaving(what, place, 8);
+  };
+  const overview = async () => {
+    go('today', 1);
+    const late = 'The calendar did not answer.';
+    const [hours, problem] = await Promise.all([
+      today.stop && soon(today.latest('weather')), soon(calendar.latest().then(problem => problem ?? '')).then(problem => problem ?? late)
+    ]);
+    const now = new Date(), ready = calendar.state === 'ready';
+    return {
+      weather: hours ? { place: today.stop.name, ...forecast(hours, now) } : { problem: today.stop ? 'MET Norway did not answer.' : missing.stop },
+      events_today: ready ? calendar.events.between(now, midnight(now, 1)).map(event) : { problem: problem || missing.calendar },
+      ...ready && problem && { events_problem: problem },
+      todos: today.open
     };
   };
   const code = async (page, pick) => {
@@ -85,16 +111,7 @@ export function voice({ go, timer, calendar, today, youtube, github, memory }) {
       if (calendar.state !== 'ready') return { problem: problem ?? missing.calendar };
       return { from: day.format(from), events: calendar.listed().map(event), ...problem && { problem } };
     },
-    today: async () => {
-      go('today', 1);
-      const [hours] = await Promise.all([today.stop && today.latest('weather'), calendar.latest()]);
-      const now = new Date();
-      return {
-        weather: hours ? { place: today.stop.name, ...forecast(hours, now) } : { problem: today.stop ? 'MET Norway did not answer.' : missing.stop },
-        events_today: calendar.state === 'ready' ? calendar.events.between(now, midnight(now, 1)).map(event) : { problem: missing.calendar },
-        todos: today.open
-      };
-    },
+    today: overview,
     departures: () => board('calls', 'stop', 2),
     trains: () => board('trains', 'station', 0),
     // Spotify doesn't allow voice control or its data in an AI model, so nothing about the music is told.
@@ -112,6 +129,11 @@ export function voice({ go, timer, calendar, today, youtube, github, memory }) {
   };
 
   const actions = {
+    // Trains if a station is chosen, or else whatever leaves from the stop.
+    morning_brief: async () => {
+      const [now, next] = await Promise.all([overview(), today.station ? leaving('trains', 'station', 5) : leaving('calls', 'stop', 5)]);
+      return { ...now, next_departures: next };
+    },
     open_view: args => Object.hasOwn(views, args.view) ? views[args.view](args) : { problem: 'There is no such view.' },
     set_timer: ({ action, minutes = 0, seconds = 0 }) => {
       const length = Number(minutes) + Number(seconds) / 60;

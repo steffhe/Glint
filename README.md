@@ -127,6 +127,7 @@ Glint can also open its views and answer from them. For example:
 
 - "When is my next train?" or "Når går neste trikk?"
 - "What's on today?", "Hva skal jeg på fredag?" or "Will it rain tomorrow?"
+- "Good morning" or "God morgen" for a [morning brief](#morning-brief)
 - "Set a timer for ten minutes", then "add two minutes", "pause it" or "stop it"
 - "Add milk to my list" or "Kryss av melk"
 - "Did my build pass?" or "Find videos about lava lamps"
@@ -145,6 +146,10 @@ To set it up once:
 4. Put the Worker's `workers.dev` address in the `glint-voice` tag in `Browser/wwwroot/index.html`. The address is not a secret. **Talk** stays hidden while the tag is empty.
 
 Google's [terms](https://ai.google.dev/gemini-api/terms) require the paid tier for apps offered to other people in the EEA, Switzerland or the UK, so keep the passcode to yourself on the free tier.
+
+### Morning brief
+
+Say or write "good morning" or "god morgen", and Glint opens **Today** and tells you about the weather, the rest of today's events, the next train and your to-dos. Without a train station, it uses the departures from your stop. It leaves out what you haven't set up, and it doesn't wait more than five seconds for a service that is slow. You get the brief once in a conversation, unless you ask for it again. All of this is sent to Gemini when you say good morning.
 
 ### The free limit
 

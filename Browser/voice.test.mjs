@@ -76,6 +76,42 @@ test('trains that left are skipped, and a missing stop is explained', async () =
   assert.deepEqual(went, ['today 0', 'today 2']);
 });
 
+test('the morning brief has the weather, events, trains and to-dos', async () => {
+  const { actions, went } = glint();
+  const brief = await actions('morning_brief', {});
+  assert.match(brief.weather.problem, /No stop/);
+  assert.deepEqual(brief.events_today, []);
+  assert.equal(brief.next_departures.from, 'Oslo S');
+  assert.equal(brief.next_departures.departures[0].line, 'L2');
+  assert.deepEqual(brief.todos, ['Ringe Ola']);
+  assert.deepEqual(went, ['today 1']);
+});
+
+test('without a train station, the brief uses the stop', async () => {
+  const asked = [], now = Date.now();
+  const { actions } = glint({ today: {
+    open: [], stop: { name: 'Jernbanetorget' }, station: null,
+    latest: async what => {
+      asked.push(what);
+      return what === 'calls' ? [{ at: new Date(now + 400000), line: '17', to: 'Grefsen', mode: 'tram', live: true, cancelled: false }] : null;
+    },
+  } });
+  const brief = await actions('morning_brief', {});
+  assert.equal(brief.next_departures.departures[0].line, '17');
+  assert.match(brief.weather.problem, /did not answer/);
+  assert.deepEqual(asked.sort(), ['calls', 'weather']);
+});
+
+test('one slow service does not hold back the brief', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { actions } = glint({ calendar: { state: 'asking', latest: () => new Promise(() => {}) } });
+  const asked = actions('morning_brief', {});
+  t.mock.timers.tick(5000);
+  const brief = await asked;
+  assert.match(brief.events_today.problem, /did not answer/);
+  assert.equal(brief.next_departures.departures.length, 1);
+});
+
 test('events are listed from the day asked for', async () => {
   const { actions } = glint();
   const answer = await actions('open_view', { view: 'events', date: '2026-12-24' });
