@@ -62,8 +62,10 @@ export class Player {
     this.repeatKey.onclick = () => this.repeat();
     this.volume.oninput = () => this.setVolume(Number(this.volume.value));
     // Only the knob takes hold of the pointer, so a swipe can start on a line. A tap there jumps.
-    for (const [line, knob] of [[this.seek, 30], [this.volume, 44]]) line.parentElement.onclick = e => {
-      if (e.target === line || line.disabled) return;
+    // Chrome now and then sends no click for a tap right after a swipe, so listen for the finger
+    // lifting instead. A swipe belongs to the visor by then and never arrives here.
+    for (const [line, knob] of [[this.seek, 30], [this.volume, 44]]) line.parentElement.onpointerup = e => {
+      if (e.target === line || line.disabled || !e.isPrimary || e.button !== 0) return;
       const { left, right, width, top, bottom } = line.getBoundingClientRect();
       if (e.clientY < top || e.clientY > bottom || e.clientX < left || e.clientX > right) return;
       line.value = (e.clientX - left - knob / 2) / (width - knob);
