@@ -8,13 +8,25 @@ Glint animates a face and can react to your voice in the browser. With the optio
 
 ## Browser controls
 
-Tap the face to celebrate or wake Glint. Drag to guide the eyes, and swipe sideways for [widgets](#widgets). Choose an expression, play the demo or try **Chase sparkle**. **Face only** hides the controls and fills the window, and **Full screen** fills the whole screen where the browser supports it. On a phone they are the two icons at the top right. The W and F keys do the same. Tap to reveal the exit button, double-tap or press Escape to return. Motion starts off when your device requests reduced motion.
+Tap the face to celebrate or wake Glint. Drag to guide the eyes, and swipe sideways for [widgets](#widgets). Tap the [star](#the-star) at the bottom to choose an expression, play the demo, try **Chase**, or switch the microphone or the motion on and off. **Face only** hides the controls and fills the window, and **Full screen** fills the whole screen where the browser supports it. On a phone they are the two icons at the top right. The W and F keys do the same. Tap to reveal the exit button, double-tap or press Escape to return. Motion starts off when your device requests reduced motion.
 
-Turn on **Mic** (or press V) and talk. Glint listens while you speak, the waves beside its eyes follow your volume, and speech wakes it from sleep. The page only measures loudness. Audio is never recorded and never leaves your device. The microphone starts off and turns off when you hide the tab. With motion off, Glint still switches to listening but the waves stay still.
+Turn on **Mic** behind the star (or press V) and talk. Glint listens while you speak, the waves beside its eyes follow your volume, and speech wakes it from sleep. The page only measures loudness. Audio is never recorded and never leaves your device. The microphone starts off and turns off when you hide the tab. With motion off, Glint still switches to listening but the waves stay still.
+
+### The star
+
+One yellow star keeps Glint company, and it always has something to do:
+
+- It stands on the dot of the open page and hops along when you swipe. Tap it for the faces and the switches, and tap it again, tap anywhere else or press Escape to put them away.
+- It brings [alerts](#glint-speaks-up): it flies up and the alert stretches out of it. Glint watches it on its way.
+- It turns and changes shape while you wait for a search, a view or an answer.
+- It bursts into small stars when a timer ends, when you tick off a to-do and when a build passes.
+- In night mode it hangs above the sleeping face and blinks slowly.
+
+With the motion off, it simply stands where it belongs.
 
 ### Widgets
 
-Swipe left or right on the face to go around a clock, Today, music, YouTube, shortcuts, GitHub and Glint's memory. The dots below it and the arrow keys do the same. Choosing an expression or starting **Talk** brings the face back.
+Swipe left or right on the face to go around a clock, Today, music, YouTube, shortcuts, GitHub and Glint's memory. The dots below it, where the star shows the open page, and the arrow keys do the same. Choosing an expression or starting **Talk** brings the face back.
 
 - **Clock** follows your device's time zone and language, and always shows 24-hour time. Swipe up for a calendar with today marked, and use its arrows to see other months. Below it are [your own events](#your-calendars). Tap a day to list what comes from then on.
 - **Timer** is above the clock. Swipe down, set the minutes and tap the drop to start or pause it. It empties as time runs out, and then Glint looks surprised and rings. Keep the page open, because a phone may not ring from a closed page or with the screen off.
@@ -33,7 +45,7 @@ Glint also tells you things by itself while the page is open:
 - **Builds:** Glint looks sad when one of [your builds](#your-github) fails. Builds that had failed before it first looked don't count.
 - **When to leave:** tap a train or another departure and say how many minutes you need to get there. Glint tells you five minutes before you have to go, and again when it is time. It follows delays and tells you if the departure is cancelled. It keeps track of one departure at a time.
 
-A line at the top says what it is about. Tap it to open that view and put the alert away. Meetings and departures also ring one soft bell and wake Glint from night mode, while a failed build waits quietly until morning. If you are talking, writing or using a view, Glint shows only the line. The bell button at the top, or the B key, turns all of this on and off.
+The star brings a line at the top that says what it is about. Tap it to open that view and put the alert away. Meetings and departures also ring one soft bell and wake Glint from night mode, while a failed build waits quietly until morning. If you are talking, writing or using a view, Glint shows only the line. The bell button at the top, or the B key, turns all of this on and off.
 
 Glint can't tell you anything when the page is closed, and a phone may stop it when the screen is off. After a reload, the browser may keep the bell silent until you touch the page.
 
@@ -87,7 +99,7 @@ Google allows [100 searches a day](https://developers.google.com/youtube/data/de
 
 The text is set in [Barlow](https://github.com/jpt/barlow) (SIL Open Font License): Condensed Bold for headings, SemiBold for values and times, Medium for the interface and Regular for descriptions. It is part of the site in `Browser/wwwroot/fonts`. The clock's digits are drawn as lines, so they can bend into each other.
 
-To add a widget, put a `section` in `#widgets` and a dot in `#pages` in `index.html`, then add it to the list of pages in `main.js`. `pager.js` handles the swiping. The desktop app has no widgets yet.
+To add a widget, put a `section` in `#widgets` and a dot in `#pages` in `index.html`, then add it to the list of pages in `main.js`. `pager.js` handles the swiping. `star.js` moves the star and `main.js` decides where it is needed, while `liquid.js` lets lists and dialogs grow out of what you tapped. The desktop app has no widgets yet.
 
 The browser project shares the desktop renderer, expressions and behavior. GitHub Actions tests the published site on a desktop and two phone layouts before deploying pushes to `main`. Pull requests only run the checks. Pages uses GitHub Actions as its source.
 

@@ -26,7 +26,7 @@ public sealed partial class WebApp : Application
 
     public override void OnFrameworkInitializationCompleted()
     {
-        face = new Face(Buddy, Motion);
+        face = new Face(Buddy, Motion) { HidesStar = true };
         ((ISingleViewApplicationLifetime)ApplicationLifetime!).MainView = face;
         Clock.Start();
         base.OnFrameworkInitializationCompleted();
@@ -89,6 +89,10 @@ public sealed partial class WebApp : Application
         face.Reduced = reduced;
         lastRevision = -1;
     }
+
+    // Where the page's star flies during a chase: across, down and its size, which is 0 when there is none.
+    [JSExport]
+    public static double Star(int part) => part switch { 0 => Motion.StarX, 1 => Motion.StarY, _ => Motion.StarSize };
 
     // How far the face has slid off the screen, as a share of its width.
     [JSExport]

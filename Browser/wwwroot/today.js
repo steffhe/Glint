@@ -1,5 +1,6 @@
 import { Pager } from './pager.js';
 import { hour } from './clock.js';
+import { grow } from './liquid.js';
 import { findStops, departures, weather, summary } from './travel.js';
 
 const todoKey = 'glint-todo', stopKey = 'glint-stop', stationKey = 'glint-station', goingKey = 'glint-going', walkKey = 'glint-walk';
@@ -8,6 +9,7 @@ const home = 1;  // The overview, below the trains.
 const perPage = 4;
 const read = key => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
 const degree = value => `${value < 0 ? '−' : ''}${Math.abs(value)}°`;
+const below = input => { const { x, y, height } = input.getBoundingClientRect(); return { x: x + 40, y: y + height }; };
 const make = (tag, className, text = '') => Object.assign(document.createElement(tag), { className, textContent: text });
 
 // The weather, the next event and a to-do list. Departures from your stop are below, and trains from
@@ -21,12 +23,13 @@ export class Today {
   callsAt = 0;
   trainsAt = 0;
   loading = {};
+  busy = 0;  // How much is on its way that you haven't seen before.
   going = null;  // The departure Glint reminds you of.
   goingAt = 0;
 
   // next returns { event } from the calendar, or { connect } if there is none yet.
-  constructor(root, stage, { stopDialog, todoDialog, goDialog, next, enabled, onNote, onGoing }) {
-    Object.assign(this, { root, stopDialog, todoDialog, goDialog, next, onNote, onGoing, levels: root.querySelector('.levels') });
+  constructor(root, stage, { stopDialog, todoDialog, goDialog, next, enabled, onNote, onGoing, onDone }) {
+    Object.assign(this, { root, stopDialog, todoDialog, goDialog, next, onNote, onGoing, onDone, levels: root.querySelector('.levels') });
     this.panel = root.querySelector('#overview');
     this.sky = root.querySelector('.sky');
     this.upcoming = root.querySelector('.upcoming');
@@ -91,6 +94,7 @@ export class Today {
           button.onclick = () => { this.stopDialog.close(); this.use(stop); };
           return button;
         }) : [make('p', '', found ? 'No stops found.' : 'Couldn’t reach Entur.')]);
+        grow(results.children, below(input));
       }, 350);
     };
   }
@@ -194,6 +198,8 @@ export class Today {
   async load(what) {
     const place = what === 'trains' ? 'station' : 'stop', stop = this[place];
     this[`${what}At`] = Date.now() + minute;
+    const first = !(what === 'weather' ? this.hours : this[what]);
+    if (first) this.busy++;
     try {
       if (what === 'weather') {
         const { hours, expires } = await weather(stop);
@@ -208,11 +214,14 @@ export class Today {
         if (this.going) this.heed(this.going, calls);
         this[`${what}At`] = Date.now() + 30000;
         this.board();
+        if (first) grow(this.root.querySelectorAll('.board:not([inert]) .call'));
       }
       this.onNote();
     } catch (error) {
       console.warn(what, error);
       this.onNote(what === 'weather' ? 'Couldn’t get the weather.' : 'Couldn’t get the departures.');
+    } finally {
+      if (first) this.busy--;
     }
   }
 
@@ -286,6 +295,7 @@ export class Today {
   // A finished one stays a few seconds, in case you hit the wrong one.
   tick(todo) {
     todo.done = !todo.done;
+    if (todo.done) this.onDone(todo);
     todo.button?.setAttribute('aria-pressed', String(todo.done));
     localStorage.setItem(todoKey, JSON.stringify(this.open));
     clearTimeout(this.clearing);

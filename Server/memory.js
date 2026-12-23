@@ -33,7 +33,8 @@ export class Memory {
     const same = chapter && memory.notes.find(note => note.chapter === chapter);
     if (same) Object.assign(same, { text, at: Date.now() });
     else memory.notes.push({ number: memory.next++, kind: 'talk', text, at: Date.now(), ...chapter && { chapter } });
-    const talks = memory.notes.filter(({ kind }) => kind === 'talk').sort((a, b) => b.at - a.at);
+    // Two notes can be from the same millisecond. The higher number is the newer one.
+    const talks = memory.notes.filter(({ kind }) => kind === 'talk').sort((a, b) => b.at - a.at || b.number - a.number);
     memory.notes = memory.notes.filter(note => !talks.slice(most.talk).includes(note));
   }
 

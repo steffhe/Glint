@@ -41,7 +41,7 @@ class FakeGemini:
         page.route("https://voice.test/memory", self.memory)
         self.notes, self.conversations = [], []
         self.searches = []
-        self.linked, self.meeting, self.failed = False, None, False
+        self.linked, self.meeting, self.failed, self.passed = False, None, False, False
         page.route_web_socket(lambda url: url.startswith("wss://generativelanguage.googleapis.com/"), self.connect)
 
     def page(self, route):
@@ -94,7 +94,7 @@ class FakeGemini:
             login="steffhe",
             days=[dict(date=(date.today() - timedelta(len(counts) - 1 - i)).isoformat(), count=count, level=min(count, 4))
                   for i, count in enumerate(counts)],
-            builds=[item("Glint", "Set all text in Barlow", "failure" if self.failed else "running"), item("Capshots", "Tune the HUD spacing on small screens", "failure"),
+            builds=[item("Glint", "Set all text in Barlow", "success" if self.passed else "failure" if self.failed else "running"), item("Capshots", "Tune the HUD spacing on small screens", "failure"),
                     item("a-repository-with-a-long-name", "Update", "success")],
             pulls=[item("Capshots", "Add a replay camera", "review"), item("Glint", "Set all text in Barlow", "open")]))
 
@@ -123,6 +123,8 @@ class FakeGemini:
         self.searches.append(ask["search"])
         if ask["search"] == "too many":
             return route.fulfill(status=503, headers=cors, json=dict(error="quota"))
+        if ask["search"] == "lava & lamps":  # Long enough to see the star at work.
+            route.request.frame.page.wait_for_function("star().shape !== shape0")
         found = [] if ask["search"] == "nothing" else [
             dict(video=f"video-{i:05}", name=f"Lava lamps &amp; liquid shapes, part {i + 1}") for i in range(12)]
         route.fulfill(headers=cors, json=dict(videos=found))
@@ -409,6 +411,12 @@ def swipe(page, direction, touch, vertical=False):
         page.mouse.up()
 
 
+def follow(page):
+    """Waits until the star rests on the dot of the open page."""
+    page.wait_for_function("""() => { const dot = document.querySelector('#pages [aria-current=true]').getBoundingClientRect(), at = star();
+        return Math.hypot(at.x - dot.x - dot.width / 2, at.y - dot.y - dot.height / 2) < 2; }""")
+
+
 def level(page, index, widget="player"):
     """Waits until a page above or below the song or the clock has settled."""
     page.wait_for_function("""([i, widget]) => +document.querySelectorAll(`#${widget} .levels i`)[i]?.style.getPropertyValue('--near') === 1
@@ -530,6 +538,7 @@ def views(page, name, press, touch, at):
         page.keyboard.press("Enter")
     expect(page.locator(".todos .add")).to_contain_text("1 more")
     press(".todos button >> text=Ringe Ola")
+    page.wait_for_function("star().burst")
     page.wait_for_timeout(300)
     page.screenshot(path=f"screens/{name}-today.png")
     expect(page.locator(".todos")).to_contain_text("Pakke", timeout=5000)
@@ -570,10 +579,11 @@ def widgets(page, name, press, gemini):
         expect(dots.nth(index)).to_have_attribute("aria-current", "true")
         page.wait_for_function("i => +getComputedStyle(document.querySelectorAll('#pages button')[i]).getPropertyValue('--near') === 1", arg=index)
 
-    press("#motion") if page.locator("#motion").get_attribute("aria-pressed") == "false" else None
+    assert page.locator("#motion").get_attribute("aria-pressed") == "true"
     mood = page.locator("#status").text_content()
     swipe(page, -1, touch)
     at(1)
+    follow(page)
     expect(page.locator("#status")).to_have_text(mood)  # A swipe is not a tap.
     expect(page.locator("#time")).to_have_attribute("aria-label", re.compile(r"^\d\d:\d\d, "))
     assert page.locator("#time path").count() == 4
@@ -689,7 +699,7 @@ def widgets(page, name, press, gemini):
     expect(form).to_be_visible()
     for link, title in (("https://youtu.be/dQw4w9WgXcQ?si=x", ""), ("https://www.youtube.com/playlist?list=PLabcdefghijklmnop", "Focus"),
                         ("https://www.youtube.com/watch?v=abcdefghijk", "Lo-fi")):
-        press("#youtube .add") if not form.is_visible() else None
+        press("#youtube .add") if form.get_attribute("open") is None else None
         form.locator("[name=url]").fill(link)
         form.locator("[name=name]").fill(title)
         press("#video [value=save]")
@@ -722,6 +732,8 @@ def widgets(page, name, press, gemini):
     page.keyboard.press("Enter")
     page.screenshot(path=f"screens/{name}-youtube-key.png")
     page.locator("#connect-youtube input").fill("sparkle")
+    follow(page)
+    page.evaluate("window.shape0 = star().shape")
     press("#connect-youtube .primary")
     expect(saved).to_have_count(12)
     expect(saved.first).to_have_text("Lava lamps & liquid shapes, part 1")
@@ -865,8 +877,12 @@ def widgets(page, name, press, gemini):
     page.keyboard.press("ArrowLeft")
     at(6)
     assert page.evaluate("spill") <= 0, page.evaluate("spill")
+    press('#pages [aria-current=true]')
     press('[data-mood="Happy"]')
     at(0)
+    # A tap beside the menu puts it away.
+    page.touchscreen.tap(20, 20) if touch else page.mouse.click(20, 20)
+    expect(page.locator("#menu")).to_be_hidden()
     assert page.evaluate("document.documentElement.scrollHeight <= innerHeight + 1")
 
 
@@ -1129,10 +1145,19 @@ def by_itself(page, name, press, gemini):
     expect(notice).to_have_text("Build failedGlint")
     expect(status).to_have_text("Classic")
     page.wait_for_timeout(1500)
+    # The star lands in the alert.
+    page.wait_for_function("""() => { const icon = document.querySelector('#notice i').getBoundingClientRect(), at = star();
+        return Math.hypot(at.x - icon.x - icon.width / 2, at.y - icon.y - icon.height / 2) < 2; }""")
     page.screenshot(path=f"screens/{name}-alert-build.png")
     press("#notice button")
     expect(notice).to_be_hidden()
     level(page, 1, "github")
+    follow(page)
+    # The next one passes, and the star celebrates.
+    gemini.passed = True
+    skip(3)
+    page.wait_for_function("star().burst")
+    expect(page.locator("#hint")).to_have_text("Build passed · Glint")
 
     # A train that takes ten minutes to reach. The reminder survives a reload and follows a delay.
     page.evaluate("""stop => { localStorage['glint-station'] = JSON.stringify(stop); delete localStorage['glint-going']; }""",
@@ -1196,7 +1221,7 @@ def by_itself(page, name, press, gemini):
 
 
 with sync_playwright() as pw:
-    browser = pw.chromium.launch(channel="chrome", args=[
+    browser = pw.chromium.launch(channel=os.getenv("GLINT_CHROME", "chrome"), args=[
         "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream",
         f"--use-file-for-fake-audio-capture={voice}"])
     for name, width, height in [("desktop", 1280, 800), ("phone", 390, 844), ("landscape", 844, 390)]:
@@ -1210,6 +1235,10 @@ with sync_playwright() as pw:
         page.on("response", lambda response: errors.append(str(response.status) + " " + response.url)
                 if response.status >= 400 and not re.search(r"voice\.test|\.spotify\.com", response.url) else None)
         gemini = FakeGemini(page)
+        # Where the star is, and whether it is in pieces.
+        page.add_init_script("""window.star = () => { const [main, ...pieces] = document.querySelectorAll('#companion svg'), box = main.getBoundingClientRect();
+            return { x: box.x + box.width / 2, y: box.y + box.height / 2, shape: main.firstChild.getAttribute('d'),
+                burst: pieces.some(piece => piece.style.display !== 'none') }; }""")
         page.goto(base)
         status = page.locator("#status")
         def press(selector):
@@ -1226,6 +1255,14 @@ with sync_playwright() as pw:
             assert page.evaluate("""document.fonts.ready.then(() => ['500 16px Barlow', '700 16px "Barlow Condensed"'].every(font =>
                 document.fonts.check(font)) && document.fonts.size === 8 && ![...document.fonts].some(font => font.status === 'error'))""")
             assert page.evaluate("document.documentElement.scrollHeight <= innerHeight + 1")
+            # The star stands on the first dot, and opens the menu.
+            follow(page)
+            expect(page.locator("#menu")).to_be_hidden()
+            press("#pages [aria-current=true]")
+            page.wait_for_timeout(900)
+            page.screenshot(path=f"screens/{name}-menu.png")
+            box, stage = page.locator("#menu").bounding_box(), page.locator("#stage").bounding_box()
+            assert box["x"] >= 0 and box["x"] + box["width"] <= width and box["y"] > stage["y"], (box, stage)
             press("#motion")
             expect(page.locator("#chase")).to_be_disabled()
             page.wait_for_timeout(350)
@@ -1239,11 +1276,20 @@ with sync_playwright() as pw:
             assert len(poses) == 6, "Expected six distinct rendered expressions"
             press("#touch")
             expect(status).to_have_text("Surprised")
+            press("#pages [aria-current=true]") if page.locator("#menu").is_hidden() else None
             press("#motion")
             press("#demo")
             expect(status).to_have_text("Listening")
+            expect(page.locator("#menu")).to_be_hidden()
+            press("#pages [aria-current=true]")
             press("#chase")
             expect(status).to_have_text("Classic")
+            # The star flies across the face and comes back.
+            page.wait_for_function("star().y < document.querySelector('#pages').getBoundingClientRect().top - 60")
+            page.wait_for_timeout(1200)
+            page.screenshot(path=f"screens/{name}-chase.png")
+            follow(page)
+            press("#pages [aria-current=true]")
             press("#mic")
             expect(page.locator("#mic")).to_have_text("Mic on")
             expect(status).to_have_text("Listening", timeout=10000)
@@ -1305,8 +1351,11 @@ with sync_playwright() as pw:
             expect(talk).to_have_text("Talk")
             page.evaluate("""() => { navigator.mediaDevices.getUserMedia =
                 () => Promise.reject(new DOMException('', 'NotAllowedError')); }""")
+            press("#pages [aria-current=true]")
             press("#mic")
             expect(page.locator("#hint")).to_contain_text("Microphone blocked")
+            page.keyboard.press("Escape")
+            expect(page.locator("#menu")).to_be_hidden()
             expect(page.locator("#mic")).to_be_enabled()
             widgets(page, name, press, gemini)
             # Face only in the window leaves the browser alone. The other one fills the screen.

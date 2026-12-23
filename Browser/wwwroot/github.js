@@ -1,4 +1,5 @@
 import { Pager } from './pager.js';
+import { grow } from './liquid.js';
 
 const weeks = 20, perPage = 4;
 const problems = {
@@ -60,7 +61,8 @@ export class GitHub {
 
   async load(passcode) {
     this.asking = true;
-    if (!this.data) this.draw();
+    const fresh = !this.data;
+    if (fresh) this.draw();
     let problem;
     try {
       const response = await fetch(new URL('github', this.server), {
@@ -84,6 +86,7 @@ export class GitHub {
       this.data = null;
     }
     this.draw();
+    if (fresh && this.data) grow(this.root.querySelectorAll('.panel:not([inert]) > *'));
     // What Glint does out of sight doesn't disturb you.
     if (this.shown) this.onNote(problem && (problems[problem] ?? problems.server));
     return problem;

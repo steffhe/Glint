@@ -7,12 +7,15 @@
 @font-face{font-family:"Barlow";font-weight:600;font-display:block;src:url(fonts/barlow-latin-ext-600.woff2) format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
 @font-face{font-family:"Barlow Condensed";font-weight:700;font-display:block;src:url(fonts/barlow-condensed-latin-700.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 @font-face{font-family:"Barlow Condensed";font-weight:700;font-display:block;src:url(fonts/barlow-condensed-latin-ext-700.woff2) format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
-:root{color-scheme:dark;--ink:#0a0d14;--sky:#abe0ff;--gold:#ffe4a7;--panel:#1b2636;--words:0px}
+:root{color-scheme:dark;--ink:#0a0d14;--sky:#abe0ff;--gold:#ffe4a7;--panel:#1b2636;--words:0px;
+/* Two springs: a lively one for small things, and a heavier one for what is large. liquid.js uses it too. */
+--heavy:linear(0,0.046,0.158,0.304,0.46,0.609,0.741,0.85,0.935,0.996,1.037,1.061,1.072,1.072,1.067,1.057,1.046,1.035,1.024,1.015,1.008,1.003,0.999,0.996,0.995,0.995,0.995,0.995,0.996,0.997,1);
+--spring:linear(0,0.056,0.2,0.392,0.6,0.797,0.966,1.095,1.18,1.224,1.233,1.214,1.178,1.131,1.083,1.038,1,0.973,0.955,0.946,0.946,0.952,0.961,0.972,0.983,0.993,1.002,1.008,1.011,1.013,1.012,1.011,1.009,1.006,1.003,1.001,1)}
 *{box-sizing:border-box}
 /* The same roles as in Capshots. Headings are condensed and bold, values and times are semibold,
    the interface is medium, and descriptions and secondary lines are regular. */
 h1,h2,h3,.board .stop,#player :is(p,[data-player=change]){font-family:"Barlow Condensed",Barlow,system-ui,sans-serif;font-weight:700}
-b,output,.drop span,.sky span:nth-of-type(1),.month [aria-current],.event span:nth-of-type(1),.call span:nth-of-type(2),.seek{font-weight:600}
+b,.drop span,.sky span:nth-of-type(1),.month [aria-current],.event span:nth-of-type(1),.call span:nth-of-type(2),.seek{font-weight:600}
 .hint,.week,.credit,dialog :is(p,ol),#time p,#timer p,.sky span:nth-of-type(2){font-weight:400}
 [hidden],.defs{display:none!important}
 body{margin:0;background:var(--ink);color:#f0f6ff;font:500 16px/1.35 Barlow,system-ui,sans-serif}
@@ -24,15 +27,11 @@ header,h1,button,.actions,#loading{display:flex;align-items:center;justify-conte
 header{gap:12px;width:100%;max-width:940px;margin:auto}
 h1{margin:0 auto 0 0;font-size:clamp(27px,3.5vw,36px)}
 svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:2}
-h1 svg,#chase svg,#loading svg{color:var(--gold)}
-h1 svg{width:1.15em;height:1.15em}
-button{appearance:none;cursor:pointer;min-height:44px;padding:0 16px;font:500 14px Barlow,system-ui,sans-serif;border:1px solid #ffffff10;border-radius:14px;background:var(--panel);color:#d5e3f6;touch-action:manipulation;user-select:none}
+#chase svg,#loading svg{color:var(--gold)}
+button{appearance:none;cursor:pointer;min-height:44px;padding:0 16px;font:500 14px Barlow,system-ui,sans-serif;border:1px solid #ffffff10;border-radius:14px;background:var(--panel);color:#d5e3f6;touch-action:manipulation;user-select:none;-webkit-tap-highlight-color:transparent}
 button:disabled{opacity:.46;cursor:default}
 button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 @media(hover:hover){button:hover:enabled{filter:brightness(1.2)}}
-#motion{gap:5px;background:transparent;border:none;padding:0 6px}
-#motion span{color:var(--sky)}
-#motion[aria-pressed=false] span{color:#acb7c8}
 /* The wobble reaches past the window's edge, so clip it or scrollbars appear. */
 #stage{overflow:clip;width:100%;height:100%;min-height:0;position:relative;isolation:isolate}
 #screen,#visor,#touch,#loading{position:absolute;inset:0;margin:auto;width:100%;height:100%}
@@ -236,12 +235,12 @@ body:is(.writing,.leaving) #write{display:flex;width:min(680px,100%)}
 #write input::placeholder{color:#acb7c8;opacity:1}
 #write input:focus{outline:3px solid var(--gold);outline-offset:2px}
 #write button{flex:none;width:48px;height:48px;padding:0}
-.writing :is(.choices,#status,#demo,#chase,#mic,#pen,#subtitles),.talking :is(#demo,#chase,#mic){display:none}
+.writing :is(#pen,#subtitles),.talking :is(#demo,#chase,#mic),body:not(.talking) #subtitles{display:none}
 #subtitles[aria-pressed=true]{color:var(--sky)}
 /* What Glint tells you by itself. */
 #notice{position:absolute;z-index:1;inset:8px 12px auto;display:flex;justify-content:center;pointer-events:none}
-#notice button{min-width:0;max-width:min(520px,100%);height:44px;gap:10px;padding:0 18px;border-radius:99px;font-size:16px;color:#f0f6ff;pointer-events:auto;--dot:var(--gold)}
-#notice i{flex:none;width:11px;height:11px;border-radius:50%;background:var(--dot)}
+#notice button{min-width:0;max-width:min(520px,100%);height:44px;gap:9px;padding:0 18px 0 11px;transform-origin:22px 50%;border-radius:99px;font-size:16px;color:#f0f6ff;pointer-events:auto;--dot:var(--gold)}
+#notice i{flex:none;width:20px;height:20px}
 #notice b{flex:none;color:var(--dot)}
 #notice span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #notice :is([data-kind=build],[data-kind=cancelled]){--dot:#ff8fb0}
@@ -303,20 +302,44 @@ body:is(.writing,.leaving) #write{display:flex;width:min(680px,100%)}
 @keyframes drift{50%{translate:3%}}
 @keyframes fall{from{translate:0 -30%;scale:0}25%{scale:1}80%{scale:1}to{translate:0 170%;scale:0}}
 @media(prefers-reduced-motion:no-preference){.sun{animation:wobble 5s ease-in-out infinite}.cloud{animation:drift 6s ease-in-out infinite}:is(.rain,.snow)>*{transform-box:fill-box;transform-origin:center;animation:fall 1.3s ease-in infinite}.snow>*{animation-duration:2.6s;animation-timing-function:linear}:is(.rain,.snow)>:nth-child(2){animation-delay:-.5s}:is(.rain,.snow)>:nth-child(3){animation-delay:-.9s}
-@keyframes widen{from{scale:.5;border-radius:50%}60%{scale:1.02 .97;border-radius:6%}}.tube{animation:widen .5s cubic-bezier(.3,1.2,.5,1)}#visor{transition:transform .9s cubic-bezier(.3,1.4,.5,1)}.todos i{transition:background .2s}.month i{transition:scale .45s cubic-bezier(.3,2.4,.5,1),translate .45s cubic-bezier(.3,1.7,.5,1)}.month{transition:height .6s cubic-bezier(.3,1.5,.5,1)}.month>*{transition:translate .6s cubic-bezier(.3,1.5,.5,1) calc(var(--day,0)*6ms),scale .45s cubic-bezier(.3,1.7,.5,1)}.widget button{transition:scale .45s cubic-bezier(.3,2.4,.5,1)}.widget button:active{scale:1.06 .9}}
+@keyframes widen{from{scale:.5;border-radius:50%}60%{scale:1.02 .97;border-radius:6%}}.tube{animation:widen .5s cubic-bezier(.3,1.2,.5,1)}#visor{transition:transform .9s cubic-bezier(.3,1.4,.5,1)}.todos i{transition:background .2s}.month i{transition:scale .45s cubic-bezier(.3,2.4,.5,1),translate .45s cubic-bezier(.3,1.7,.5,1)}.month{transition:height .6s cubic-bezier(.3,1.5,.5,1)}.month>*{transition:translate .6s cubic-bezier(.3,1.5,.5,1) calc(var(--day,0)*6ms),scale .45s cubic-bezier(.3,1.7,.5,1)}}
+/* Every button is a soft drop: it flattens under your finger and wobbles back. */
+@supports(transition-timing-function:linear(0,1)){body:not(.still) button{transition:scale .7s var(--spring)}}
+body:not(.still) button:not(#touch):active{scale:1.05 .88;transition:scale .09s ease-out}
+/* Dialogs grow out of what you tapped and shrink back into it. */
+body:not(.still) dialog{scale:0;transition:scale .2s ease-in,display .2s allow-discrete,overlay .2s allow-discrete}
+dialog:not([open]){pointer-events:none}
+body:not(.still) dialog[open]{scale:1;transition:scale .65s cubic-bezier(.3,1.25,.5,1),display .65s allow-discrete,overlay .65s allow-discrete}
+@supports(transition-timing-function:linear(0,1)){body:not(.still) dialog[open]{transition-timing-function:var(--heavy)}}
+@starting-style{body:not(.still) dialog[open]{scale:.05}}
+/* The star that keeps Glint company. star.js moves it. */
+#companion{position:fixed;inset:0 auto auto 0;width:0;height:0;z-index:3;pointer-events:none;color:var(--gold)}
+#companion svg{position:absolute;inset:-1px auto auto -1px;width:2px;height:2px;overflow:visible;stroke:none;fill:currentColor}
+#companion svg:nth-child(3n+2){color:#fff}
+#companion path{transition:fill .3s}
+#companion.bad svg:first-child{color:#ff8fb0}
+.night #companion{filter:brightness(.42)}
+/* The star covers the dot of the open page. While it is away, the dot stretches to mark the page itself. */
 #pages{display:flex;justify-content:center}
-#pages button{--near:0;min-height:0;width:44px;height:24px;padding:0;background:none;border:0}
-#pages button::before{content:"";width:calc(9px + 19px*var(--near));height:9px;border-radius:9px;background:color-mix(in srgb,var(--sky) calc(100%*var(--near)),#3a4d66)}
-footer{max-width:742px;width:100%;margin:auto;display:grid;grid-template-columns:minmax(0,1fr);gap:14px;text-align:center}
-output{font-size:15px;color:var(--gold)}
+#pages button{--near:0;min-height:0;width:44px;height:36px;padding:0;background:none;border:0}
+#pages button::before{content:"";width:9px;height:9px;border-radius:9px;background:color-mix(in srgb,var(--sky) calc(100%*var(--near)),#3a4d66);scale:calc(1 - var(--near))}
+#pages.away button::before{width:calc(9px + 19px*var(--near));scale:1}
+body:not(.still) #pages button::before{transition:width .35s cubic-bezier(.3,1.7,.5,1),scale .25s}
+#menu{position:absolute;z-index:1;inset:auto max(12px,env(safe-area-inset-right)) calc(100% + 4px) max(12px,env(safe-area-inset-left));display:grid;gap:8px;padding:12px;border-radius:26px;background:#141d2b}
+.tools{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.tools button{height:48px;padding:0 6px;gap:7px}
+.tools [aria-pressed=true]{color:var(--sky)}
+body.choosing:not(.writing) #visor{transform:translateY(calc(var(--menu)/-2)) scale(var(--fit))}
+#status{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+footer{position:relative;max-width:742px;width:100%;margin:auto;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;text-align:center}
 .choices{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
 .choices button{padding:10px 2px;gap:4px;flex-direction:column;font-size:13px}
 .choices button[aria-pressed=true]{color:var(--sky);background:#20374a;border-color:#89d5ff9c}
 .choices svg{height:25px;width:38px;stroke-width:3.3}
 .choices circle,.choices ellipse{stroke:none;fill:currentColor}
+.actions{min-width:0}
 .actions button{height:48px;flex:1;max-width:245px}
-#demo,#talk,.primary{background:var(--sky);color:#102235}
-#talk:not([hidden])~#demo{background:var(--panel);color:#d5e3f6}
+#talk,.primary{background:var(--sky);color:#102235}
 #talk[aria-pressed=true]{background:var(--gold)}
 .hint{font-size:13px;color:#9caec3}
 dialog{max-width:min(360px,calc(100vw - 32px));padding:22px;border:1px solid #ffffff1c;border-radius:20px;background:#141d2b;color:inherit}
@@ -339,8 +362,8 @@ body.bare,body.bare main{overflow:hidden}
 /* The same black as the dimmed face. */
 body.night,body.night main{background:#040508}
 .bare main{min-height:0;display:block;padding:0}
-.bare header,.bare footer>:not(#pages){display:none}
-.bare footer{position:absolute;inset:auto 0 max(10px,env(safe-area-inset-bottom));max-width:none}
+.bare header,.bare footer>:not(#pages,#menu){display:none}
+.bare footer{grid-template-columns:minmax(0,1fr)!important;position:absolute;inset:auto 0 max(10px,env(safe-area-inset-bottom));max-width:none}
 .bare:not(:has(#exit[hidden])) #pages,.bare #pages:focus-within{visibility:visible}
 .bare #pages{visibility:hidden}
 #exit{position:absolute;right:max(14px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));opacity:.72}
@@ -352,22 +375,20 @@ body.night,body.night main{background:#040508}
 @media(max-width:590px){
   .choices{grid-template-columns:repeat(3,1fr)}
   header{gap:6px}button{font-size:13px;padding:0 10px}header :is(#window,#full){width:44px;padding:0}header :is(#window,#full) span{display:none}
-  .extra{display:none}
-  footer .actions{flex-wrap:wrap}#talk,#pen{flex-basis:calc(50% - 5px)}footer .actions button{max-width:none}:is(.talking,.writing) #talk{flex-basis:100%}
-  .talking #pen{flex-basis:0}
-  .actions button{padding:0 4px;gap:5px}
-  footer{gap:11px}.choices button{padding:7px 2px}
-  main{min-height:534px}
+  .tools button{flex-direction:column;gap:3px;height:58px}
+  footer .actions button{max-width:none}
+  .actions button{padding:0 4px;gap:7px}
+  .choices button{padding:8px 2px}
 }
+/* On its side, a phone has room for one row under the face. */
 @media(max-height:520px) and (orientation:landscape){
-  .writing main{grid-template-columns:1fr}.writing footer{display:none}
-  main{grid-template-rows:auto 1fr;grid-template-columns:1fr min(40vw,326px);column-gap:12px;min-height:300px;padding-block:6px}
-  header{grid-column:1/-1}footer{gap:8px;padding-left:0}.hint:not(.problem,.caption){display:none}
-  .choices{grid-template-columns:repeat(3,1fr);gap:5px}
-  .choices button{padding:3px;gap:1px;font-size:12px}
-  .extra{display:none}
-  footer .actions{flex-wrap:wrap}#talk,#pen{flex-basis:calc(50% - 5px)}footer .actions button{max-width:none}:is(.talking,.writing) #talk{flex-basis:100%}
-  .talking #pen{flex-basis:0}
-  .hint.caption{display:block}
-  .actions{gap:4px}.actions button{font-size:12px;padding:0 2px;gap:3px}
+  .writing footer{display:none}
+  main{min-height:300px;padding-block:6px}
+  header button{min-height:40px}
+  footer{grid-template-columns:auto minmax(0,1fr);align-items:center;gap:4px 12px;max-width:none}
+  .hint{display:none}.hint:is(.problem,.caption){display:block;grid-column:1/-1}
+  #pages button{width:36px}
+  .actions button{height:42px;min-height:0;max-width:none}
+  .choices button{padding:5px 2px;gap:1px;font-size:12px}
+  .tools button{height:42px;min-height:0}
 }
