@@ -202,7 +202,7 @@ class FakeSpotify:
 
     def __init__(self, page):
         self.calls, self.tokens, self.track, self.playing, self.fail = [], 0, 1, True, None
-        self.asked = None
+        self.page, self.asked = page, None
         self.shuffle, self.repeat, self.volume, self.started = False, "off", 40, None
         self.scope = "user-read-playback-state user-modify-playback-state"
         page.route("https://accounts.spotify.com/authorize?**", self.authorize)
@@ -221,6 +221,9 @@ class FakeSpotify:
         self.asked = ask
         # A real redirect would skip the routes above and load the page with the real voice server.
         back = f"{ask['redirect_uri']}?code=fake&state={ask['state']}"
+        # Nobody logs in that fast. If the page goes away in the middle of the tap, Chrome can lose the tap,
+        # and then every later tap on the page waits for it.
+        self.page.wait_for_timeout(500)
         route.fulfill(content_type="text/html", body=f"<script>location.replace({json.dumps(back)})</script>")
 
     def token(self, route):
