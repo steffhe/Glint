@@ -7,7 +7,7 @@
 @font-face{font-family:"Barlow";font-weight:600;font-display:block;src:url(fonts/barlow-latin-ext-600.woff2) format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
 @font-face{font-family:"Barlow Condensed";font-weight:700;font-display:block;src:url(fonts/barlow-condensed-latin-700.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 @font-face{font-family:"Barlow Condensed";font-weight:700;font-display:block;src:url(fonts/barlow-condensed-latin-ext-700.woff2) format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
-:root{color-scheme:dark;--ink:#0a0d14;--sky:#abe0ff;--gold:#ffe4a7;--panel:#1b2636}
+:root{color-scheme:dark;--ink:#0a0d14;--sky:#abe0ff;--gold:#ffe4a7;--panel:#1b2636;--words:0px}
 *{box-sizing:border-box}
 /* The same roles as in Capshots. Headings are condensed and bold, values and times are semibold,
    the interface is medium, and descriptions and secondary lines are regular. */
@@ -45,7 +45,7 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 /* Widgets are about 80 by 50 --u, as large as fits. */
 #screen{container-type:size}
 /* Clip, not hidden: focusing a button mid-swipe must not scroll the pages. */
-#widgets{--u:min(1.12cqw,1.9cqh);position:absolute;inset:0;overflow:clip;pointer-events:none}
+#widgets{--u:min(1.12cqw,1.9*(100cqh - var(--words))/100);position:absolute;inset:0 0 var(--words);overflow:clip;pointer-events:none}
 .widget{--x:1;position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(2.5*var(--u));transform:translateX(calc(var(--x)*100%));touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;pointer-events:auto}
 .widget[inert]{pointer-events:none}
 /* Later parts trail behind, so a widget arrives in a wave. */
@@ -193,6 +193,29 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 .results{display:grid;gap:6px;margin-top:10px}
 .results button{justify-content:flex-start;text-align:left}
 .credit{margin:14px 0 0;font-size:12px}
+/* What Glint says gets a strip of its own under the face and the views, so it never covers them. */
+body.talking.subtitled{--words:66px}
+body.writing{--words:clamp(96px,24dvh,190px)}
+.bare{--under:36px}
+.bare.talking.subtitled{--words:102px}
+body:is(.writing,.talking.subtitled) #visor{transform:translateY(calc(var(--words)/-2)) scale(.9)}
+#words{display:none;position:absolute;inset:auto 0 var(--under,5px);width:min(640px,100% - 32px);margin:auto;overflow-wrap:anywhere}
+#words p{margin:0}
+.talking.subtitled #words{display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden;pointer-events:none;height:54px;font-size:20px;line-height:27px;text-align:center;text-wrap:pretty}
+.talking.subtitled:not(.writing) #words p:not(.glint:last-child){display:none}
+.talking.subtitled:not(.writing) #words p{flex:none}
+body.writing #words{display:flex;flex-direction:column;justify-content:flex-start;gap:8px;height:calc(var(--words) - 12px);overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;pointer-events:auto;user-select:text;-webkit-user-select:text;font-size:17px;line-height:1.35;text-align:left;scrollbar-width:none}
+.writing #words p{max-width:88%;white-space:pre-line}
+.writing #words p:first-child{margin-top:auto}
+#words .you{align-self:flex-end;padding:7px 13px;border-radius:16px;background:var(--panel);color:var(--sky)}
+#words .tip{align-self:center;color:#9caec3;font-weight:400}
+#write{display:flex;gap:8px}
+#write input{flex:1;min-width:0;height:48px;padding:0 16px;border:1px solid #ffffff10;border-radius:14px;background:var(--panel);color:inherit;font:inherit}
+#write input::placeholder{color:#acb7c8;opacity:1}
+#write input:focus{outline:3px solid var(--gold);outline-offset:2px}
+#write button{flex:none;width:48px;height:48px;padding:0}
+.writing :is(.choices,#status,#demo,#chase,#mic,#pen,#subtitles),.talking :is(#demo,#chase,#mic){display:none}
+#subtitles[aria-pressed=true]{color:var(--sky)}
 /* Night: only a sleeping face and the time, both dim. */
 #dim{padding:0;width:44px}
 .tiles{display:grid;grid-template-columns:repeat(2,calc(33*var(--u)));justify-content:center;gap:var(--gap)}
@@ -212,7 +235,7 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 .find svg{flex:none;width:calc(4.6*var(--u));height:calc(4.6*var(--u));stroke:var(--sky);stroke-width:2.4}
 .find button{flex:none;min-height:0;padding:0 calc(3.4*var(--u));border-radius:calc(4.25*var(--u));font-size:max(13px,calc(3.2*var(--u)));color:var(--sky)}
 /* The videos slide in under the search bar, which stays put. */
-#youtube{--bar:max(34px,calc(8.5*var(--u)));--gap:max(5px,calc(1.6*var(--u)));--tile:max(calc(18.5*var(--u)),min(calc(25*var(--u)),calc(40cqh - 30px)));justify-content:flex-start;gap:0;box-sizing:border-box;padding-top:max(0px,calc((100cqh - var(--bar) - 2*var(--tile) - 2*var(--gap))/2))}
+#youtube{--bar:max(34px,calc(8.5*var(--u)));--gap:max(5px,calc(1.6*var(--u)));--tile:max(calc(18.5*var(--u)),min(calc(25*var(--u)),calc(.4*(100cqh - var(--words)) - 30px)));justify-content:flex-start;gap:0;box-sizing:border-box;padding-top:max(0px,calc((100cqh - var(--words) - var(--bar) - 2*var(--tile) - 2*var(--gap))/2))}
 #youtube.empty{--tile:calc(9*var(--u))}
 #youtube:not(.empty)>h3{display:none}
 .shelf{position:relative;flex:1;min-height:0;width:100%;clip-path:inset(calc(var(--bar)/-2) 0 0)}
@@ -245,7 +268,7 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 #pages{display:flex;justify-content:center}
 #pages button{--near:0;min-height:0;width:44px;height:24px;padding:0;background:none;border:0}
 #pages button::before{content:"";width:calc(9px + 19px*var(--near));height:9px;border-radius:9px;background:color-mix(in srgb,var(--sky) calc(100%*var(--near)),#3a4d66)}
-footer{max-width:742px;width:100%;margin:auto;display:grid;gap:14px;text-align:center}
+footer{max-width:742px;width:100%;margin:auto;display:grid;grid-template-columns:minmax(0,1fr);gap:14px;text-align:center}
 output{font-size:15px;color:var(--gold)}
 .choices{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
 .choices button{padding:10px 2px;gap:4px;flex-direction:column;font-size:13px}
@@ -286,7 +309,8 @@ body.night,body.night main{background:#040508}
   .choices{grid-template-columns:repeat(3,1fr)}
   header{gap:6px}button{font-size:13px;padding:0 10px}header :is(#window,#full){width:44px;padding:0}header :is(#window,#full) span{display:none}
   .extra{display:none}
-  footer .actions{flex-wrap:wrap}#talk{flex-basis:100%;max-width:none}
+  footer .actions{flex-wrap:wrap}#talk,#pen{flex-basis:calc(50% - 5px)}footer .actions button{max-width:none}:is(.talking,.writing) #talk{flex-basis:100%}
+  .talking #pen{flex-basis:0}
   .actions button{padding:0 4px;gap:5px}
   footer{gap:11px}.choices button{padding:7px 2px}
   main{min-height:534px}
@@ -297,7 +321,8 @@ body.night,body.night main{background:#040508}
   .choices{grid-template-columns:repeat(3,1fr);gap:5px}
   .choices button{padding:3px;gap:1px;font-size:12px}
   .extra{display:none}
-  footer .actions{flex-wrap:wrap}#talk{flex-basis:100%;max-width:none}
+  footer .actions{flex-wrap:wrap}#talk,#pen{flex-basis:calc(50% - 5px)}footer .actions button{max-width:none}:is(.talking,.writing) #talk{flex-basis:100%}
+  .talking #pen{flex-basis:0}
   .hint.caption{display:block}
   .actions{gap:4px}.actions button{font-size:12px;padding:0 2px;gap:3px}
 }

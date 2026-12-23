@@ -74,7 +74,7 @@ export class Pager {
   down(e) {
     if (!e.isPrimary || e.button !== 0) return;
     this.swiped = false;
-    if (!this.enabled() || e.target.closest('input, #exit')) return;
+    if (!this.enabled() || e.target.closest('input, #exit, #words')) return;
     this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, time: e.timeStamp, speed: 0, target: e.target };
   }
 

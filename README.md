@@ -92,7 +92,11 @@ Open http://127.0.0.1:8028/ in a browser. Anything shipped to the browser is pub
 
 **Talk** connects the browser to [Gemini Live](https://aistudio.google.com/docs/models/gemini-4-live). Glint listens, thinks and answers out loud, and its mouth follows the real voice. You can interrupt it. Gemini also picks a feeling when a reply has one, so Glint looks happy, amused, surprised, loving, sad or curious as it talks. Your voice is sent to Google while you talk. The conversation ends when you press **End talk**, hide the tab, start music or a video, or stay quiet for three minutes.
 
-Speak English or Norwegian, and Glint is told to answer in the language of your last sentence. You can switch at any time.
+**Subtitles** show what Glint says in step with its voice, under the face or the view, also with **Face only**. Switch them off with the button beside **End talk**, or with the S key. Your browser remembers the choice.
+
+Press **Write** (or /) to type instead. Glint answers in text, makes no sound and doesn't use the microphone. You can type while you talk as well, or press **Talk** to go on by voice. A new conversation continues the last one if it ended less than ten minutes ago. What you write is sent to Google, and the text on the page is gone after a reload. Gemini's voice model only answers with speech, so the written answer is Google's own transcript of it and may now and then misspell a name.
+
+Speak or write English or Norwegian, and Glint is told to answer in the language of your last sentence. You can switch at any time.
 
 Glint can also open its views and answer from them. For example:
 

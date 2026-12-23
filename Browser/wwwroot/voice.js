@@ -132,7 +132,7 @@ export function voice({ go, timer, calendar, today, youtube, github }) {
       const text = String(search ?? '').trim().slice(0, 100);
       if (!text) return { problem: 'What to search for is missing.' };
       const problem = await youtube.look(text);
-      return problem ? { problem } : { videos: youtube.found.slice(0, 4).map(({ name }) => name), note: 'A tap on a video plays it and ends this conversation.' };
+      return problem ? { problem } : { videos: youtube.found.slice(0, 4).map(({ name }) => name), note: 'A tap on a video plays it, and Glint stops listening then.' };
     }
   };
   return async (name, args) => {

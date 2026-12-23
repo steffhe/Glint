@@ -31,7 +31,7 @@ class FakeGemini:
     def __init__(self, page):
         self.asked, self.heard, self.replies, self.connections, self.setup = [], 0, 0, 0, None
         self.loud = self.quiet = 0
-        self.answers, self.mute = [], False
+        self.answers, self.mute, self.written = [], False, []
         page.route(re.compile(r"/Glint/(\?.*)?$"), self.page)
         page.route("https://voice.test/", self.token)
         page.route("https://voice.test/events", self.events)
@@ -125,6 +125,8 @@ class FakeGemini:
         if "toolResponse" in message:
             self.answers += message["toolResponse"]["functionResponses"]
             return
+        if "text" in message["realtimeInput"]:
+            return self.written.append(message["realtimeInput"]["text"])
         audio = message["realtimeInput"]["audio"]
         assert audio["mimeType"] == "audio/pcm;rate=16000"
         data = base64.b64decode(audio["data"])
@@ -796,7 +798,7 @@ def by_voice(page, name, press, gemini):
     at(2, 0, "today")
     assert trains["from"] == "Jernbanetorget" and [each["line"] for each in trains["departures"]] == ["L2"], trains
     gemini.send(serverContent=dict(outputTranscription=dict(text="Neste tog til Ski går om halvannen time.")))
-    expect(page.locator("#hint")).to_contain_text("Neste tog")
+    expect(page.locator("#words p").last).to_contain_text("Neste tog")
     page.wait_for_timeout(700)
     page.screenshot(path=f"screens/{name}-ask-trains.png")
     stop = call("open_view", view="departures")
@@ -848,6 +850,82 @@ def by_voice(page, name, press, gemini):
     first.click() if name == "desktop" else first.tap()
     expect(page.locator("#talk")).to_have_text("Talk")
     press("#tv button")
+
+
+def in_writing(page, name, press, gemini):
+    """A written conversation needs no microphone and makes no sound, and Talk carries it on."""
+    page.evaluate("""() => { window.microphones = 0; const media = navigator.mediaDevices, ask = media.getUserMedia.bind(media);
+        media.getUserMedia = (...all) => { microphones++; return ask(...all); }; }""")
+    lines, box = page.locator("#words p"), page.locator("#write input")
+    press('#pages [aria-label="Today"]')
+    page.wait_for_timeout(900)
+    press("#pen")
+    expect(box).to_be_focused()
+    assert page.evaluate("[...document.querySelectorAll('#write button, #talk')].every(each => each.getBoundingClientRect().right <= innerWidth - 10)")
+    page.evaluate("localStorage.removeItem('glint-passcode')")
+    box.fill("Når går neste tog?")
+    page.keyboard.press("Enter")
+    expect(page.locator("#ask h2")).to_have_text("Write to Glint")
+    press("#ask [value=cancel]")
+    expect(box).to_have_value("Når går neste tog?")  # Nothing you wrote is lost.
+    press("#write .primary")
+    page.locator("#passcode").fill("sparkle")
+    gemini.written.clear()
+    press("#ask .primary")
+    expect(lines.last).to_have_text("Når går neste tog?")
+    expect(page.locator("#status")).to_have_text("Thinking")
+    page.wait_for_timeout(400)
+    assert gemini.written == ["Når går neste tog?"], gemini.written
+    sound = dict(inlineData=dict(mimeType="audio/pcm;rate=24000", data=base64.b64encode(bytes(4800)).decode()))
+    answer = "Neste tog til Ski går klokka 10.42 fra Jernbanetorget. Det er i rute, så du har god tid til en kopp kaffe først."
+    for part in (answer[:40], answer[40:]):
+        gemini.send(serverContent=dict(modelTurn=dict(parts=[sound]), outputTranscription=dict(text=part)))
+    gemini.send(serverContent=dict(turnComplete=True))
+    expect(lines.last).to_have_text(answer)
+    expect(page.locator("#status")).to_have_text("Speaking")
+    page.wait_for_timeout(800)
+    page.screenshot(path=f"screens/{name}-write.png")
+    expect(page.locator("#status")).to_have_text("Classic", timeout=5000)
+    for index in range(4):
+        box.fill(f"m1 fd {index}")  # Not shortcut keys either.
+        page.keyboard.press("Enter")
+        gemini.send(serverContent=dict(outputTranscription=dict(text=" Kos deg! " * 12)))
+        gemini.send(serverContent=dict(turnComplete=True))
+        page.wait_for_timeout(100)
+    expect(page.locator("#motion")).to_have_attribute("aria-pressed", "true")
+    assert page.evaluate("() => { const w = document.getElementById('words'); return w.scrollHeight > w.clientHeight && w.scrollTop + w.clientHeight >= w.scrollHeight - 2; }")
+    page.screenshot(path=f"screens/{name}-write-long.png")
+    # The conversation never covers the view or the buttons.
+    text, view, under = (page.locator(at).bounding_box() for at in ("#words", "#widgets", "#pages"))
+    assert view["y"] + view["height"] <= text["y"] + 1, (view, text)
+    assert name == "landscape" or text["y"] + text["height"] <= under["y"] + 1, (text, under)
+    assert page.evaluate("microphones") == 0 and page.locator("#talk").text_content().strip() == "Talk"
+    # Going on by voice keeps the memory, and typing still works while talking.
+    press("#talk")
+    expect(page.locator("#talk")).to_have_text("End talk")
+    assert page.evaluate("microphones") == 1 and gemini.asked[-1].get("handle"), gemini.asked[-1]
+    box.fill("Og hva med i morgen?")
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(300)
+    assert gemini.written[-1] == "Og hva med i morgen?"
+    page.keyboard.press("Escape")
+    expect(page.locator("#write")).to_be_hidden()
+    expect(page.locator("#talk")).to_have_text("End talk")
+    gemini.send(serverContent=dict(outputTranscription=dict(text=" ".join(["I morgen går det første toget litt over fem på morgenen, og så to ganger i timen."] * 3))))
+    expect(page.locator("#words")).to_be_visible()
+    page.wait_for_timeout(1000)
+    page.screenshot(path=f"screens/{name}-subtitles-long.png")
+    press("#subtitles")
+    expect(page.locator("#words")).to_be_hidden()
+    press("#subtitles")
+    expect(page.locator("#words")).to_be_visible()
+    press("#window")
+    page.wait_for_timeout(1000)
+    page.screenshot(path=f"screens/{name}-subtitles-bare.png")
+    press("#exit")
+    press("#talk")
+    expect(page.locator("#words")).to_be_hidden()
+    assert page.evaluate("document.documentElement.scrollHeight <= innerHeight + 1")
 
 
 with sync_playwright() as pw:
@@ -928,7 +1006,8 @@ with sync_playwright() as pw:
             assert page.evaluate("moods.slice(-3).join()") == "Listening,Thinking,Speaking", page.evaluate("moods")
             page.wait_for_timeout(350)
             page.screenshot(path=f"screens/{name}-talk.png")
-            expect(page.locator("#hint")).to_have_text("Hei! Jeg er Glint.")
+            expect(page.locator("#words p").last).to_have_text("Hei! Jeg er Glint.")
+            page.screenshot(path=f"screens/{name}-subtitles.png")
             assert gemini.answers == [dict(id="call-1", name="show_feeling", response=dict(output="ok"), scheduling="SILENT")], gemini.answers
             assert page.evaluate("document.documentElement.scrollHeight <= innerHeight + 1")
             # Cutting in stops the reply at once.
@@ -971,6 +1050,7 @@ with sync_playwright() as pw:
             expect(page.locator("#status")).to_be_visible()
             spotify(page, name, press)
             by_voice(page, name, press, gemini)
+            in_writing(page, name, press, gemini)
             assert not errors, errors
             print(name, "passed")
         finally:
