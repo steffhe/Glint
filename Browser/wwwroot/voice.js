@@ -1,0 +1,142 @@
+import { hour } from './clock.js';
+import { summary } from './travel.js';
+
+// What Glint can do with its views during a conversation. The names and parameters are described
+// to Gemini in Server/worker.js. An answer holds only what the opened view shows, and goes to Gemini.
+const missing = {
+  stop: 'No stop is chosen yet. It is chosen by tapping the weather on the Today view.',
+  station: 'No train station is chosen yet. It is chosen by tapping the title of the view that is open now.',
+  calendar: 'No calendar is connected yet. The view has a button for it.',
+  todo: 'No to-do matches.'
+};
+const longest = 180;  // Minutes, like the timer's own buttons.
+
+// Weekdays help more than bare dates, and the model translates them.
+const day = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+const midnight = (date, days = 0) => new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
+const event = ({ title, start, end, allDay }) => allDay ? { title, day: day.format(start), all_day: true, ...end - start > 90000000 && { last_day: day.format(end - 1) } }
+  : { title, day: day.format(start), from: hour.format(start), to: hour.format(end) };
+
+// Accepts only a real date such as 2026-12-24.
+export function date(text) {
+  const [, year, month, number] = /^(\d{4})-(\d\d)-(\d\d)$/.exec(text ?? '')?.map(Number) ?? [];
+  const found = new Date(year, month - 1, number);
+  return found.getMonth() === month - 1 ? found : null;
+}
+
+export function forecast(hours, now = new Date()) {
+  const { temperature, low, high, text } = summary(hours, now);
+  const next = midnight(now, 1), noon = new Date(next.getTime() + 12 * 3600000);
+  const tomorrow = summary(hours, next);
+  return {
+    now: { text, temperature }, rest_of_today: { low, high },
+    tomorrow: { text: summary(hours, noon).text, low: tomorrow.low, high: tomorrow.high }
+  };
+}
+
+// The place in each list is the page inside the view, counted from the top.
+export function voice({ go, timer, calendar, today, youtube, github }) {
+  const board = async (what, place, page) => {
+    go('today', page);
+    if (!today[place]) return { problem: missing[place] };
+    const calls = await today.latest(what);
+    if (!calls) return { problem: 'Entur did not answer.' };
+    const now = Date.now();
+    return {
+      from: today[place].name,
+      departures: calls.filter(({ at }) => at > now - 30000).slice(0, 8).map(({ at, live, cancelled, line, mode, to }) => ({
+        line, mode, to, time: hour.format(at), in_minutes: Math.max(0, Math.floor((at - now) / 60000)), live, ...cancelled && { cancelled }
+      }))
+    };
+  };
+  const code = async (page, pick) => {
+    const { data } = github;
+    go('github', page);
+    const problem = await github.latest();
+    if (!github.data) return { problem };
+    // The first answer adds the pages below.
+    if (!data) go('github', page);
+    return pick(github);
+  };
+  const views = {
+    face: () => go('face'),
+    clock: () => {
+      go('clock', 1);
+      const now = new Date();
+      return { time: hour.format(now), day: day.format(now) };
+    },
+    timer: () => {
+      go('clock', 0);
+      return timer.state;
+    },
+    month: () => go('clock', 2),
+    events: async ({ date: text }) => {
+      const from = date(text) ?? midnight(new Date());
+      calendar.pick(from);
+      go('clock', 3);
+      const problem = await calendar.latest();
+      if (calendar.state !== 'ready') return { problem: problem ?? missing.calendar };
+      return { from: day.format(from), events: calendar.listed().map(event), ...problem && { problem } };
+    },
+    today: async () => {
+      go('today', 1);
+      const [hours] = await Promise.all([today.stop && today.latest('weather'), calendar.latest()]);
+      const now = new Date();
+      return {
+        weather: hours ? { place: today.stop.name, ...forecast(hours, now) } : { problem: today.stop ? 'MET Norway did not answer.' : missing.stop },
+        events_today: calendar.state === 'ready' ? calendar.events.between(now, midnight(now, 1)).map(event) : { problem: missing.calendar },
+        todos: today.open
+      };
+    },
+    departures: () => board('calls', 'stop', 2),
+    trains: () => board('trains', 'station', 0),
+    // Spotify doesn't allow voice control or its data in an AI model, so nothing about the music is told.
+    music: () => {
+      go('music');
+      return { note: 'The music is controlled by touch only.' };
+    },
+    youtube: () => go('youtube'),
+    shortcuts: () => go('shortcuts'),
+    github: () => code(0, ({ facts }) => facts),
+    builds: () => code(1, ({ data }) => ({ builds: data.builds.map(({ repo, title, state }) => ({ repo, title, state })) })),
+    pull_requests: () => code(2, ({ data }) => ({ pull_requests: data.pulls.map(({ repo, title, state }) => ({ repo, title, state })) }))
+  };
+
+  const actions = {
+    open_view: args => Object.hasOwn(views, args.view) ? views[args.view](args) : { problem: 'There is no such view.' },
+    set_timer: ({ action, minutes = 0, seconds = 0 }) => {
+      const length = Number(minutes) + Number(seconds) / 60;
+      if (action === 'start' || action === 'add') {
+        if (!(length > 0)) return { problem: 'How long is missing.' };
+        if (length + (action === 'add' ? timer.state.seconds_left / 60 : 0) > longest) return { problem: `The timer can't be longer than ${longest} minutes.` };
+      }
+      go('clock', 0);
+      if (action === 'start') timer.set(length * 60000);
+      else if (timer.fresh) return { problem: 'No timer is running.' };
+      else if (action === 'add') timer.extend(length * 60000);
+      else if (action === 'pause') { if (timer.end) timer.pause(); }
+      else if (action === 'resume') { if (!timer.end) timer.start(); }
+      else if (action === 'stop') timer.reset();
+      else return { problem: 'There is no such action.' };
+      return timer.state;
+    },
+    change_todo: ({ action, text }) => {
+      text = String(text ?? '').trim().slice(0, 200);
+      go('today', 1);
+      if (action === 'add' && text) today.add(text);
+      else if (action !== 'finish' || !today.finish(text)) return { problem: missing.todo, todos: today.open };
+      return { todos: today.open };
+    },
+    find_videos: async ({ search }) => {
+      go('youtube');
+      const text = String(search ?? '').trim().slice(0, 100);
+      if (!text) return { problem: 'What to search for is missing.' };
+      const problem = await youtube.look(text);
+      return problem ? { problem } : { videos: youtube.found.slice(0, 4).map(({ name }) => name), note: 'A tap on a video plays it and ends this conversation.' };
+    }
+  };
+  return async (name, args) => {
+    if (!Object.hasOwn(actions, name)) return { problem: 'Glint can not do that.' };
+    return await actions[name](args ?? {}) ?? { opened: true };
+  };
+}

@@ -31,7 +31,7 @@ class FakeGemini:
     def __init__(self, page):
         self.asked, self.heard, self.replies, self.connections, self.setup = [], 0, 0, 0, None
         self.loud = self.quiet = 0
-        self.answers = []
+        self.answers, self.mute = [], False
         page.route(re.compile(r"/Glint/(\?.*)?$"), self.page)
         page.route("https://voice.test/", self.token)
         page.route("https://voice.test/events", self.events)
@@ -135,7 +135,7 @@ class FakeGemini:
             self.loud, self.quiet = self.loud + 1, 0
         elif self.loud:
             self.quiet += 1
-        if self.loud > 8 and self.quiet == 14:
+        if self.loud > 8 and self.quiet == 14 and not self.mute:
             self.loud = 0
             self.replies += 1
             tone = struct.pack("<4800h", *(int(9000 * math.sin(i / 9) * math.sin(math.pi * i / 4800)) for i in range(4800)))
@@ -768,11 +768,95 @@ def widgets(page, name, press, gemini):
     assert page.evaluate("document.documentElement.scrollHeight <= innerHeight + 1")
 
 
+def by_voice(page, name, press, gemini):
+    """Gemini opens the views, reads them and changes the timer and the to-do list."""
+    def call(tool, **args):
+        call.count += 1
+        ident = f"view-{call.count}"
+        gemini.send(toolCall=dict(functionCalls=[dict(id=ident, name=tool, args=args)]))
+        for _ in range(100):
+            found = [answer for answer in gemini.answers if answer["id"] == ident]
+            if found:
+                assert list(found[0]) == ["id", "name", "response"], found
+                return found[0]["response"]["result"]
+            page.wait_for_timeout(50)
+        raise AssertionError(f"No answer to {tool} {args}")
+    call.count = 0
+
+    def at(index, inner=None, widget=None):
+        expect(page.locator("#pages button").nth(index)).to_have_attribute("aria-current", "true")
+        if widget:
+            level(page, inner, widget)
+
+    gemini.mute = True
+    press("#talk")
+    expect(page.locator("#talk")).to_have_text("End talk")
+    at(0)
+    trains = call("open_view", view="trains")
+    at(2, 0, "today")
+    assert trains["from"] == "Jernbanetorget" and [each["line"] for each in trains["departures"]] == ["L2"], trains
+    gemini.send(serverContent=dict(outputTranscription=dict(text="Neste tog til Ski går om halvannen time.")))
+    expect(page.locator("#hint")).to_contain_text("Neste tog")
+    page.wait_for_timeout(700)
+    page.screenshot(path=f"screens/{name}-ask-trains.png")
+    stop = call("open_view", view="departures")
+    at(2, 2, "today")
+    assert stop["from"] == "Oslo S" and stop["departures"][2]["cancelled"], stop
+    today = call("open_view", view="today")
+    at(2, 1, "today")
+    assert today["weather"]["now"] == dict(text="Rain", temperature=2), today
+    assert today["events_today"][0]["title"].startswith("Julaften") and "Pakke" in today["todos"], today
+    assert "Kjøpe brød" in call("change_todo", action="add", text="Kjøpe brød")["todos"]
+    assert "Pakke" not in call("change_todo", action="finish", text="pakke")["todos"]
+    ahead = date.today() + timedelta(1)
+    events = call("open_view", view="events", date=ahead.isoformat())
+    at(1, 3, "clock")
+    assert events["events"][0]["title"].startswith("Tannlege") and events["events"][0]["from"] == "10:00", events
+    timer = call("set_timer", action="start", minutes=10)
+    at(1, 0, "clock")
+    assert timer["timer"] == "running" and timer["seconds_left"] == 600, timer
+    expect(page.locator("#timer .drop")).to_have_attribute("aria-label", "Pause timer")
+    gemini.send(serverContent=dict(outputTranscription=dict(text=" Ten minutes, starting now.")))
+    page.wait_for_timeout(700)
+    page.screenshot(path=f"screens/{name}-ask-timer.png")
+    assert call("set_timer", action="stop")["timer"] == "off"
+    builds = call("open_view", view="builds")
+    at(6, 1, "github")
+    assert [build["state"] for build in builds["builds"]] == ["running", "failure", "success"], builds
+    videos = call("find_videos", search="lava lamps")
+    at(4)
+    assert gemini.searches[-1] == "lava lamps" and videos["videos"][0] == "Lava lamps & liquid shapes, part 1", videos
+    assert "problem" in call("delete_everything")
+    assert call("open_view", view="music") == dict(note="The music is controlled by touch only.")
+    at(3)
+    # A feeling beside a question waits for the reply, because answering it earlier brings a second one.
+    gemini.send(toolCall=dict(functionCalls=[dict(id="mood", name="show_feeling", args=dict(feeling="happy")),
+                                             dict(id="both", name="open_view", args=dict(view="face"))]))
+    at(0)
+    gemini.send(serverContent=dict(turnComplete=True))
+    page.wait_for_timeout(300)
+    assert [answer["id"] for answer in gemini.answers][-1] == "both", gemini.answers[-2:]
+    sound = dict(inlineData=dict(mimeType="audio/pcm;rate=24000", data=base64.b64encode(bytes(4800)).decode()))
+    gemini.send(serverContent=dict(modelTurn=dict(parts=[sound])))
+    gemini.send(serverContent=dict(turnComplete=True))
+    page.wait_for_timeout(300)
+    assert gemini.answers[-1]["id"] == "mood" and gemini.answers[-1]["scheduling"] == "SILENT", gemini.answers[-2:]
+    # A video would talk to Glint, so playing one ends the conversation.
+    call("find_videos", search="lava lamps")
+    page.wait_for_timeout(1200)
+    first = page.locator("#youtube .tiles button").first
+    first.click() if name == "desktop" else first.tap()
+    expect(page.locator("#talk")).to_have_text("Talk")
+    press("#tv button")
+
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(channel="chrome", args=[
         "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream",
         f"--use-file-for-fake-audio-capture={voice}"])
     for name, width, height in [("desktop", 1280, 800), ("phone", 390, 844), ("landscape", 844, 390)]:
+        if name not in os.getenv("GLINT_LAYOUTS", "desktop phone landscape").split():
+            continue
         page = browser.new_page(viewport=dict(width=width, height=height),
                                 has_touch=name != "desktop", is_mobile=name != "desktop")
         errors = []
@@ -886,6 +970,7 @@ with sync_playwright() as pw:
             press("#exit")
             expect(page.locator("#status")).to_be_visible()
             spotify(page, name, press)
+            by_voice(page, name, press, gemini)
             assert not errors, errors
             print(name, "passed")
         finally:

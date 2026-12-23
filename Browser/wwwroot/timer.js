@@ -48,10 +48,25 @@ export class Timer {
     this.show();
   }
 
-  start() {
-    // Phones allow a sound later only if it is prepared inside a tap.
+  // For a conversation: how it stands, in words a model understands.
+  get state() {
+    return { timer: this.end ? 'running' : this.fresh ? 'off' : 'paused', seconds_left: this.fresh ? 0 : Math.ceil((this.end ? this.end - Date.now() : this.left) / 1000) };
+  }
+
+  set(length) {
+    this.end = null;
+    this.length = this.left = Math.max(1000, length);
+    this.start();
+  }
+
+  // Phones allow a sound later only if it is prepared inside a tap.
+  prepare() {
     this.sound ??= new AudioContext();
     this.sound.resume();
+  }
+
+  start() {
+    this.prepare();
     this.end = Date.now() + this.left;
     this.sloshSpeed += 45;
     this.show();
@@ -64,9 +79,9 @@ export class Timer {
     this.show();
   }
 
-  extend() {
-    if (this.end) this.end += minute;
-    this.left += minute;
+  extend(by = minute) {
+    if (this.end) this.end += by;
+    this.left += by;
     this.length = Math.max(this.length, this.left);
     this.sloshSpeed += 30;
     this.show();

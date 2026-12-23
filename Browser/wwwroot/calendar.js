@@ -143,10 +143,16 @@ export class Calendar {
     this.pager.swap(all, dots);
   }
 
+  // What the lists show.
+  listed() {
+    const now = new Date(), { day } = this;
+    return this.events.between(day.getTime() === midnight(now).getTime() ? now : day, midnight(day, ahead)).slice(0, longest);
+  }
+
   lists() {
-    const now = new Date(), today = midnight(now), { day } = this;
+    const today = midnight(new Date()), { day } = this;
     const isToday = day.getTime() === today.getTime();
-    const events = this.events.between(isToday ? now : day, midnight(day, ahead)).slice(0, longest);
+    const events = this.listed();
     const title = isToday ? 'Coming up' : `From ${this.long.format(day)}`;
     if (!events.length) return [this.list(isToday ? 'Nothing coming up' : `Nothing from ${this.long.format(day)}`)];
     const pages = [];
@@ -209,8 +215,20 @@ export class Calendar {
     if (passcode) this.ask(passcode);
   }
 
-  async ask(passcode, byHand) {
-    if (this.asking) return;
+  // Fetches what is old. Resolves to a problem in words, if any.
+  async latest() {
+    const passcode = localStorage.getItem('glint-passcode');
+    if (this.server && this.events.stale && passcode) this.ask(passcode);
+    const problem = await this.loading;
+    return problem && (problems[problem.code] ?? problems.server);
+  }
+
+  ask(passcode, byHand) {
+    if (!this.asking) this.loading = this.load(passcode, byHand);
+    return this.loading;
+  }
+
+  async load(passcode, byHand) {
     this.asking = true;
     if (this.state === 'off') {
       this.state = 'asking';
@@ -227,6 +245,7 @@ export class Calendar {
     this.onChange();
     if (problem) this.onNote(problems[problem.code] ?? problems.server);
     else this.onNote(byHand && !found ? 'Cloudflare has no calendar links yet.' : undefined);
+    return problem;
   }
 
   step(dt) {

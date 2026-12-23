@@ -44,6 +44,13 @@ test('a resumed session keeps its handle', async () => {
   assert.deepEqual(JSON.parse(calls[0].body).bidiGenerateContentSetup.sessionResumption, { handle: 'h1' });
 });
 
+test('Gemini knows the day and answers in the language it hears', async () => {
+  const { calls } = await ask({ passcode: 'sparkle' });
+  const { text } = JSON.parse(calls[0].body).bidiGenerateContentSetup.systemInstruction.parts[0];
+  assert.match(text, new RegExp(`${new Date().getUTCFullYear()}.* \\(UTC\\)`));
+  assert.match(text, /English and Norwegian bokmål/);
+});
+
 test('nothing reaches Google without the passcode', async () => {
   for (const body of [{ passcode: 'Sparkle' }, { passcode: '' }, {}, null, { passcode: ['sparkle'] }]) {
     const { response, calls } = await ask(body);

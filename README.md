@@ -49,7 +49,7 @@ The calendar can show events from Google and Outlook, through the private link e
 3. In the Worker's **Settings**, under **Variables and Secrets**, add them as secrets named `GOOGLE_CALENDAR` and `OUTLOOK_CALENDAR`. One is enough.
 4. In Glint, swipe up twice from the clock and press **Connect calendars**.
 
-Anyone with such a link can read that calendar, so never put it in the code. Both services can replace a link that got out. The Worker passes the events to your browser and stores nothing. Glint reads them only while the calendar is open, at most every ten minutes, and never shares them with **Talk**. [ical.js](https://github.com/kewisch/ical.js) reads the files (MPL 2.0).
+Anyone with such a link can read that calendar, so never put it in the code. Both services can replace a link that got out. The Worker passes the events to your browser and stores nothing. Glint reads them only while the calendar is open, or when you ask **Talk** about your day, at most every ten minutes. Then the events that the view lists go to Gemini as well. [ical.js](https://github.com/kewisch/ical.js) reads the files (MPL 2.0).
 
 ### Your GitHub
 
@@ -90,7 +90,20 @@ Open http://127.0.0.1:8028/ in a browser. Anything shipped to the browser is pub
 
 ## Real conversation
 
-**Talk** connects the browser to [Gemini Live](https://aistudio.google.com/docs/models/gemini-4-live). Glint listens, thinks and answers out loud, and its mouth follows the real voice. You can interrupt it. Gemini also picks a feeling when a reply has one, so Glint looks happy, amused, surprised, loving, sad or curious as it talks. Your voice is sent to Google while you talk. The conversation ends when you press **End talk**, hide the tab or stay quiet for three minutes.
+**Talk** connects the browser to [Gemini Live](https://aistudio.google.com/docs/models/gemini-4-live). Glint listens, thinks and answers out loud, and its mouth follows the real voice. You can interrupt it. Gemini also picks a feeling when a reply has one, so Glint looks happy, amused, surprised, loving, sad or curious as it talks. Your voice is sent to Google while you talk. The conversation ends when you press **End talk**, hide the tab, start music or a video, or stay quiet for three minutes.
+
+Speak English or Norwegian, and Glint is told to answer in the language of your last sentence. You can switch at any time.
+
+Glint can also open its views and answer from them. For example:
+
+- "When is my next train?" or "Når går neste trikk?"
+- "What's on today?", "Hva skal jeg på fredag?" or "Will it rain tomorrow?"
+- "Set a timer for ten minutes", then "add two minutes", "pause it" or "stop it"
+- "Add milk to my list" or "Kryss av melk"
+- "Did my build pass?" or "Find videos about lava lamps"
+- "Show me your face" to go back
+
+When you ask, what that view shows is sent to Gemini so that it can answer. This can include event titles, to-dos, the names of your stops, and repository and pull request titles. Nothing is sent from views you don't ask about. Music and videos are started by touch, and nothing about Spotify is sent.
 
 A small Cloudflare Worker in `Server/` holds the API key. It checks your passcode and gives the page a token that can only open this one kind of voice session. Audio goes straight to Google and does not pass through the Worker.
 
@@ -103,7 +116,9 @@ To set it up once:
 
 Google's [terms](https://ai.google.dev/gemini-api/terms) require the paid tier for apps offered to other people in the EEA, Switzerland or the UK, so keep the passcode to yourself on the free tier. Free limits can change.
 
-`npm test --prefix Server` checks the Worker. The browser check uses a stand-in for both services and needs no key.
+Gemini learns what it can do from `Server/worker.js`, and `Browser/wwwroot/voice.js` carries it out. Change both together.
+
+`npm test --prefix Server` checks the Worker and the voice actions. The browser check uses a stand-in for both services and needs no key.
 
 ## Desktop
 
