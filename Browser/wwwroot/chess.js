@@ -410,8 +410,8 @@ class Search {
 
 // From a child's first opponent to all it has. The slip is how far a chosen move may be from the best one.
 export const levels = [
-  { name: 'Beginner', depth: 1, slip: 260 }, { name: 'Easy', depth: 2, slip: 120 }, { name: 'Medium', depth: 3, slip: 45 },
-  { name: 'Hard', depth: 5, slip: 0, time: 700 }, { name: 'Hardest', depth: 40, slip: 0, time: 1800 }
+  { name: 'Beginner', depth: 1, slip: 800 }, { name: 'Easy', depth: 1, slip: 400 }, { name: 'Medium', depth: 2, slip: 350 },
+  { name: 'Hard', depth: 3, slip: 200 }, { name: 'Hardest', depth: 5, slip: 0, time: 700 }
 ];
 
 // Glint's first moves, so that its games don't all begin the same way.
