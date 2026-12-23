@@ -10,6 +10,7 @@ import { GitHub } from './github.js';
 import { YouTube } from './youtube.js';
 import { Memory } from './memory.js';
 import { Notes } from './notes.js';
+import { Game } from './game.js';
 import { voice } from './voice.js';
 import { Alerts } from './alerts.js';
 import { Star } from './star.js';
@@ -21,7 +22,7 @@ const touch = $('touch');
 const exit = $('exit');
 const loading = $('loading');
 const preference = matchMedia('(prefers-reduced-motion: reduce)');
-let reduced = preference.matches, bare = false, api, frame, last, exitTimer, pager, clock, nightClock, calendar, timer, today, player, github, youtube, memory, notes, actions, alerts, star;
+let reduced = preference.matches, bare = false, api, frame, last, exitTimer, pager, clock, nightClock, calendar, timer, today, player, github, youtube, memory, notes, game, actions, alerts, star;
 
 function options() {
   api.Options(reduced);
@@ -38,7 +39,7 @@ function options() {
 // The microphone feeds a volume meter in this tab. Audio is never recorded or sent.
 let mic;
 const samples = new Float32Array(2048);
-const hints = [$('hint').textContent, 'Swipe up for the calendar · Down for a timer', 'Swipe up for departures · Down for trains', 'Swipe up for a list · Down for volume', 'Hold a video to change it', 'Hold a shortcut to change it', 'Swipe up for builds and pull requests', 'Swipe up for what we’ve talked about', 'Swipe up for your notes · Tap one to change it'];
+const hints = [$('hint').textContent, 'Swipe up for the calendar · Down for a timer', 'Swipe up for departures · Down for trains', 'Swipe up for a list · Down for volume', 'Hold a video to change it', 'Hold a shortcut to change it', 'Swipe up for builds and pull requests', 'Swipe up for what we’ve talked about', 'Swipe up for your notes · Tap one to change it', 'Tap a piece and then a square, or drag it'];
 
 // The line at the bottom belongs to the open page until something more urgent needs it.
 function say(message, problem) {
@@ -386,6 +387,39 @@ function update() {
   $('demo').querySelector('use').setAttribute('href', playing ? '#stop' : '#play');
 }
 
+// Beside the chessboard, the face sits smaller. It glides there from its own page, and slides in with the board from the other side.
+function placeFace(offset) {
+  const visor = $('visor'), beside = pager ? pager.offset(table, pager.position) : 1, near = Math.abs(beside) < 1;
+  visor.style.transition = near ? 'none' : '';
+  if (!near) {
+    visor.style.transform = '';
+    return api.Slide(offset);
+  }
+  const { seat } = game, { clientWidth: width, clientHeight: height } = $('screen');
+  const away = Math.abs(offset) < 1 ? Math.abs(beside) : 0, across = Math.abs(offset) < 1 ? 0 : beside * width;
+  const small = Math.min(seat.offsetWidth / 1200, seat.offsetHeight / 700) / Math.min(width / 1500, height / 900);
+  const x = (seat.offsetLeft + seat.offsetWidth / 2 - width / 2) * (1 - away), y = (seat.offsetTop + seat.offsetHeight / 2 - height / 2) * (1 - away);
+  visor.style.transform = `translate(${x + across}px,${y}px) scale(${small + (1 - small) * away})`;
+  api.Slide(0);
+}
+
+// How Glint takes what happens on the chessboard. During a conversation, the conversation has the face.
+function play(feeling, square) {
+  if (feeling === 'won' || feeling === 'lost') celebrate(() => pager.page === table ? { ...centre(square.getBoundingClientRect()), size: 16 } : null);
+  if (talk || resting || night) return;
+  if (pager.page !== table) {
+    // You left while it was thinking.
+    if (feeling !== 'thinking' && $('status').textContent === 'Thinking') api.Select('Classic');
+    return;
+  }
+  const [mood, felt] = {
+    ready: ['Classic'], thinking: ['Thinking'], shocked: ['Classic', 'Surprised'], pleased: ['Classic', 'Happy'],
+    worried: ['Classic', 'Sad'], draw: ['Classic', 'Curious'], won: ['Happy'], lost: ['Classic', 'Sad']
+  }[feeling];
+  api.Select(mood);
+  if (felt) api.Feel(felt);
+}
+
 // The star has one job at a time. Otherwise it marks the open page, and it opens the menu.
 const dots = [...$('pages').children], menu = $('menu');
 const centre = box => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
@@ -426,7 +460,8 @@ function starPlace(now) {
   const icon = notice.querySelector('i'), { x, y } = $('notice').getBoundingClientRect();
   if (icon.offsetWidth && !folding)
     return { x: x + icon.offsetLeft + icon.offsetWidth / 2, y: y + icon.offsetTop + icon.offsetHeight / 2, size: 12 };
-  return home();
+  // On the square Glint just moved to.
+  return pager.page === table && !choosing() && game.star || home();
 }
 
 // Whether you are waiting for something that isn't on the screen yet.
@@ -439,6 +474,7 @@ function working() {
     case video: return Boolean(youtube.turn);
     case code: return Boolean(github.asking && !github.data);
     case mind: return Boolean(memory.loading && !memory.notes);
+    case table: return game.thinking;
   }
   return false;
 }
@@ -447,9 +483,9 @@ function moveStar(dt, now) {
   star.step(dt, starPlace(now), working(), reduced);
   const { kind } = notice.dataset, told = !notice.hidden && !folding;
   $('companion').classList.toggle('bad', told && (kind === 'build' || kind === 'cancelled'));
-  $('pages').classList.toggle('away', star.flying || told || pager.page === 0 && now - chased < 100);
+  $('pages').classList.toggle('away', star.flying || told || pager.page === table && Boolean(game.star) || pager.page === 0 && now - chased < 100);
   // Glint can't help looking, unless you guide the eyes yourself.
-  if (star.flying && star.speed > 150 && !down && now - chased > 500 && Math.abs(pager.offset(0, pager.position)) < 1) {
+  if (star.flying && star.speed > 150 && !down && now - chased > 500 && [0, table].some(page => Math.abs(pager.offset(page, pager.position)) < 1)) {
     const box = $('visor').getBoundingClientRect();
     api.Look(2 * (star.x - box.x) / box.width - 1, 2 * (star.y - box.y) / box.height - 1);
   }
@@ -606,7 +642,7 @@ function timeUp() {
   celebrate(pager.page === 0 ? () => ({ ...onFace(0, -330), size: 18 }) : null);
 }
 
-const clockPage = 1, todayPage = 2, music = 3, video = 4, code = 6, mind = 7, pad = 8;
+const clockPage = 1, todayPage = 2, music = 3, video = 4, code = 6, mind = 7, pad = 8, table = 9;
 
 // A widget's problem stays until it is solved or you leave the page.
 let noted = false;
@@ -618,7 +654,7 @@ function note(problem) {
 
 // Opens a view for the conversation, and a page inside it.
 function open(name, inside) {
-  const view = { face: 0, clock: clockPage, today: todayPage, music, youtube: video, shortcuts: 5, github: code, memory: mind, notes: pad }[name];
+  const view = { face: 0, clock: clockPage, today: todayPage, music, youtube: video, shortcuts: 5, github: code, memory: mind, notes: pad, chess: table }[name];
   const inner = { clock: calendar.pager, today: today.pager, github: github.pager, memory: memory.pager, notes: notes.pager }[name];
   const away = pager.pages[view].style.visibility === 'hidden';
   pager.go(view);
@@ -668,7 +704,7 @@ function showNotice(alert) {
 }
 
 // Whether you are in the middle of something Glint shouldn't pull you away from.
-const occupied = () => Boolean(talk || resting || youtube.playing || performance.now() - touched < 8000
+const occupied = () => Boolean(talk || resting || youtube.playing || performance.now() - touched < (pager.page === table && game.going ? 600000 : 8000)
   || document.querySelector('dialog[open]') || document.activeElement.matches('input:not([type=range])'));
 
 // A build that passes is worth a small party, but not an alert.
@@ -831,6 +867,20 @@ function connect() {
       return box?.width ? { ...centre(box), size: 15 } : null;
     })
   });
+  let glance;
+  game = new Game($('chess'), {
+    newDialog: $('new-game'), crownDialog: $('crown'), shown: () => pager?.page === table, onFeel: play,
+    // It keeps an eye on the piece you take and on its own.
+    onLook: square => {
+      if (pager.page !== table) return;
+      const at = centre(square.getBoundingClientRect()), { x, y } = centre(game.seat.getBoundingClientRect());
+      api.Look(Math.max(-1, Math.min(1, (at.x - x) / 200)), Math.max(-1, Math.min(1, (at.y - y) / 200)));
+      clearTimeout(glance);
+      glance = setTimeout(() => api.Select('release'), 1200);
+    }
+  });
+  game.seat.onclick = () => { if (!game.thinking && !talk && !resting) api.Select('tap'); };
+  new ResizeObserver(() => pager.draw()).observe(game.seat);
   dots.forEach((dot, index) => dot.onclick = () => index === pager.page ? choose(!choosing()) : pager.go(index));
   // A tap anywhere else puts the menu away.
   document.addEventListener('pointerdown', e => {
@@ -838,9 +888,9 @@ function connect() {
   }, true);
   pager = new Pager($('stage'), {
     loop: true, enabled: () => !night && !youtube.playing, size: () => $('screen').clientWidth,
-    pages: [touch, $('clock'), $('today'), $('player'), $('youtube'), $('shortcuts'), $('github'), $('memory'), $('notes')], dots,
+    pages: [touch, $('clock'), $('today'), $('player'), $('youtube'), $('shortcuts'), $('github'), $('memory'), $('notes'), $('chess')], dots,
     // The face is drawn on a canvas, which slides its own contents.
-    onPlace: (index, offset) => index === 0 && (api.Slide(offset), true),
+    onPlace: (index, offset) => index === 0 && (placeFace(offset), true),
     onPage: page => {
       player.shown = page === music;
       calendar.shown = page === clockPage;
@@ -856,6 +906,7 @@ function connect() {
       memory.shown = page === mind;
       if (memory.shown && $('memory').style.visibility === 'hidden') memory.home();
       if (page === pad && $('notes').style.visibility === 'hidden') notes.home();
+      game.look();
       memory.look();
       today.look();
       github.look();
@@ -886,11 +937,12 @@ function connect() {
   for (const kind of ['pointerdown', 'keydown']) document.addEventListener(kind, () => touched = performance.now(), true);
   showAlerts(localStorage.getItem('glint-alerts') !== 'off');
   setInterval(checkAlerts, 1000);
-  actions = voice({ go: open, timer, calendar, today, youtube, github, memory, notes });
+  actions = voice({ go: open, timer, calendar, today, youtube, github, memory, notes, game });
   if (new URLSearchParams(location.search).has('state')) pager.go(music);
   player.returned();
   $('stage').addEventListener('pointerdown', revealExit);
   for (const button of document.querySelectorAll('button')) button.disabled = false;
+  game.mark();
   for (const button of choices) button.onclick = () => act(button.dataset.mood);
   // These two are for watching.
   $('demo').onclick = () => { choose(false); act('demo'); };

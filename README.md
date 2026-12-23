@@ -26,7 +26,7 @@ With the motion off, it simply stands where it belongs.
 
 ### Widgets
 
-Swipe left or right on the face to go around a clock, Today, music, YouTube, shortcuts, GitHub, Glint's memory, and reminders and notes. The dots below it, where the star shows the open page, and the arrow keys do the same. Choosing an expression or starting **Talk** brings the face back.
+Swipe left or right on the face to go around a clock, Today, music, YouTube, shortcuts, GitHub, Glint's memory, reminders and notes, and chess. The dots below it, where the star shows the open page, and the arrow keys do the same. Choosing an expression or starting **Talk** brings the face back.
 
 - **Clock** follows your device's time zone and language, and always shows 24-hour time. Swipe up for a calendar with today marked, and use its arrows to see other months. Below it are [your own events](#your-calendars). Tap a day to list what comes from then on.
 - **Timer** is above the clock. Swipe down, set the minutes and tap the drop to start or pause it. It empties as time runs out, and then Glint looks surprised and rings. Keep the page open, because a phone may not ring from a closed page or with the screen off.
@@ -36,7 +36,14 @@ Swipe left or right on the face to go around a clock, Today, music, YouTube, sho
 - **Shortcuts** holds up to six web links, saved in your browser. Hold one, or right-click it, to change or remove it.
 - **GitHub** shows [your contributions](#your-github). Swipe up for the latest builds and for open pull requests, and tap one to open it.
 - **Memory** shows [what Glint remembers](#memory) about you. Swipe up for your earlier conversations. Tap a long note to read all of it, and tap its cross twice to delete it. The last page deletes everything.
-- **Reminders and notes** is last, so it is also one swipe right from the face. Press + to add a reminder, which can repeat, or [ask Glint](#real-conversation). Tap the circle when it is done, or the text to change it. Swipe up for your notes. Both are saved in your browser, so each device has its own.
+- **Reminders and notes** keeps what Glint should remember for you. Press + to add a reminder, which can repeat, or [ask Glint](#real-conversation). Tap the circle when it is done, or the text to change it. Swipe up for your notes. Both are saved in your browser, so each device has its own.
+- **Chess** is last, so it is also one swipe right from the face. Glint sits by the board and is your [opponent](#chess).
+
+### Chess
+
+Tap a piece and then a square, or drag the piece. Glint thinks about its answer, the star lands on the square it moved to, and its face shows how it feels about the game. **New game** lets you choose one of five levels and your colour, and the arrow beside it takes your last move back. The game is saved in your browser and goes on after a reload.
+
+Glint plays by itself on your device, without a chess service or an account, so it also works offline once the page has loaded. The rules and its way of thinking are in `chess.js`, which runs in a worker (`thinker.js`), and the board is in `game.js`. In a conversation you can ask how the game is going, but moves are made by touch only.
 
 ### Glint speaks up
 
