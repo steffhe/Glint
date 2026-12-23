@@ -132,11 +132,15 @@ To set it up once:
 3. In the Worker's **Settings**, under **Variables and Secrets**, add two entries of type **Secret**: `GEMINI_API_KEY` and `PASSCODE`. Choose a long passcode.
 4. Put the Worker's `workers.dev` address in the `glint-voice` tag in `Browser/wwwroot/index.html`. The address is not a secret. **Talk** stays hidden while the tag is empty.
 
-Google's [terms](https://ai.google.dev/gemini-api/terms) require the paid tier for apps offered to other people in the EEA, Switzerland or the UK, so keep the passcode to yourself on the free tier. Free limits can change.
+Google's [terms](https://ai.google.dev/gemini-api/terms) require the paid tier for apps offered to other people in the EEA, Switzerland or the UK, so keep the passcode to yourself on the free tier.
+
+### The free limit
+
+Google [limits](https://aistudio.google.com/docs/rate-limits) `gemini-4-live` to 65,000 tokens a minute on the free tier and sets no limit per day. Every answer counts the whole conversation again, so long talks use the most. Glint drops the oldest part of a conversation as it grows. If the limit is reached anyway, Glint takes a break of 20 to 65 seconds, goes on where you were, and keeps conversations shorter for the next ten minutes. The [memory](#memory) notes use another model with limits of its own, and a second one when those run out. Limits can change. [AI Studio](https://aistudio.google.com/rate-limit) shows yours.
 
 ### Memory
 
-Glint remembers your name, what you like and what you have talked about, on every device where you use the passcode. Ask it to remember or forget something, or let it pick things up by itself: when a conversation ends, or you leave the tab while writing, its text goes through your Worker to Google's `gemini-3.5-flash-lite`, which answers with new facts and one line about the conversation. Only those notes are kept, in your own Worker's storage, up to 45 facts and the 12 latest conversations. The conversation itself is not stored there. Every new conversation sends the notes to Gemini, so Glint knows you from the start.
+Glint remembers your name, what you like and what you have talked about, on every device where you use the passcode. Ask it to remember or forget something, or let it pick things up by itself: when a conversation ends, or you leave the tab while writing, its text goes through your Worker to Google's `gemini-3.5-flash-lite`, or `gemini-3.1-flash-lite` when that has no free requests left, which answers with new facts and one line about the conversation. Only those notes are kept, in your own Worker's storage, up to 45 facts and the 12 latest conversations. The conversation itself is not stored there. Every new conversation sends the notes to Gemini, so Glint knows you from the start.
 
 Glint is told never to save passwords or codes, and to save things such as health only if you ask. It can misjudge that, so look through the **Memory** page now and then. What you delete is gone from the notes at once, but a conversation that is still open may mention it until it ends. [Google's terms](https://ai.google.dev/gemini-api/terms) let it use what is sent on the free tier to improve its products, but not from people in the EEA, Switzerland or the UK.
 

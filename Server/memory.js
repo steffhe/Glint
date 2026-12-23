@@ -93,30 +93,34 @@ Write in the language the person used, English or Norwegian bokmål. Turn words 
 // Reads a conversation once and answers with what is worth keeping. The conversation itself is not stored.
 export async function learn(env, { notes }, lines, chapter, timeZone = 'UTC') {
   const soFar = notes.find(note => chapter && note.chapter === chapter)?.text;
-  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${env.NOTES_MODEL}:generateContent`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: task }] },
-      contents: [{ role: 'user', parts: [{ text: JSON.stringify({
-        today: day(Date.now(), timeZone),
-        notes: notes.filter(({ kind }) => kind === 'fact').map(({ number, text }) => ({ number, text })),
-        ...soFar && { summary_so_far: soFar },
-        conversation: lines.map(({ who, text }) => `${who === 'you' ? 'Person' : 'Glint'}: ${text}`),
-      }) }] }],
-      generationConfig: {
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: 'OBJECT',
-          properties: {
-            learned: { type: 'ARRAY', items: { type: 'OBJECT', properties: { text: { type: 'STRING' }, replaces: { type: 'INTEGER' } }, required: ['text'] } },
-            talk: { type: 'STRING' },
-          },
-          required: ['learned', 'talk'],
+  const body = JSON.stringify({
+    systemInstruction: { parts: [{ text: task }] },
+    contents: [{ role: 'user', parts: [{ text: JSON.stringify({
+      today: day(Date.now(), timeZone),
+      notes: notes.filter(({ kind }) => kind === 'fact').map(({ number, text }) => ({ number, text })),
+      ...soFar && { summary_so_far: soFar },
+      conversation: lines.map(({ who, text }) => `${who === 'you' ? 'Person' : 'Glint'}: ${text}`),
+    }) }] }],
+    generationConfig: {
+      responseMimeType: 'application/json',
+      responseSchema: {
+        type: 'OBJECT',
+        properties: {
+          learned: { type: 'ARRAY', items: { type: 'OBJECT', properties: { text: { type: 'STRING' }, replaces: { type: 'INTEGER' } }, required: ['text'] } },
+          talk: { type: 'STRING' },
         },
+        required: ['learned', 'talk'],
       },
-    }),
+    },
   });
+  // Each model has free limits of its own, so the next one helps when the first has none left.
+  let response;
+  for (const model of env.NOTES_MODELS.split(' ')) {
+    response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY }, body,
+    });
+    if (![429, 503].includes(response.status)) break;
+  }
   if (!response.ok) throw new Error(`Gemini answered ${response.status} to the notes`);
   const parts = (await response.json()).candidates?.[0]?.content?.parts ?? [];
   const { learned, talk } = JSON.parse(parts.filter(({ thought }) => !thought).map(({ text }) => text ?? '').join(''));

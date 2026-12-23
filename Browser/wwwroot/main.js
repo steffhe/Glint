@@ -95,7 +95,7 @@ const problems = {
   passcode: 'That passcode didn’t work.',
   attempts: 'Too many tries. Wait a minute.',
   setup: 'The voice server needs its API key and passcode.',
-  quota: 'The free voice limit is used up. Try again in a minute.',
+  quota: 'Gemini’s free limit is used up. Try again in a while.',
   server: 'Couldn’t reach the voice server.',
   microphone: 'The microphone was disconnected.',
   quiet: 'It got quiet, so Glint stopped listening.',
@@ -215,7 +215,7 @@ function silence() {
 function send(text) {
   line('you', text, true);
   if (talk) {
-    if (!talk.voice) think();
+    if (!talk.voice) talk.paused ? pause(true) : think();
     memory.hear('you', `\n${text}`);
     return talk.write(text);
   }
@@ -270,6 +270,18 @@ function heard(text, fresh) {
   resting = setTimeout(rest, 2200);
 }
 
+// The free limit is per minute, so Glint waits and goes on by itself.
+function pause(on, busy) {
+  if (talk.voice) return showTalk('on', on ? 'Catching my breath. I’ll be back within a minute' : 'I’m back! Say that again?');
+  if (on) {
+    rest();
+    line('tip', 'Glint needs a short break for the free limit. The answer comes by itself.', true);
+  } else {
+    words.querySelector('.tip')?.remove();
+    if (busy) think();
+  }
+}
+
 function feel(feeling) {
   felt = feeling;
   api.Feel(feeling);
@@ -288,7 +300,8 @@ async function talkOn(passcode, voice = true) {
   if (!handle) memory.begin();
   forgot = false;
   const next = talk = new Talk(voiceServer, passcode, {
-    voice, handle, onWords: heard, onHeard: text => memory.hear('you', text), onFeeling: feel, onAction: actions, onEnd: reason => talkOff(next, reason)
+    voice, handle, onWords: heard, onHeard: text => memory.hear('you', text), onFeeling: feel, onAction: actions,
+    onPause: (...how) => { if (talk === next) pause(...how); }, onEnd: reason => talkOff(next, reason)
   });
   if (!voice) next.aloud = readsAloud();
   for (const text of unsent) next.write(text);

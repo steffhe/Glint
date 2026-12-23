@@ -170,7 +170,7 @@ export default {
     const address = request.headers.get('CF-Connecting-IP') ?? 'unknown';
     if (!(await env.ATTEMPTS.limit({ key: address })).success) return reply(429, { error: 'attempts' });
 
-    const { passcode, handle, calendar, search, ...ask } = await request.json().catch(() => null) ?? {};
+    const { passcode, handle, careful, calendar, search, ...ask } = await request.json().catch(() => null) ?? {};
     if (typeof passcode !== 'string' || !(await same(passcode, env.PASSCODE)))
       return reply(401, { error: 'passcode' });
 
@@ -203,7 +203,7 @@ export default {
       body: JSON.stringify({
         expireTime: new Date(Date.now() + 15 * 60e3).toISOString(),
         newSessionExpireTime: new Date(Date.now() + 60e3).toISOString(),
-        bidiGenerateContentSetup: setup(env.MODEL, typeof handle === 'string' ? handle : undefined, timeZone, known?.notes),
+        bidiGenerateContentSetup: setup(env.MODEL, typeof handle === 'string' ? handle : undefined, timeZone, known?.notes, careful === true),
       }),
     });
     if (!response.ok) {
@@ -340,7 +340,7 @@ function build(name, runs) {
   };
 }
 
-function setup(model, handle, timeZone, notes) {
+function setup(model, handle, timeZone, notes, careful) {
   return {
     model: `models/${model}`,
     generationConfig: { responseModalities: ['AUDIO'] },
@@ -349,8 +349,10 @@ function setup(model, handle, timeZone, notes) {
     outputAudioTranscription: {},
     // What you say, in words, so that Glint can remember it.
     inputAudioTranscription: {},
-    // Older turns are dropped early, which keeps long chats under the free per-minute limit.
-    contextWindowCompression: { triggerTokens: 12000, slidingWindow: { targetTokens: 6000 } },
+    // Every answer counts the whole conversation again, against 65,000 free tokens a minute. Older turns
+    // are dropped early to stay under that, and earlier still for a while after the limit was reached.
+    contextWindowCompression: careful ? { triggerTokens: 8000, slidingWindow: { targetTokens: 5000 } }
+      : { triggerTokens: 12000, slidingWindow: { targetTokens: 6000 } },
     sessionResumption: handle ? { handle } : {},
   };
 }
