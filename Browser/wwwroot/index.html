@@ -26,8 +26,29 @@
       <button id="full" title="Face only (F)" disabled><svg><use href="#open"/></svg>Face only</button>
     </header>
     <section id="stage" aria-label="Glint">
-      <div id="visor" aria-hidden="true"></div>
-      <button id="touch" aria-label="Tap to celebrate or wake Glint" disabled></button>
+      <div id="screen">
+        <div id="visor" aria-hidden="true"></div>
+        <button id="touch" aria-label="Tap to celebrate or wake Glint" disabled></button>
+        <div id="widgets">
+          <section class="widget" id="clock" role="img" aria-label="Clock">
+            <svg viewBox="0 0 344 114" aria-hidden="true"><circle cx="172" cy="42" r="8"/><circle cx="172" cy="78" r="8"/></svg>
+            <p></p>
+          </section>
+          <section class="widget" id="player" aria-label="Music">
+            <p>Play music from this device</p>
+            <button data-player="change" title="Choose other music"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"/></svg><span data-player="title"></span></button>
+            <button data-player="choose" class="primary">Choose music</button>
+            <div class="seek"><input data-player="seek" type="range" min="0" max="1" step="any" value="0" aria-label="Position"><span data-player="time"></span></div>
+            <div class="keys">
+              <button data-player="back" aria-label="Previous song"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M19 5v14L8 12zM5 5v14"/></svg></button>
+              <button data-player="toggle" class="primary"><svg viewBox="0 0 24 24"><path fill="currentColor"/></svg></button>
+              <button data-player="next" aria-label="Next song"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M5 5v14l11-7zM19 5v14"/></svg></button>
+            </div>
+            <input data-player="files" type="file" accept="audio/*" multiple hidden>
+          </section>
+          <section class="widget" id="shortcuts" aria-label="Shortcuts"></section>
+        </div>
+      </div>
       <div id="loading" role="status">
         <svg><use href="#star"/></svg>
         <span>Waking Glint…</span>
@@ -36,6 +57,12 @@
       <button id="exit" hidden>Exit face view</button>
     </section>
     <footer>
+      <nav id="pages" aria-label="Widgets">
+        <button aria-label="Glint" disabled></button>
+        <button aria-label="Clock" disabled></button>
+        <button aria-label="Music" disabled></button>
+        <button aria-label="Shortcuts" disabled></button>
+      </nav>
       <output id="status" aria-live="polite">Starting</output>
       <div class="choices" role="group" aria-label="Expressions">
         <button data-mood="Classic"><svg viewBox="0 0 40 26"><ellipse cx="12" cy="13" rx="4" ry="6"/><ellipse cx="28" cy="13" rx="4" ry="6"/></svg>Classic</button>
@@ -51,7 +78,7 @@
         <button id="chase" disabled><svg><use href="#star"/></svg><span>Chase<span class="extra"> sparkle</span></span></button>
         <button id="mic" aria-pressed="false" title="React to your voice (V)" disabled><svg><use href="#mic-icon"/></svg><span>Mic off</span></button>
       </div>
-      <div id="hint" class="hint" role="status">Tap to celebrate · Drag to guide the eyes</div>
+      <div id="hint" class="hint resting" role="status">Tap to celebrate · Swipe for widgets</div>
     </footer>
   </main>
   <dialog id="ask" aria-labelledby="ask-title">
@@ -62,6 +89,18 @@
       <div class="actions">
         <button type="submit" value="cancel" formnovalidate>Cancel</button>
         <button type="submit" value="talk" class="primary">Talk</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="shortcut" aria-labelledby="shortcut-title">
+    <form method="dialog">
+      <h2 id="shortcut-title">Add shortcut</h2>
+      <label>Name <input name="name" maxlength="14" pattern=".*\S.*" autocomplete="off" required></label>
+      <label>Web address <input name="url" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="vg.no" required></label>
+      <div class="actions">
+        <button type="submit" value="save" class="primary">Save</button>
+        <button type="submit" value="remove" formnovalidate>Remove</button>
+        <button type="submit" value="cancel" formnovalidate>Cancel</button>
       </div>
     </form>
   </dialog>

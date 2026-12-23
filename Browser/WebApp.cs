@@ -87,6 +87,10 @@ public sealed partial class WebApp : Application
         lastRevision = -1;
     }
 
+    // How far the face has slid out of the visor, as a share of its width.
+    [JSExport]
+    public static void Slide(double offset) => face.Slide = offset;
+
     // A null return avoids new strings and DOM work on unchanged frames.
     [JSExport]
     public static string? Tick()

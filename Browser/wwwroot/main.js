@@ -1,4 +1,8 @@
 import { Talk } from './talk.js';
+import { Pager } from './pager.js';
+import { Clock } from './clock.js';
+import { Player } from './player.js';
+import { Shortcuts } from './shortcuts.js';
 
 const $ = id => document.getElementById(id);
 const choices = [...document.querySelectorAll('[data-mood]')];
@@ -6,10 +10,12 @@ const touch = $('touch');
 const exit = $('exit');
 const loading = $('loading');
 const preference = matchMedia('(prefers-reduced-motion: reduce)');
-let reduced = preference.matches, bare = false, api, frame, exitTimer;
+let reduced = preference.matches, bare = false, api, frame, last, exitTimer, pager, clock, player;
 
 function options() {
   api.Options(reduced, bare);
+  pager.reduced = reduced;
+  if (reduced) pager.jump();
   $('motion').setAttribute('aria-pressed', String(!reduced));
   $('motion').querySelector('span').textContent = reduced ? 'off' : 'on';
   $('chase').disabled = reduced || Boolean(talk);
@@ -18,13 +24,19 @@ function options() {
 // The microphone feeds a volume meter in this tab. Audio is never recorded or sent.
 let mic;
 const samples = new Float32Array(2048);
-const hint = $('hint').textContent;
+const hints = [$('hint').textContent, 'Swipe for more', 'Plays music files from this device', 'Hold a shortcut to change it'];
+
+// The line at the bottom belongs to the open page until something more urgent needs it.
+function say(message, problem) {
+  $('hint').textContent = message || hints[pager.page];
+  $('hint').classList.toggle('resting', !message);
+  $('hint').classList.toggle('problem', Boolean(problem));
+}
 
 function showMic(on, problem) {
   $('mic').setAttribute('aria-pressed', String(on));
   $('mic').querySelector('span').textContent = on ? 'Mic on' : 'Mic off';
-  $('hint').textContent = problem || (on ? 'Say something · Audio stays on this device' : hint);
-  $('hint').classList.toggle('problem', Boolean(problem));
+  say(problem || (on && 'Say something · Audio stays on this device'), problem);
 }
 
 function micOff(problem) {
@@ -86,8 +98,7 @@ function showTalk(state, message, problem) {
   $('talk').disabled = state === 'wait';
   for (const button of [...choices, $('demo'), $('mic')]) button.disabled = state !== 'off';
   $('chase').disabled = reduced || state !== 'off';
-  $('hint').textContent = message || hint;
-  $('hint').classList.toggle('problem', Boolean(problem));
+  say(message, problem);
   $('hint').classList.toggle('caption', state === 'on');
 }
 
@@ -104,6 +115,9 @@ function caption(text) {
 
 async function talkOn(passcode) {
   micOff();
+  // Glint would hear the music and answer it.
+  player.pause();
+  pager.go(0);
   showTalk('wait', 'Waking Glint’s voice…');
   const next = talk = new Talk(voiceServer, passcode, {
     onCaption: caption, onFeeling: feeling => api.Feel(feeling), onEnd: talkOff
@@ -158,6 +172,10 @@ function update() {
 }
 
 function animate(time) {
+  const dt = (time - (last ?? time)) / 1000;
+  last = time;
+  pager.step(dt);
+  if (pager.pages[1].style.visibility === 'visible') clock.step(dt, reduced);
   // Follow the display's refresh rate. Static, reduced-motion poses need less work.
   if (frame == null || !reduced || time - frame >= 90) {
     frame = time;
@@ -167,6 +185,7 @@ function animate(time) {
 }
 
 function act(command) {
+  pager.go(0);
   api.Select(command);
   update();
 }
@@ -197,6 +216,14 @@ function faceOnly(enabled) {
 }
 
 function connect() {
+  clock = new Clock($('clock'));
+  player = new Player($('player'));
+  new Shortcuts($('shortcuts'), $('shortcut'));
+  pager = new Pager($('stage'), [touch, $('clock'), $('player'), $('shortcuts')], [...$('pages').children], {
+    onSlide: offset => api.Slide(offset),
+    onPage: () => { if ($('hint').classList.contains('resting')) say(); }
+  });
+  $('stage').addEventListener('pointerdown', revealExit);
   for (const button of document.querySelectorAll('button')) button.disabled = false;
   for (const button of choices) button.onclick = () => act(button.dataset.mood);
   $('demo').onclick = () => act('demo');
@@ -224,7 +251,6 @@ function connect() {
     touch.setPointerCapture(e.pointerId);
     down = { x: e.clientX, y: e.clientY };
     dragged = false;
-    revealExit();
   };
   touch.onpointermove = e => {
     if (!e.isPrimary) return;
@@ -248,10 +274,14 @@ function connect() {
     lastTap = now;
   };
   document.addEventListener('keydown', e => {
-    if ($('ask').open) return;
+    if (document.querySelector('dialog[open]')) return;
     if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
     const key = e.key.toLowerCase();
     if (/^[1-6]$/.test(key)) choices[Number(key) - 1].click();
+    else if (key === 'arrowleft' || key === 'arrowright') {
+      if (e.target.matches('input')) return;
+      pager.turn(pager.target + (key === 'arrowleft' ? -1 : 1));
+    }
     else if (key === 'd') $('demo').click();
     else if (key === 'c') $('chase').click();
     else if (key === 'm') $('motion').click();

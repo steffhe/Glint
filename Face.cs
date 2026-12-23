@@ -31,6 +31,19 @@ internal sealed class Face : Control
     public bool Reduced { get; set; }
     public bool Bare { get; set; }
 
+    // Moves the features sideways to make room for a widget. At -1 or 1 they are out of view.
+    private double slide;
+    public double Slide
+    {
+        get => slide;
+        set
+        {
+            if (slide == value) return;
+            slide = value;
+            InvalidateVisual();
+        }
+    }
+
     public Face(Companion model, Expression? expression = null)
     {
         buddy = model;
@@ -83,6 +96,19 @@ internal sealed class Face : Control
             dc.DrawEllipse(Glass, null, Origin, VisorX, VisorY);
         }
 
+        if (Abs(slide) >= 1) return;
+        if (slide == 0) Features(dc);
+        else
+        {
+            double span = Bare ? Bounds.Width / scale : 2 * VisorX;
+            using var inside = Bare ? dc.PushClip(new Rect(-span / 2, -Bounds.Height / scale / 2, span, Bounds.Height / scale)) : dc.PushGeometryClip(new EllipseGeometry(new Rect(-VisorX, -VisorY, 2 * VisorX, 2 * VisorY)));
+            using var moved = dc.PushTransform(Matrix.CreateTranslation(slide * span, 0));
+            Features(dc);
+        }
+    }
+
+    private void Features(DrawingContext dc)
+    {
         Pose pose = motion.Current;
         double t = motion.Time;
         double breath = Reduced ? 0 : Sin(t * 1.7) * (4 + 9 * Max(0, pose.Doze));

@@ -8,9 +8,19 @@ Glint animates a face and can react to your voice in the browser. With the optio
 
 ## Browser controls
 
-Tap the face to celebrate or wake Glint. Drag to guide the eyes. Choose an expression, play the demo or try **Chase sparkle**. **Face only** fills the screen where supported or hides the controls in the current tab. Tap to reveal the exit button, double-tap or press Escape to return. Motion starts off when your device requests reduced motion.
+Tap the face to celebrate or wake Glint. Drag to guide the eyes, and swipe sideways for [widgets](#widgets). Choose an expression, play the demo or try **Chase sparkle**. **Face only** fills the screen where supported or hides the controls in the current tab. Tap to reveal the exit button, double-tap or press Escape to return. Motion starts off when your device requests reduced motion.
 
 Turn on **Mic** (or press V) and talk. Glint listens while you speak, the waves beside its eyes follow your volume, and speech wakes it from sleep. The page only measures loudness. Audio is never recorded and never leaves your device. The microphone starts off and turns off when you hide the tab. With motion off, Glint still switches to listening but the waves stay still.
+
+### Widgets
+
+Swipe left or right on the visor to go around Glint's face, a clock, music and shortcuts. The dots below the visor and the arrow keys do the same. Choosing an expression or starting **Talk** brings the face back.
+
+- **Clock** follows your device's time zone, language and 12 or 24-hour setting.
+- **Music** plays audio files you choose from your device. They are never uploaded, and you choose them again after a reload. A web page can't control other apps such as Spotify.
+- **Shortcuts** holds up to six web links, saved in your browser. Hold one, or right-click it, to change or remove it.
+
+To add a widget, put a `section` in `#widgets` and a dot in `#pages` in `index.html`, then add it to the list of pages in `main.js`. `pager.js` handles the swiping. The desktop app has no widgets yet.
 
 The browser project shares the desktop renderer, expressions and behavior. GitHub Actions tests the published site on a desktop and two phone layouts before deploying pushes to `main`. Pull requests only run the checks. Pages uses GitHub Actions as its source.
 
