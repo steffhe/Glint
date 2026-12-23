@@ -1,9 +1,11 @@
 // Trades a passcode for a short-lived Gemini Live token, so the API key never
 // reaches the browser. Audio goes straight from the page to Google, not through here.
 // The same passcode opens the calendars, GitHub and YouTube's search, whose links and keys stay here too,
-// and what Glint remembers.
+// what Glint remembers, and the reminders, notes, to-dos and chess your devices share.
 import { heard, learn, recall, told } from './memory.js';
 export { Memory } from './memory.js';
+import { share } from './shared.js';
+export { Shared } from './shared.js';
 
 const persona = `You are Glint, a small desk companion with an expressive animated face.
 You are warm, curious and a little playful. You are talking out loud, so answer in one to
@@ -243,6 +245,16 @@ export default {
       if (!env.MEMORY) return reply(404, { error: 'missing' });
       const work = memory(env, ask, timeZone, reply);
       // The page may close as soon as it has said goodbye.
+      context?.waitUntil(work);
+      return work;
+    }
+    if (pathname === '/shared') {
+      if (!env.SHARED) return reply(404, { error: 'missing' });
+      const work = share(env, ask).then(answer => reply(200, answer), error => {
+        console.error('Sharing failed', error.message);
+        return reply(502, { error: 'shared' });
+      });
+      // The page may close right after a change.
       context?.waitUntil(work);
       return work;
     }

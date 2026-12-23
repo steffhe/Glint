@@ -36,11 +36,11 @@ export class Today {
     this.list = root.querySelector('.todos');
     this.weekday = new Intl.DateTimeFormat(undefined, { weekday: 'short' });
     this.short = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' });
-    const todos = read(todoKey), saved = key => {
+    const saved = key => {
       const stop = read(key);
       return /^NSR:StopPlace:\d+$/.test(stop?.id) ? stop : null;
     };
-    this.todos = Array.isArray(todos) ? todos.map(text => ({ text: String(text) })) : [];
+    this.restore();
     this.stop = saved(stopKey);
     this.station = saved(stationKey);
     this.sky.onclick = () => this.chooseStop();
@@ -66,6 +66,8 @@ export class Today {
     this.board();
     this.home();
     this.save();
+    // Another tab may have changed the list.
+    addEventListener('storage', e => { if (e.key === todoKey) this.refresh(); });
     setInterval(() => this.look(), 1000);
   }
 
@@ -260,8 +262,25 @@ export class Today {
 
   get open() { return this.todos.filter(({ done }) => !done).map(({ text }) => text); }
 
+  restore() {
+    const saved = read(todoKey), old = this.todos ?? [];
+    // The list used to be saved as texts only.
+    this.todos = (Array.isArray(saved) ? saved : []).map(todo => typeof todo === 'string' ? { id: crypto.randomUUID(), text: todo } : todo)
+      .filter(todo => todo?.id && typeof todo.text === 'string');
+    // One you just ticked off keeps its place until it goes.
+    old.forEach((todo, index) => { if (todo.done && !this.todos.some(({ id }) => id === todo.id)) this.todos.splice(index, 0, todo); });
+  }
+
+  // The list was changed in another tab or on another device.
+  refresh() {
+    this.restore();
+    this.draw();
+  }
+
+  store() { localStorage.setItem(todoKey, JSON.stringify(this.todos.filter(({ done }) => !done).map(({ id, text }) => ({ id, text })))); }
+
   add(text) {
-    this.todos.push({ text });
+    this.todos.push({ id: crypto.randomUUID(), text });
     this.save();
   }
 
@@ -275,7 +294,11 @@ export class Today {
   }
 
   save() {
-    localStorage.setItem(todoKey, JSON.stringify(this.open));
+    this.store();
+    this.draw();
+  }
+
+  draw() {
     const shown = this.todos.slice(0, perPage - 1), more = this.todos.length - shown.length;
     const add = make('button', 'add', more ? `+ Add · ${more} more` : '+ Add to-do');
     add.onclick = () => {
@@ -297,7 +320,7 @@ export class Today {
     todo.done = !todo.done;
     if (todo.done) this.onDone(todo);
     todo.button?.setAttribute('aria-pressed', String(todo.done));
-    localStorage.setItem(todoKey, JSON.stringify(this.open));
+    this.store();
     clearTimeout(this.clearing);
     this.clearing = setTimeout(() => {
       this.todos = this.todos.filter(({ done }) => !done);

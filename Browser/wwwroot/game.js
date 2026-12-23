@@ -2,7 +2,7 @@ import { spring } from './liquid.js';
 import { Chess, becomes, from, levels, nameOf, text, to, won, worth } from './chess.js';
 
 // The chess page: you against Glint, on a board where the pieces are drops of liquid.
-const key = 'glint-chess', recordKey = 'glint-chess-record', soundKey = 'glint-chess-sound', pause = 650;  // Even an easy move takes Glint a moment.
+const key = 'glint-chess', recordKey = 'glint-chess-record', othersKey = 'glint-chess-others', soundKey = 'glint-chess-sound', pause = 650;  // Even an easy move takes Glint a moment.
 const names = ['', 'pawn', 'knight', 'bishop', 'rook', 'queen', 'king'];
 const shapes = ['',
   '<circle cx="20" cy="13" r="6"/><path d="M16.5 20H23.5Q23 25 26.5 28Q29 30 29 33H11Q11 30 13.5 28Q17 25 16.5 20Z"/>',
@@ -73,12 +73,19 @@ export class Game {
     this.lay();
     // Another tab may have played on.
     addEventListener('storage', e => {
-      if (e.key !== key) return;
-      this.stop();
-      this.load();
-      this.lay();
-      this.look();
+      if (e.key === key) this.refresh();
     });
+  }
+
+  // The game went on in another tab or on another device.
+  refresh() {
+    this.stop();
+    this.crowns = null;
+    if (this.crownDialog.open) this.crownDialog.close();
+    this.load();
+    this.lay();
+    this.onFeel('ready');
+    this.look();
   }
 
   load() {
@@ -104,7 +111,8 @@ export class Game {
     this.loser = this.over === 'checkmate' ? this.game.turn : 0;
   }
 
-  save() { localStorage.setItem(key, JSON.stringify({ level: this.level, side: this.side, played: this.played })); }
+  // It says when Glint has yet to answer, because only this device should do that.
+  save() { localStorage.setItem(key, JSON.stringify({ level: this.level, side: this.side, played: this.played, ...!this.mine && !this.over && { wait: true } })); }
 
   get mine() { return this.game.turn === this.side && !this.over; }
   get going() { return this.played.length > 0 && !this.over; }
@@ -125,15 +133,22 @@ export class Game {
     try { return JSON.parse(localStorage.getItem(recordKey)) ?? {}; } catch { return {}; }
   }
 
-  // Adds the game that just ended to your record, or takes it out again.
+  // Your games on every device. One can have less than none, if you took back a game that ended on another.
+  total(level) {
+    let others;
+    try { others = JSON.parse(localStorage.getItem(othersKey)); } catch { /* Only this device, then. */ }
+    return [this.record, ...Object.values(others ?? {})].reduce((sum, record) => sum.map((count, i) => count + (record[level]?.[i] ?? 0)), [0, 0, 0]).map(count => Math.max(0, count));
+  }
+
+  // Adds the game that just ended to this device's record, or takes it out again.
   count(by) {
     const { record, level } = this, sum = record[level] ??= [0, 0, 0], kind = !this.loser ? 2 : this.loser === this.side ? 1 : 0;
-    sum[kind] = Math.max(0, sum[kind] + by);
+    sum[kind] += by;
     localStorage.setItem(recordKey, JSON.stringify(record));
   }
 
   tellRecord() {
-    const [won, lost, drawn] = this.record[this.newDialog.querySelector('[name=level]').value] ?? [0, 0, 0];
+    const [won, lost, drawn] = this.total(this.newDialog.querySelector('[name=level]').value);
     this.newDialog.querySelector('.record').textContent = won + lost + drawn
       ? `You have won ${won} and lost ${lost}${drawn ? `, with ${drawn} ${drawn > 1 ? 'draws' : 'draw'}` : ''}` : 'No finished games on this level yet';
   }

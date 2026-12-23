@@ -27,3 +27,12 @@ class_name = "Memory"
 [[migrations]]
 tag = "memory"
 new_sqlite_classes = ["Memory"]
+
+# What your devices share: reminders, notes, to-dos and chess.
+[[durable_objects.bindings]]
+name = "SHARED"
+class_name = "Shared"
+
+[[migrations]]
+tag = "shared"
+new_sqlite_classes = ["Shared"]
