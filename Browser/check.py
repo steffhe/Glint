@@ -1,5 +1,6 @@
 """Smoke-test the published site under the same project subpath as GitHub Pages."""
 import base64
+from datetime import date, timedelta
 import hashlib
 import json
 import math
@@ -33,6 +34,8 @@ class FakeGemini:
         self.answers = []
         page.route(re.compile(r"/Glint/(\?.*)?$"), self.page)
         page.route("https://voice.test/", self.token)
+        page.route("https://voice.test/events", self.events)
+        self.linked = False
         page.route_web_socket(lambda url: url.startswith("wss://generativelanguage.googleapis.com/"), self.connect)
 
     def page(self, route):
@@ -51,6 +54,25 @@ class FakeGemini:
         if ask["passcode"] != "sparkle":
             return route.fulfill(status=401, headers=cors, json=dict(error="passcode"))
         route.fulfill(headers=cors, json=dict(token="auth_tokens/test", model="gemini-4-live"))
+
+    def events(self, route):
+        cors = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Content-Type"}
+        if route.request.method == "OPTIONS":
+            return route.fulfill(status=204, headers=cors)
+        ask = json.loads(route.request.post_data)
+        assert ask["passcode"] == "sparkle"
+        if not self.linked:
+            return route.fulfill(status=404, headers=cors, json=dict(error="missing"))
+        today = date.today()
+        event = lambda uid, start, title, *more: "\r\n".join([
+            "BEGIN:VEVENT", f"UID:{uid}", start, f"SUMMARY:{title}", *more, "END:VEVENT"])
+        day = lambda ahead: (today + timedelta(ahead)).strftime("%Y%m%d")
+        events = [event(1, f"DTSTART;VALUE=DATE:{day(0)}", "Julaften hos mormor og morfar på Nesodden"),
+                  event(2, f"DTSTART:{day(1)}T100000", "Tannlege"),
+                  event(3, f"DTSTART:{day(2)}T180000", "Trening", "RRULE:FREQ=DAILY;COUNT=5"),
+                  ] if ask["calendar"] == "google" else [event(4, f"DTSTART:{day(1)}T120000", "Planning")]
+        route.fulfill(headers=cors, content_type="text/calendar; charset=utf-8", body="\r\n".join(
+            ["BEGIN:VCALENDAR", "VERSION:2.0", *events, "END:VCALENDAR"]))
 
     def connect(self, socket):
         assert "BidiGenerateContentConstrained?access_token=auth_tokens%2Ftest" in socket.url
@@ -304,7 +326,7 @@ def level(page, index, widget="player"):
         && !document.getElementById('screen').style.scale""", arg=[index, widget])
 
 
-def widgets(page, name, press):
+def widgets(page, name, press, gemini):
     touch = name != "desktop"
     dots = page.locator("#pages button")
 
@@ -345,6 +367,37 @@ def widgets(page, name, press):
     swipe(page, -1, touch, vertical=True)
     level(page, 1, "clock")
     expect(page.locator("#calendar h3")).to_have_text(title)
+
+    # Below the month: events, once the calendars are connected.
+    swipe(page, -1, touch, vertical=True)
+    level(page, 2, "clock")
+    press(".agenda button")
+    page.screenshot(path=f"screens/{name}-calendars-setup.png")
+    page.locator("#events [name=passcode]").fill("sparkle")
+    press("#events .primary")
+    expect(page.locator("#hint")).to_contain_text("no calendar links")
+    gemini.linked = True
+    press(".agenda button")
+    press("#events .primary")
+    rows = page.locator(".agenda .event")
+    expect(rows).to_have_count(8)
+    expect(rows.nth(0)).to_contain_text("TodayJulaften")
+    expect(rows.nth(1)).to_contain_text("Tannlege")
+    expect(rows.nth(2)).to_contain_text("Planning")
+    page.wait_for_timeout(700)
+    page.screenshot(path=f"screens/{name}-events.png")
+    swipe(page, -1, touch, vertical=True)
+    level(page, 3, "clock")
+    for _ in range(2):
+        page.keyboard.press("ArrowUp")
+    level(page, 1, "clock")
+    assert page.evaluate("document.querySelector('.month [aria-current]').dataset.busy") == "google"
+    page.wait_for_timeout(700)
+    page.screenshot(path=f"screens/{name}-busy.png")
+    today = page.locator(".month [aria-current]")
+    today.tap() if touch else today.click()
+    level(page, 2, "clock")
+    page.wait_for_timeout(100)
 
     swipe(page, -1, touch)
     at(2)
@@ -519,7 +572,7 @@ with sync_playwright() as pw:
             press("#mic")
             expect(page.locator("#hint")).to_contain_text("Microphone blocked")
             expect(page.locator("#mic")).to_be_enabled()
-            widgets(page, name, press)
+            widgets(page, name, press, gemini)
             press("#full")
             expect(page.locator("#status")).to_be_hidden()
             press("#exit")

@@ -55,6 +55,20 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 .month>*{position:absolute;inset:0 auto auto 0;display:grid;place-items:center;width:var(--column-size);height:var(--row-size);translate:calc(var(--column)*var(--column-size)) calc(var(--row)*var(--row-size));font-size:max(11px,calc(3.5*var(--u)));line-height:1;font-variant-numeric:tabular-nums}
 .month b::before{content:"";width:calc(5.6*var(--u));height:calc(5.6*var(--u));border-radius:50%;background:var(--gold)}
 .month [aria-current]{color:var(--ink);font-weight:700}
+.month i{position:absolute;bottom:0;left:calc(50% - var(--dot)/2);width:var(--dot);height:var(--dot);--dot:max(3px,calc(.9*var(--u)));scale:0}
+:is(.month,.event) i{border-radius:50%;background:var(--sky)}
+:is(.month,.event) .outlook{background:#ff8fb0}
+.month :is([data-busy~=google] .google,[data-busy~=outlook] .outlook){scale:1}
+.month [data-busy="google outlook"] .google,.month [data-busy="outlook google"] .google{translate:-80% 0}
+.month [data-busy="google outlook"] .outlook,.month [data-busy="outlook google"] .outlook{translate:80% 0}
+.month [aria-current] i{background:var(--ink)}
+.agenda{gap:max(5px,calc(1.8*var(--u)))}
+.agenda h3{margin:0 0 calc(.6*var(--u));max-width:calc(60*var(--u));overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:max(13px,calc(3.8*var(--u)));line-height:1.3;color:var(--gold)}
+.agenda button{padding:0 16px;border-radius:99px}
+.event{display:flex;align-items:center;gap:calc(1.8*var(--u));width:calc(68*var(--u));font-size:max(12px,calc(3.4*var(--u)));line-height:1.3;white-space:nowrap}
+.event i{flex:none;width:calc(2*var(--u));height:calc(2*var(--u))}
+.event span{overflow:hidden;text-overflow:ellipsis}
+.event span:nth-child(2){flex:none;width:calc(24*var(--u));color:#9caec3;font-variant-numeric:tabular-nums}
 #calendar button{position:absolute;top:50%;left:calc(14.4*var(--u));width:max(44px,calc(9*var(--u)));height:max(44px,calc(9*var(--u)));border-radius:50%;transform:translate(-50%,-50%)}
 #calendar button:last-child{left:calc(85.6*var(--u))}
 .bare #calendar button{left:calc(50% - 35.6*var(--u))}
@@ -113,7 +127,7 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 #shortcuts b{display:grid;place-items:center;width:calc(8.4*var(--u));height:calc(8.4*var(--u));border-radius:50%;background:var(--tint,#a7cbe2);color:var(--ink);font-size:calc(5*var(--u));line-height:1}
 #shortcuts button:nth-child(3n+2){--tint:var(--gold)}
 #shortcuts button:nth-child(3n){--tint:#ff8fb0}
-@media(prefers-reduced-motion:no-preference){.month{transition:height .6s cubic-bezier(.3,1.5,.5,1)}.month>*{transition:translate .6s cubic-bezier(.3,1.5,.5,1) calc(var(--day,0)*6ms),scale .45s cubic-bezier(.3,1.7,.5,1)}.widget button{transition:scale .45s cubic-bezier(.3,2.4,.5,1)}.widget button:active{scale:1.06 .9}}
+@media(prefers-reduced-motion:no-preference){.month i{transition:scale .45s cubic-bezier(.3,2.4,.5,1),translate .45s cubic-bezier(.3,1.7,.5,1)}.month{transition:height .6s cubic-bezier(.3,1.5,.5,1)}.month>*{transition:translate .6s cubic-bezier(.3,1.5,.5,1) calc(var(--day,0)*6ms),scale .45s cubic-bezier(.3,1.7,.5,1)}.widget button{transition:scale .45s cubic-bezier(.3,2.4,.5,1)}.widget button:active{scale:1.06 .9}}
 #pages{display:flex;justify-content:center}
 #pages button{--near:0;min-height:0;width:44px;height:24px;padding:0;background:none;border:0}
 #pages button::before{content:"";width:calc(9px + 19px*var(--near));height:9px;border-radius:9px;background:color-mix(in srgb,var(--sky) calc(100%*var(--near)),#3a4d66)}

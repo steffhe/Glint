@@ -222,9 +222,19 @@ function faceOnly(enabled) {
 
 const clockPage = 1, music = 2;
 
+// A widget's problem stays until it is solved or you leave the page.
+let noted = false;
+function note(problem) {
+  if (talk || (!problem && !noted && !$('hint').classList.contains('resting'))) return;
+  noted = Boolean(problem);
+  say(problem, problem);
+}
+
 function connect() {
   clock = new Clock($('time'));
-  calendar = new Calendar($('clock'), $('stage'), { enabled: () => pager?.page === clockPage });
+  calendar = new Calendar($('clock'), $('events'), $('stage'), {
+    server: voiceServer, enabled: () => pager?.page === clockPage, onNote: note
+  });
   new Shortcuts($('shortcuts'), $('shortcut'));
   const dots = [...$('pages').children];
   dots.forEach((dot, index) => dot.onclick = () => pager.go(index));
@@ -235,6 +245,7 @@ function connect() {
     onPlace: (index, offset) => index === 0 && (api.Slide(offset), true),
     onPage: page => {
       player.shown = page === music;
+      calendar.shown = page === clockPage;
       // Come back to the song, unless it is still sliding away.
       if (player.shown && $('player').style.visibility === 'hidden') player.home();
       if (page === clockPage && $('clock').style.visibility === 'hidden') calendar.home();
@@ -243,16 +254,11 @@ function connect() {
       noted = false;
     }
   });
-  let noted = false;
   player = new Player($('player'), $('music'), $('stage'), {
     app: document.querySelector('meta[name=glint-spotify]').content,
     // Music and Glint's voice must not play at the same time.
     onStart: () => talk?.stop(),
-    onNote: problem => {
-      if (talk || (!problem && !noted && !$('hint').classList.contains('resting'))) return;
-      noted = Boolean(problem);
-      say(problem, problem);
-    }
+    onNote: note
   });
   if (new URLSearchParams(location.search).has('state')) pager.go(music);
   player.returned();

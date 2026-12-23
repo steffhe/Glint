@@ -45,7 +45,7 @@
               <button aria-label="Previous month"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
               <button aria-label="Next month"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
             </div>
-            <div class="levels" aria-hidden="true"><i></i><i></i></div>
+            <div class="levels" aria-hidden="true"></div>
           </section>
           <section class="widget" id="player" aria-label="Music">
             <div class="panel" id="sound" role="group" aria-label="Volume and order">
@@ -119,6 +119,23 @@
       <div class="actions">
         <button type="submit" value="cancel" formnovalidate>Cancel</button>
         <button type="submit" value="talk" class="primary">Talk</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="events" aria-labelledby="events-title">
+    <form method="dialog">
+      <h2 id="events-title">Your calendars</h2>
+      <p>Glint reads each calendar through its private link. Your Cloudflare Worker keeps the links, and only the passcode opens them. One calendar is enough.</p>
+      <ol>
+        <li><b>Google:</b> on a computer, open <a href="https://calendar.google.com/calendar/r/settings" target="_blank" rel="noopener">Google Calendar’s settings</a>, choose your calendar and copy the <b>Secret address in iCal format</b>.</li>
+        <li><b>Outlook:</b> in the calendar settings, open <b>Shared calendars</b>, publish your calendar and copy the <b>ICS</b> link. Your employer may have turned this off.</li>
+        <li>In <a href="https://dash.cloudflare.com/" target="_blank" rel="noopener">Cloudflare</a>, open <b>glint-voice</b>, then <b>Settings</b>. Under <b>Variables and Secrets</b>, add the links as secrets named <code>GOOGLE_CALENDAR</code> and <code>OUTLOOK_CALENDAR</code>.</li>
+      </ol>
+      <p>Anyone with a link can read that calendar, so don’t paste it anywhere else.</p>
+      <label>Passcode <input name="passcode" type="password" autocomplete="current-password" required></label>
+      <div class="actions">
+        <button type="submit" value="cancel" formnovalidate>Cancel</button>
+        <button type="submit" value="show" class="primary">Show my events</button>
       </div>
     </form>
   </dialog>

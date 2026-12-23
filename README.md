@@ -16,7 +16,7 @@ Turn on **Mic** (or press V) and talk. Glint listens while you speak, the waves 
 
 Swipe left or right on the visor to go around Glint's face, a clock, music and shortcuts. The dots below the visor and the arrow keys do the same. Choosing an expression or starting **Talk** brings the face back.
 
-- **Clock** follows your device's time zone, language and 12 or 24-hour setting. Swipe up for a calendar with today marked, and use its arrows to see other months.
+- **Clock** follows your device's time zone, language and 12 or 24-hour setting. Swipe up for a calendar with today marked, and use its arrows to see other months. Below it are [your own events](#your-calendars). Tap a day to list what comes from then on.
 - **Music** controls [Spotify](#spotify), or plays audio files you choose from your device. The files are never uploaded, and you choose them again after a reload. Swipe down for volume, shuffle and repeat, and swipe up for your playlists or files. The up and down arrow keys work too, here and on the clock.
 - **Shortcuts** holds up to six web links, saved in your browser. Hold one, or right-click it, to change or remove it.
 
@@ -31,6 +31,17 @@ The music widget shows what your Spotify account is playing and can play, pause,
 The Client ID is not a secret. Put it in the `glint-spotify` tag in `index.html` to skip step 3's pasting on every device. The app is limited to you and up to five people you add in the dashboard. Spotify asks you to log in again after 180 days.
 
 Your login is stored only in your browser and is sent only to Spotify. Glint asks what is playing only while the widget is in view, looks for new playlists at most every ten minutes, and asks once before **Talk** so it can pause the music. To disconnect, tap the song title and press **Disconnect Spotify**, which deletes the login. [Spotify's policy](https://developer.spotify.com/policy) doesn't allow voice control or AI assistants to control it, so **Talk** has no access to the music beyond pausing it.
+
+### Your calendars
+
+The calendar can show events from Google and Outlook, through the private link each of them offers. The links are kept as secrets in the Worker you set up for [Talk](#real-conversation), and the same passcode opens them:
+
+1. **Google:** on a computer, open Google Calendar's settings, choose your calendar and copy the [Secret address in iCal format](https://support.google.com/calendar/answer/37648).
+2. **Outlook:** open the calendar settings, then **Shared calendars**, publish your calendar and copy the ICS link. You choose how much detail it shows. A work account may [not allow this](https://learn.microsoft.com/en-us/troubleshoot/exchange/outlook-on-the-web-issues/publish-calendar-option-missing-from-calendar-settings).
+3. In the Worker's **Settings**, under **Variables and Secrets**, add them as secrets named `GOOGLE_CALENDAR` and `OUTLOOK_CALENDAR`. One is enough.
+4. In Glint, swipe up twice from the clock and press **Connect calendars**.
+
+Anyone with such a link can read that calendar, so never put it in the code. Both services can replace a link that got out. The Worker passes the events to your browser and stores nothing. Glint reads them only while the calendar is open, at most every ten minutes, and never shares them with **Talk**. [ical.js](https://github.com/kewisch/ical.js) reads the files (MPL 2.0).
 
 To add a widget, put a `section` in `#widgets` and a dot in `#pages` in `index.html`, then add it to the list of pages in `main.js`. `pager.js` handles the swiping. The desktop app has no widgets yet.
 
