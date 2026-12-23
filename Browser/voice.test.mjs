@@ -37,6 +37,7 @@ function glint(more = {}) {
       write: text => text ? {} : { problem: 'Empty.' }, erase: note => changed.push(['erase', note.text]),
       ...Object.fromEntries(['tick', 'remove', 'postpone', 'change'].map(name => [name, (...args) => changed.push([name, ...args.slice(1)])])),
     },
+    game: { tell: () => ({ level: 'Easy', turn: 'the person' }) },
     ...more,
   });
   return { actions, went, todos, changed };

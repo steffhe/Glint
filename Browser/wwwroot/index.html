@@ -129,6 +129,15 @@
           <section class="widget" id="github" aria-label="GitHub"><div class="levels" aria-hidden="true"></div></section>
           <section class="widget" id="memory" aria-label="Memory"><div class="levels" aria-hidden="true"></div></section>
           <section class="widget" id="notes" aria-label="Reminders and notes"><div class="levels" aria-hidden="true"></div></section>
+          <section class="widget" id="chess" aria-label="Chess">
+            <button class="seat" aria-label="Glint, your opponent"></button>
+            <div class="squares" role="group" aria-label="Chessboard"></div>
+            <div class="side">
+              <div role="status"><p></p><small></small></div>
+              <button class="undo" aria-label="Take back your move" title="Take back your move"><svg viewBox="0 0 24 24"><path d="M9 5L4 10l5 5M4 10h10a5 5 0 0 1 0 10h-3"/></svg></button>
+              <button class="new">New game</button>
+            </div>
+          </section>
         </div>
       </div>
       <div id="chat">
@@ -165,6 +174,7 @@
         <button aria-label="GitHub" disabled></button>
         <button aria-label="Memory" disabled></button>
         <button aria-label="Reminders and notes" disabled></button>
+        <button aria-label="Chess" disabled></button>
       </nav>
       <div id="menu" role="group" aria-label="Faces and motion" hidden>
         <div class="choices" role="group" aria-label="Expressions">
@@ -300,6 +310,28 @@
         <button type="submit" value="save" class="primary">Save</button>
         <button type="submit" value="remove">Remove</button>
         <button type="submit" value="cancel">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="new-game" aria-labelledby="new-game-title">
+    <form method="dialog">
+      <h2 id="new-game-title">New game</h2>
+      <label>How good should Glint be? <select name="level"></select></label>
+      <label>You play <select name="side"><option value="1">White, and begin</option><option value="-1">Black</option></select></label>
+      <div class="actions">
+        <button type="submit" value="start" class="primary">Start</button>
+        <button type="submit" value="cancel">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="crown" aria-labelledby="crown-title">
+    <form method="dialog">
+      <h2 id="crown-title">Your pawn becomes a…</h2>
+      <div class="crowns">
+        <button type="submit" value="5" data-kind="5" aria-label="Queen"></button>
+        <button type="submit" value="4" data-kind="4" aria-label="Rook"></button>
+        <button type="submit" value="3" data-kind="3" aria-label="Bishop"></button>
+        <button type="submit" value="2" data-kind="2" aria-label="Knight"></button>
       </div>
     </form>
   </dialog>

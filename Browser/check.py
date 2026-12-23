@@ -588,6 +588,100 @@ def lost_tap(page, press):
     page.evaluate("caught.length = 0")
 
 
+def chess(page, name, press, touch):
+    """A game against Glint: by tapping, by dragging, and to the end."""
+    line, squares = page.locator("#chess p"), "#chess .squares"
+    square = lambda at: page.locator(f"{squares} [aria-label^={at}]")
+    tap = lambda at: press(f"{squares} [aria-label^={at}]")
+    def seat():
+        """How far the face is from its seat, and how much smaller than its own page."""
+        return page.evaluate("""() => { const middle = each => { const box = each.getBoundingClientRect(); return [box.x + box.width / 2, box.y + box.height / 2, box.width]; };
+            const [x, y, width] = middle(document.getElementById('visor')), [a, b] = middle(document.querySelector('#chess .seat'));
+            return [Math.hypot(x - a, y - b), width / document.getElementById('screen').clientWidth]; }""")
+    def seed(played, side):
+        """Goes on from these moves, as if another tab had played them."""
+        page.evaluate("""([played, side]) => { localStorage['glint-chess'] = JSON.stringify({ level: 0, side, played: played.split(' ') });
+            dispatchEvent(new StorageEvent('storage', { key: 'glint-chess' })); }""", [played, side])
+    expect(line).to_have_text("Your turn")
+    expect(page.locator("#chess .undo")).to_be_disabled()
+    page.wait_for_timeout(900)
+    away, size = seat()
+    assert away < 2 and size < .8, (away, size)
+    assert page.evaluate("""() => { const stage = document.getElementById('stage').getBoundingClientRect();
+        return [...document.querySelectorAll('#chess > *')].every(each => { const box = each.getBoundingClientRect();
+            return box.top >= stage.top - 1 && box.bottom <= stage.bottom + 1 && box.left >= 0 && box.right <= innerWidth; }); }""")
+    # Neither an empty square nor one of Glint's pieces can be picked up.
+    tap("e5")
+    tap("e7")
+    expect(page.locator(f"{squares} .chosen")).to_have_count(0)
+    tap("g1")
+    expect(page.locator(f"{squares} .target")).to_have_count(2)
+    page.wait_for_timeout(500)
+    page.screenshot(path=f"screens/{name}-chess.png")
+    tap("e2")
+    tap("e4")
+    expect(line).to_have_text(re.compile("^Glint: "), timeout=15000)
+    expect(square("e4")).to_have_attribute("aria-label", "e4, white pawn")
+    # The star lands on the square that Glint moved to.
+    page.wait_for_function("""() => { const at = star(), to = document.querySelector('#chess p').textContent.slice(-2);
+        const box = document.querySelector(`#chess [aria-label^=${to}]`).getBoundingClientRect();
+        return at.x > box.left && at.x < box.right && at.y > box.top && at.y < box.bottom; }""")
+    page.screenshot(path=f"screens/{name}-chess-answer.png")
+    assert page.evaluate("JSON.parse(localStorage['glint-chess']).played.length") == 2
+    # Dragging a piece moves it, not the pages.
+    a, b = (square(at).bounding_box() for at in ("g1", "f3"))
+    path = [(a["x"] + a["width"] / 2 + (b["x"] - a["x"]) * i / 6, a["y"] + a["height"] / 2 + (b["y"] - a["y"]) * i / 6) for i in range(7)]
+    if touch:
+        client = page.context.new_cdp_session(page)
+        send = lambda kind, *at: client.send("Input.dispatchTouchEvent", dict(type=kind, touchPoints=[dict(x=x, y=y) for x, y in at]))
+        send("touchStart", path[0])
+        for at in path[1:]:
+            send("touchMove", at)
+        send("touchEnd")
+        client.detach()
+    else:
+        page.mouse.move(*path[0])
+        page.mouse.down()
+        for at in path[1:]:
+            page.mouse.move(*at)
+        page.mouse.up()
+    expect(square("f3")).to_have_attribute("aria-label", "f3, white knight")
+    press("#chess .undo")
+    expect(square("g1")).to_have_attribute("aria-label", "g1, white knight")
+    expect(line).to_have_text("Your turn")
+    page.wait_for_timeout(900)
+    expect(page.locator("#status")).to_have_text("Classic")
+    # Black begins at the top, and Glint makes the first move.
+    press("#chess .new")
+    page.locator("#new-game [name=level]").select_option("2")
+    page.locator("#new-game [name=side]").select_option("-1")
+    page.wait_for_timeout(700)
+    page.screenshot(path=f"screens/{name}-chess-new.png")
+    press("#new-game [value=start]")
+    expect(page.locator("#chess small")).to_have_text(re.compile("^Medium"))
+    expect(line).to_have_text(re.compile("^Glint: "), timeout=15000)
+    assert square("a1").bounding_box()["y"] < square("a8").bounding_box()["y"]
+    # A pawn that gets across can become a knight.
+    seed("a2a4 b7b5 a4b5 h7h6 b5b6 h6h5 b6a7 h5h4", 1)
+    tap("a7")
+    tap("b8")
+    page.wait_for_timeout(700)
+    page.screenshot(path=f"screens/{name}-chess-crown.png")
+    press("#crown [value='2']")
+    expect(square("b8")).to_have_attribute("aria-label", "b8, white knight")
+    # The shortest way to win.
+    seed("f2f3 e7e5 g2g4", -1)
+    expect(line).to_have_text("Your turn")
+    tap("d8")
+    tap("h4")
+    expect(line).to_have_text("Checkmate. You won!")
+    page.wait_for_function("star().burst")
+    page.wait_for_timeout(300)
+    page.screenshot(path=f"screens/{name}-chess-won.png")
+    press("#chess .undo")
+    expect(square("d8")).to_have_attribute("aria-label", "d8, black queen")
+
+
 def widgets(page, name, press, gemini):
     touch = name != "desktop"
     dots = page.locator("#pages button")
@@ -944,13 +1038,17 @@ def widgets(page, name, press, gemini):
     press("#note [value=remove]")
     expect(slips).to_have_count(1)
 
+    swipe(page, -1, touch)
+    at(9)
+    chess(page, name, press, touch)
+
     # The last widget leads back to the face, from both sides.
     swipe(page, -1, touch)
     at(0)
     swipe(page, 1, touch)
-    at(8)
+    at(9)
     page.keyboard.press("ArrowLeft")
-    at(7)
+    at(8)
     assert page.evaluate("spill") <= 0, page.evaluate("spill")
     press('#pages [aria-current=true]')
     press('[data-mood="Happy"]')

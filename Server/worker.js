@@ -65,14 +65,14 @@ const actions = [
   {
     name: 'open_view',
     description: 'Shows a view on your screen and returns what it says. Call it when the person asks to see a view, ' +
-      'or asks about the time, their timer, calendar, day, weather, to-dos, reminders, notes, departures, trains or GitHub.',
+      'or asks about the time, their timer, calendar, day, weather, to-dos, reminders, notes, departures, trains, GitHub or your chess game.',
     parameters: {
       type: 'OBJECT',
       properties: {
         view: {
           type: 'STRING',
           enum: ['face', 'clock', 'timer', 'month', 'events', 'today', 'departures', 'trains', 'music', 'youtube', 'shortcuts',
-            'github', 'builds', 'pull_requests', 'memory', 'conversations', 'reminders', 'notes'],
+            'github', 'builds', 'pull_requests', 'memory', 'conversations', 'reminders', 'notes', 'chess'],
           description: 'face: your own face, also for going back or closing a view. clock: the time and date. timer: time left. ' +
             'month: a calendar month without events. events: what is in their calendar on or after a day. ' +
             'today: weather today and tomorrow, the rest of today\'s events, today\'s reminders and the to-do list. ' +
@@ -80,7 +80,8 @@ const actions = [
             'music: the music player, only when they ask to see it. youtube: saved videos. shortcuts: web links. ' +
             'github: contributions. builds: the latest builds. pull_requests: open pull requests. ' +
             'memory: what you know about the person. conversations: what you have talked about before. ' +
-            'reminders: everything they will be reminded of. notes: what they asked you to write down.',
+            'reminders: everything they will be reminded of. notes: what they asked you to write down. ' +
+            'chess: the game they play against you. Moves are made by touch only.',
         },
         date: { type: 'STRING', description: 'Only for events: the first day to list, as YYYY-MM-DD. Leave it out for today.' },
       },
