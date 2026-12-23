@@ -33,16 +33,22 @@ class FakeGemini:
         self.asked, self.heard, self.replies, self.connections, self.setup = [], 0, 0, 0, None
         self.loud = self.quiet = 0
         self.answers, self.mute, self.written = [], False, []
+        self.notes, self.conversations = [], []
+        self.searches = []
+        self.linked, self.meeting, self.failed, self.passed = False, None, False, False
+        self.shared, self.version = {}, 0
+        self.serve(page)
+        page.route_web_socket(lambda url: url.startswith("wss://generativelanguage.googleapis.com/"), self.connect)
+
+    def serve(self, page):
+        """Another page served by this one is another device of yours."""
         page.route(re.compile(r"/Glint/(\?.*)?$"), self.page)
         page.route("https://voice.test/", self.token)
         page.route("https://voice.test/events", self.events)
         page.route("https://voice.test/github", self.github)
         page.route("https://voice.test/videos", self.videos)
         page.route("https://voice.test/memory", self.memory)
-        self.notes, self.conversations = [], []
-        self.searches = []
-        self.linked, self.meeting, self.failed, self.passed = False, None, False, False
-        page.route_web_socket(lambda url: url.startswith("wss://generativelanguage.googleapis.com/"), self.connect)
+        page.route("https://voice.test/shared", self.share)
 
     def page(self, route):
         response = route.fetch()
@@ -113,6 +119,23 @@ class FakeGemini:
         elif "conversation" in ask:
             self.conversations.append(ask)
         route.fulfill(headers=cors, json=dict(notes=self.notes, number=number, forgot=before - len(self.notes)))
+
+    def share(self, route):
+        """The same rules as in Server/shared.js, which has tests of its own."""
+        cors = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Content-Type"}
+        if route.request.method == "OPTIONS":
+            return route.fulfill(status=204, headers=cors)
+        ask = json.loads(route.request.post_data)
+        assert ask["passcode"] == "sparkle"
+        for change in ask.get("changes", []):
+            if change["rev"] != self.shared.get(change["id"], {}).get("rev", 0):
+                continue
+            self.version += 1
+            if change["value"] is None:
+                del self.shared[change["id"]]
+            else:
+                self.shared[change["id"]] = {**change, "rev": self.version}
+        route.fulfill(headers=cors, json=dict(store="test", version=self.version, items=list(self.shared.values())))
 
     def videos(self, route):
         cors = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Content-Type"}
@@ -1483,6 +1506,53 @@ def by_itself(page, name, press, gemini):
     expect(notice).to_be_hidden()
 
 
+def two_devices(page, name, press, gemini):
+    """What you do here shows up on another device with the passcode, and the other way around."""
+    here, there = page, page.context.browser.new_page(viewport=dict(width=820, height=1000))
+    problems = []
+    there.on("pageerror", lambda error: problems.append(str(error)))
+    gemini.serve(there)
+    soon = 45000  # A device asks every half minute.
+    try:
+        here.bring_to_front()
+        here.evaluate("""() => { localStorage['glint-todo'] = JSON.stringify(['Milk', 'Bread']); localStorage['glint-notes'] = '[]'; localStorage['glint-reminders'] = '[]';
+            localStorage['glint-chess-record'] = '{"1":[2,1,0]}'; localStorage['glint-chess'] = JSON.stringify({ level: 1, side: 1, played: ['e2e4', 'e7e5'] });
+            for (const key of ['glint-shared', 'glint-chess-others', 'glint-going']) delete localStorage[key]; }""")
+        gemini.shared.clear()
+        here.reload()
+        expect(here.locator("#status")).to_have_text("Classic", timeout=60000)
+        expect(here.locator("#today .todos button span")).to_have_text(["Milk", "Bread"])
+        there.goto(base)
+        there.evaluate("""() => { localStorage['glint-passcode'] = 'sparkle'; localStorage['glint-todo'] = JSON.stringify(['Milk', 'Lamp']);
+            localStorage['glint-notes'] = JSON.stringify([{ id: 'n', text: 'The key is under the mat' }]); localStorage['glint-chess-record'] = '{"1":[1,0,0]}'; }""")
+        there.reload()
+        expect(there.locator("#status")).to_have_text("Classic", timeout=60000)
+        # Both lists are kept, without the double, and the game goes on where it was.
+        expect(there.locator("#today .todos button span")).to_have_text(["Milk", "Bread", "Lamp"])
+        expect(there.locator("#chess [aria-label^=e4]")).to_have_attribute("aria-label", "e4, white pawn")
+        there.locator("#pages button").nth(9).click()
+        there.wait_for_timeout(900)
+        there.locator("#chess .new").click()
+        expect(there.locator("#new-game .record")).to_have_text("You have won 3 and lost 1")
+        there.locator("#new-game [value=cancel]").click()
+        there.locator("#chess [aria-label^=g1]").click()
+        there.locator("#chess [aria-label^=f3]").click()
+        expect(there.locator("#chess p")).to_have_text(re.compile("^Glint: "), timeout=15000)
+        there.locator("#pages button").nth(2).click()
+        there.wait_for_timeout(900)
+        there.locator("#today .todos button").first.click()
+        expect(here.locator("#notes .slip")).to_have_text(["The key is under the mat"], timeout=soon)
+        expect(here.locator("#chess [aria-label^=f3]")).to_have_attribute("aria-label", "f3, white knight", timeout=soon)
+        expect(here.locator("#today .todos button span")).to_have_text(["Bread", "Lamp"], timeout=soon)
+        assert here.evaluate("JSON.parse(localStorage['glint-chess']).played.length") == 4
+        there.locator("#pages button").nth(8).click()
+        there.wait_for_timeout(900)
+        there.screenshot(path=f"screens/{name}-second-device.png")
+        assert not problems, problems
+    finally:
+        there.close()
+
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(channel=os.getenv("GLINT_CHROME", "chrome"), args=[
         "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream",
@@ -1642,6 +1712,8 @@ with sync_playwright() as pw:
             by_voice(page, name, press, gemini)
             in_writing(page, name, press, gemini)
             by_itself(page, name, press, gemini)
+            if name == "desktop":
+                two_devices(page, name, press, gemini)
             assert not errors, errors
             print(name, "passed")
         finally:

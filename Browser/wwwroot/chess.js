@@ -476,3 +476,17 @@ export function turning(played, loser, time = 5000) {
   });
   return worst.better ? worst : null;
 }
+
+// Whether one saved game is more worth keeping than another: one that is under way, and then the longer one.
+export function livelier(a, b) {
+  const going = ({ played }) => {
+    const game = new Chess();
+    for (const each of played) {
+      const m = game.moves.find(one => text(one) === each);
+      if (!m) break;
+      game.play(m);
+    }
+    return played.length > 0 && !game.over;
+  };
+  return going(a) === going(b) ? a.played.length > b.played.length : going(a);
+}

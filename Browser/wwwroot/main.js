@@ -15,6 +15,8 @@ import { sound } from './sound.js';
 import { voice } from './voice.js';
 import { Alerts } from './alerts.js';
 import { Star } from './star.js';
+import { Sync } from './sync.js';
+import { livelier } from './chess.js';
 import { flow, grow, spring } from './liquid.js';
 
 const $ = id => document.getElementById(id);
@@ -23,7 +25,7 @@ const touch = $('touch');
 const exit = $('exit');
 const loading = $('loading');
 const preference = matchMedia('(prefers-reduced-motion: reduce)');
-let reduced = preference.matches, bare = false, api, frame, last, exitTimer, pager, clock, nightClock, calendar, timer, today, player, github, youtube, memory, notes, game, actions, alerts, star;
+let reduced = preference.matches, bare = false, api, frame, last, exitTimer, pager, clock, nightClock, calendar, timer, today, player, github, youtube, memory, notes, game, actions, alerts, star, sync;
 
 function options() {
   api.Options(reduced);
@@ -755,7 +757,8 @@ function alertUp(alert) {
 
 function checkAlerts() {
   checkBuilds();
-  if (alertsOn()) alerts.check();
+  // You may have ticked it off on another device already.
+  if (alertsOn() && sync.settled) alerts.check();
   const { current } = alerts;
   showNotice(current);
   // Awake for as long as there is something to be on time for.
@@ -939,6 +942,15 @@ function connect() {
     noted = true;
   };
   for (const kind of ['pointerdown', 'keydown']) document.addEventListener(kind, () => touched = performance.now(), true);
+  sync = new Sync({
+    server: voiceServer, prefer: livelier,
+    onChange: kinds => {
+      if (kinds.includes('todo')) today.refresh();
+      if (kinds.includes('reminder') || kinds.includes('note')) notes.refresh();
+      if (kinds.includes('chess')) game.refresh();
+    }
+  });
+  sync.start();
   showAlerts(localStorage.getItem('glint-alerts') !== 'off');
   setInterval(checkAlerts, 1000);
   actions = voice({ go: open, timer, calendar, today, youtube, github, memory, notes, game });

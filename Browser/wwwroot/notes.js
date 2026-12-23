@@ -54,12 +54,12 @@ export function moment({ date, time, in_minutes, repeat }, now = Date.now()) {
 const read = (key, valid) => {
   try {
     const saved = JSON.parse(localStorage.getItem(key));
-    return Array.isArray(saved) ? saved.filter(valid).slice(0, most) : [];
+    return Array.isArray(saved) ? saved.filter(valid) : [];
   } catch { return []; }
 };
 const goesOff = ({ at, again }) => again ?? at;
 
-// Reminders that go off at a time, with notes to keep below. Both are saved in this browser.
+// Reminders that go off at a time, with notes to keep below. Both are saved in this browser, and sync.js shares them.
 export class Notes {
   constructor(root, stage, { reminderDialog, noteDialog, enabled, onNote, onSet, onDone }) {
     Object.assign(this, { root, reminderDialog, noteDialog, onNote, onSet, onDone, levels: root.querySelector('.levels') });
@@ -80,17 +80,28 @@ export class Notes {
     // Another tab may have changed them.
     addEventListener('storage', e => {
       if (e.key !== reminderKey && e.key !== noteKey) return;
-      this.load();
-      this.draw();
+      this.refresh();
     });
     setInterval(() => this.roll(), 1000);
   }
 
   warn({ problem }) { if (problem) this.onNote(problem); }
 
+  // They were changed in another tab or on another device.
+  refresh() {
+    this.load();
+    this.draw();
+  }
+
   load() {
-    this.reminders = read(reminderKey, each => each?.id && typeof each.text === 'string' && Number.isFinite(each.at));
-    this.notes = read(noteKey, each => each?.id && typeof each.text === 'string');
+    // The ones that are still there stay the same objects, because you may be changing one right now.
+    const keep = (old = [], saved) => saved.map(each => {
+      const known = old.find(({ id }) => id === each.id);
+      return known ? Object.assign(known, { again: undefined, repeat: undefined, done: undefined }, each) : each;
+    });
+    const fading = (this.reminders ?? []).filter(({ done }) => done), reminders = read(reminderKey, each => each?.id && typeof each.text === 'string' && Number.isFinite(each.at));
+    this.reminders = [...keep(this.reminders, reminders), ...fading.filter(({ id }) => !reminders.some(each => each.id === id))];
+    this.notes = keep(this.notes, read(noteKey, each => each?.id && typeof each.text === 'string'));
   }
 
   home() { this.pager.use(this.pager.pages, this.pager.dots, 0); }
@@ -144,6 +155,8 @@ export class Notes {
 
   change(reminder, { text = reminder.text, at, repeat }) {
     Object.assign(reminder, { text, at, repeat: repeat || undefined, again: undefined });
+    // It may have been deleted on another device in the meantime.
+    if (!this.reminders.includes(reminder)) this.reminders.push(reminder);
     this.save();
     this.onSet(reminder);
   }
@@ -202,6 +215,7 @@ export class Notes {
 
   rewrite(note, text) {
     note.text = text.trim().slice(0, longest.note);
+    if (!this.notes.includes(note)) this.notes.unshift(note);
     this.save();
   }
 
