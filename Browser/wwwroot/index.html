@@ -128,7 +128,15 @@
           <section class="widget" id="github" aria-label="GitHub"><div class="levels" aria-hidden="true"></div></section>
         </div>
       </div>
-      <div id="words" role="log" aria-label="Conversation" tabindex="-1"></div>
+      <div id="chat">
+        <div id="words" role="log" aria-label="Conversation" tabindex="-1"></div>
+        <form id="write">
+          <input type="text" maxlength="1000" autocomplete="off" enterkeyhint="send" placeholder="Write to Glint" aria-label="Write to Glint">
+          <button class="primary" aria-label="Send"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+          <button type="button" id="aloud" aria-label="Read answers aloud"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path class="on" d="M17 9q2.5 3 0 6M20 6.5q4 5.5 0 11"/><path class="off" d="M17 9.5l5 5M22 9.5l-5 5"/></svg></button>
+          <button type="button" id="leave" aria-label="Close the conversation"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        </form>
+      </div>
       <div id="tv" role="group" aria-label="Video" hidden>
         <div class="tube"></div>
         <div><button>Close video</button><a target="_blank" rel="noopener">Open in YouTube</a></div>
@@ -160,11 +168,6 @@
         <button data-mood="Happy"><svg viewBox="0 0 40 26"><path d="M6 12q5-9 10 0m8 0q5-9 10 0M16 19q4 5 8 0"/></svg>Happy</button>
         <button data-mood="Sleeping"><svg viewBox="0 0 40 26"><path d="M6 12q5 6 10 0m8 0q5 6 10 0"/></svg>Sleep</button>
       </div>
-      <form id="write" hidden>
-        <input type="text" maxlength="1000" autocomplete="off" enterkeyhint="send" placeholder="Write to Glint" aria-label="Write to Glint">
-        <button class="primary" aria-label="Send"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
-        <button type="button" aria-label="Stop writing"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-      </form>
       <div class="actions">
         <button id="talk" title="Have a conversation (T)" disabled hidden><svg><use href="#talk-icon"/></svg><span>Talk</span></button>
         <button id="pen" title="Write to Glint (/)" disabled hidden><svg><use href="#pencil"/></svg><span>Write</span></button>
@@ -173,7 +176,7 @@
         <button id="chase" disabled><svg><use href="#star"/></svg><span>Chase<span class="extra"> sparkle</span></span></button>
         <button id="mic" aria-pressed="false" title="React to your voice (V)" disabled><svg><use href="#mic-icon"/></svg><span>Mic off</span></button>
       </div>
-      <div id="hint" class="hint resting" role="status">Tap to celebrate · Swipe for widgets</div>
+      <div id="hint" class="hint resting" role="status">Swipe sideways for widgets · Up to write</div>
     </footer>
   </main>
   <dialog id="ask" aria-labelledby="ask-title">

@@ -85,8 +85,8 @@ internal sealed class Face : Control
         base.Render(dc);
         if (Bounds.Width <= 0 || Bounds.Height <= 0) return;
         dc.FillRectangle(Glass, new Rect(Bounds.Size));
-        // Room for the features and their sparkles. The rest of the screen is empty.
-        double scale = Min(Bounds.Width / 1300, Bounds.Height / 900);
+        // Room for the features, their sparkles and a thought beside them. The rest of the screen is empty.
+        double scale = Min(Bounds.Width / 1500, Bounds.Height / 900);
         using var centered = dc.PushTransform(new Matrix(scale, 0, 0, scale, Bounds.Width / 2, Bounds.Height / 2));
         if (Abs(slide) >= 1) return;
         using var moved = dc.PushTransform(Matrix.CreateTranslation(slide * Bounds.Width / scale, 0));
