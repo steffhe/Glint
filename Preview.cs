@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Media.Imaging;
 
@@ -8,6 +9,7 @@ internal static class Preview
 {
     public static void Render()
     {
+        CheckEdges();
         const int fps = 30;
         const string folder = "previews/motion";
         Directory.CreateDirectory(folder);
@@ -33,5 +35,36 @@ internal static class Preview
             image.Render(face);
             image.Save(Path.Combine(folder, $"{frame:D4}.png"));
         }
+    }
+
+    // Beside a conversation the face gets a narrow box. Nothing it draws may be cut off there.
+    private static void CheckEdges()
+    {
+        const int width = 364, height = 600;
+        var buddy = new Companion();
+        var motion = new Expression(new Random(7));
+        var face = new Face(buddy, motion);
+        var size = new Size(width, height);
+        face.Measure(size);
+        face.Arrange(new Rect(size));
+        using var image = new RenderTargetBitmap(new PixelSize(width, height));
+        var pixels = new int[width * height];
+        var pin = GCHandle.Alloc(pixels, GCHandleType.Pinned);
+        double time = 0;
+        foreach (var mood in Enum.GetValues<Mood>())
+        {
+            buddy.Select(mood, time);
+            for (double end = time + 3; time < end; time += 1 / 30.0)
+            {
+                buddy.Update(time);
+                face.Advance(time, true);
+                image.Render(face);
+                image.CopyPixels(new PixelRect(image.PixelSize), pin.AddrOfPinnedObject(), pixels.Length * 4, width * 4);
+                for (int y = 0; y < height; y++)
+                    if (pixels[y * width] != pixels[0] || pixels[y * width + width - 1] != pixels[0])
+                        throw new InvalidOperationException($"{mood} is cut off at the edge at {time:F2}s.");
+            }
+        }
+        pin.Free();
     }
 }
