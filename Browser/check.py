@@ -1,5 +1,6 @@
 """Smoke-test the published site under the same project subpath as GitHub Pages."""
 import base64
+import hashlib
 import json
 import math
 import os
@@ -7,6 +8,7 @@ import re
 import struct
 import wave
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 from playwright.sync_api import sync_playwright, expect
 
 base = os.getenv("GLINT_URL", "http://127.0.0.1:8028/Glint/")
@@ -29,7 +31,7 @@ class FakeGemini:
         self.asked, self.heard, self.replies, self.connections, self.setup = [], 0, 0, 0, None
         self.loud = self.quiet = 0
         self.answers = []
-        page.route("**/Glint/", self.page)
+        page.route(re.compile(r"/Glint/(\?.*)?$"), self.page)
         page.route("https://voice.test/", self.token)
         page.route_web_socket(lambda url: url.startswith("wss://generativelanguage.googleapis.com/"), self.connect)
 
@@ -90,6 +92,114 @@ class FakeGemini:
                 self.send(serverContent=dict(modelTurn=dict(parts=[part])))
             self.send(serverContent=dict(outputTranscription=dict(text="Jeg er Glint.")))
             self.send(serverContent=dict(turnComplete=True))
+
+
+class FakeSpotify:
+    """Stands in for Spotify's login and player, so checks need no account."""
+    app = "0123456789abcdef0123456789abcdef"
+
+    def __init__(self, page):
+        self.calls, self.tokens, self.track, self.playing, self.fail = [], 0, 1, True, None
+        page.route("https://accounts.spotify.com/authorize?**", self.authorize)
+        page.route("https://accounts.spotify.com/api/token", self.token)
+        page.route("https://api.spotify.com/v1/me/player**", self.player)
+        page.route("https://api.spotify.com/v1/me/player/**", self.player)
+
+    cors = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Authorization, Content-Type",
+            "Access-Control-Allow-Methods": "GET, PUT, POST"}
+
+    def authorize(self, route):
+        ask = {key: value[0] for key, value in parse_qs(urlparse(route.request.url).query).items()}
+        assert ask["client_id"] == self.app and ask["code_challenge_method"] == "S256"
+        self.asked = ask
+        # A real redirect would skip the routes above and load the page with the real voice server.
+        back = f"{ask['redirect_uri']}?code=fake&state={ask['state']}"
+        route.fulfill(content_type="text/html", body=f"<script>location.replace({json.dumps(back)})</script>")
+
+    def token(self, route):
+        sent = {key: value[0] for key, value in parse_qs(route.request.post_data).items()}
+        if sent["grant_type"] == "authorization_code":
+            digest = hashlib.sha256(sent["code_verifier"].encode()).digest()
+            assert base64.urlsafe_b64encode(digest).decode().rstrip("=") == self.asked["code_challenge"]
+            assert sent["redirect_uri"] == self.asked["redirect_uri"]
+        else:
+            assert sent["refresh_token"] == f"refresh-{self.tokens}", sent
+            if self.fail == "expired":
+                return route.fulfill(status=400, headers=self.cors, json=dict(error="invalid_grant"))
+        self.tokens += 1
+        route.fulfill(headers=self.cors, json=dict(access_token=f"access-{self.tokens}",
+                                                   refresh_token=f"refresh-{self.tokens}", expires_in=3600))
+
+    def player(self, route):
+        request = route.request
+        if request.method == "OPTIONS":
+            return route.fulfill(status=204, headers=self.cors)
+        if request.headers["authorization"] != f"Bearer access-{self.tokens}" or self.fail == "expired":
+            return route.fulfill(status=401, headers=self.cors)
+        action = urlparse(request.url).path.split("/")[-1]
+        if request.method == "GET":
+            return route.fulfill(headers=self.cors, json=dict(
+                is_playing=self.playing, progress_ms=60000, actions=dict(disallows=dict(skipping_prev=True)),
+                item=dict(name=f"Spotify song {self.track}", duration_ms=180000, artists=[dict(name="Ane"), dict(name="Bo")],
+                          external_urls=dict(spotify=f"https://open.spotify.com/track/{self.track}"))))
+        self.calls.append(action)
+        if self.fail == "device":
+            return route.fulfill(status=404, headers=self.cors)
+        if action in ("play", "pause"):
+            self.playing = action == "play"
+        self.track += action == "next"
+        route.fulfill(status=204, headers=self.cors)
+
+
+def spotify(page, name, press):
+    fake = FakeSpotify(page)
+    title, toggle, hint = (page.locator(at) for at in ("[data-player=title]", "[data-player=toggle]", "#hint"))
+    press('#pages [aria-label="Music"]')
+    press("[data-player=change]")
+    expect(page.locator("[data-address]")).to_have_text(base)
+    page.screenshot(path=f"screens/{name}-spotify-setup.png")
+    page.locator("#music [name=app]").fill("nonsense")
+    press("#music [value=connect]")
+    expect(page.locator("#music")).to_be_visible()
+    page.locator("#music [name=app]").fill(fake.app)
+    press("#music [value=connect]")
+    expect(title).to_have_text("Spotify song 1", timeout=60000)
+    assert page.url == base, page.url
+    expect(page.locator('#pages [aria-label="Music"]')).to_have_attribute("aria-current", "true")
+    expect(page.locator("[data-player=time]")).to_have_text("Ane, Bo")
+    expect(page.locator("[data-player=link]")).to_have_attribute("href", "https://open.spotify.com/track/1")
+    expect(page.locator("[data-player=back]")).to_be_disabled()
+    page.wait_for_timeout(1500)
+    page.screenshot(path=f"screens/{name}-spotify.png")
+    press("[data-player=next]")
+    expect(title).to_have_text("Spotify song 2")
+    press("[data-player=toggle]")
+    expect(toggle).to_have_attribute("aria-label", "Play")
+    page.wait_for_timeout(900)  # The button changes before Spotify has answered.
+    fake.fail = "device"
+    press("[data-player=toggle]")
+    expect(hint).to_contain_text("start a song first")
+    fake.fail = None
+    # An old token is replaced without a new login. Talking pauses the music.
+    page.evaluate("""() => { const saved = JSON.parse(localStorage['glint-spotify']);
+        localStorage['glint-spotify'] = JSON.stringify({ ...saved, until: 0 }); }""")
+    press("[data-player=toggle]")
+    expect(toggle).to_have_attribute("aria-label", "Pause")
+    page.wait_for_timeout(900)
+    assert fake.tokens == 2 and fake.playing, (fake.tokens, fake.calls)
+    press("#talk")
+    expect(page.locator("#talk")).to_have_text("End talk")
+    page.wait_for_timeout(300)
+    assert not fake.playing and fake.calls == ["next", "pause", "play", "play", "pause"], fake.calls
+    # Starting the music again ends the conversation, so the two never overlap.
+    press('#pages [aria-label="Music"]')
+    press("[data-player=toggle]")
+    expect(page.locator("#talk")).to_have_text("Talk")
+    fake.fail = "expired"
+    expect(hint).to_contain_text("login has expired", timeout=12000)
+    expect(page.locator("[data-player=connect]")).to_be_visible()
+    page.wait_for_timeout(700)
+    page.screenshot(path=f"screens/{name}-music-start.png")
 
 
 def swipe(page, direction, touch):
@@ -203,7 +313,7 @@ with sync_playwright() as pw:
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.on("console", lambda msg: print(msg.type, msg.text[:500]) if msg.type in ("error", "warning") else None)
         page.on("response", lambda response: errors.append(str(response.status) + " " + response.url)
-                if response.status >= 400 and "voice.test" not in response.url else None)
+                if response.status >= 400 and not re.search(r"voice\.test|\.spotify\.com", response.url) else None)
         gemini = FakeGemini(page)
         page.goto(base)
         status = page.locator("#status")
@@ -298,6 +408,7 @@ with sync_playwright() as pw:
             expect(page.locator("#status")).to_be_hidden()
             press("#exit")
             expect(page.locator("#status")).to_be_visible()
+            spotify(page, name, press)
             assert not errors, errors
             print(name, "passed")
         finally:

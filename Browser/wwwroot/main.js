@@ -24,7 +24,7 @@ function options() {
 // The microphone feeds a volume meter in this tab. Audio is never recorded or sent.
 let mic;
 const samples = new Float32Array(2048);
-const hints = [$('hint').textContent, 'Swipe for more', 'Plays music files from this device', 'Hold a shortcut to change it'];
+const hints = [$('hint').textContent, 'Swipe for more', 'Swipe for more', 'Hold a shortcut to change it'];
 
 // The line at the bottom belongs to the open page until something more urgent needs it.
 function say(message, problem) {
@@ -116,7 +116,7 @@ function caption(text) {
 async function talkOn(passcode) {
   micOff();
   // Glint would hear the music and answer it.
-  player.pause();
+  player.hush();
   pager.go(0);
   showTalk('wait', 'Waking Glint’s voice…');
   const next = talk = new Talk(voiceServer, passcode, {
@@ -215,14 +215,33 @@ function faceOnly(enabled) {
   update();
 }
 
+const music = 2;
+
 function connect() {
   clock = new Clock($('clock'));
-  player = new Player($('player'));
   new Shortcuts($('shortcuts'), $('shortcut'));
   pager = new Pager($('stage'), [touch, $('clock'), $('player'), $('shortcuts')], [...$('pages').children], {
     onSlide: offset => api.Slide(offset),
-    onPage: () => { if ($('hint').classList.contains('resting')) say(); }
+    onPage: page => {
+      player.shown = page === music;
+      player.tick();
+      if ($('hint').classList.contains('resting') || noted) say();
+      noted = false;
+    }
   });
+  let noted = false;
+  player = new Player($('player'), $('music'), {
+    app: document.querySelector('meta[name=glint-spotify]').content,
+    // Music and Glint's voice must not play at the same time.
+    onStart: () => talk?.stop(),
+    onNote: problem => {
+      if (talk || (!problem && !noted)) return;
+      noted = Boolean(problem);
+      say(problem, problem);
+    }
+  });
+  if (new URLSearchParams(location.search).has('state')) pager.go(music);
+  player.returned();
   $('stage').addEventListener('pointerdown', revealExit);
   for (const button of document.querySelectorAll('button')) button.disabled = false;
   for (const button of choices) button.onclick = () => act(button.dataset.mood);

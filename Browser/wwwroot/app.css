@@ -36,6 +36,8 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 .widget>*{translate:calc(var(--offset)*var(--trail,0)*var(--u))}
 .widget>:nth-child(2){--trail:14}
 .widget>:nth-child(n+3){--trail:28}
+#player>.track{--trail:0}
+#player>.seek{--trail:14}
 #shortcuts>*{--trail:0}
 #shortcuts>:nth-child(n+4){--trail:16}
 .widget p{margin:0;max-width:calc(66*var(--u));overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:max(14px,calc(4.4*var(--u)));color:#d5e3f6}
@@ -43,11 +45,19 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 #clock svg{width:calc(62*var(--u));height:auto;overflow:visible;stroke:#a7cbe2;stroke-width:13}
 #clock circle{fill:var(--gold);stroke:none}
 #clock p{color:var(--gold)}
-#player:not(.loaded) :is(.seek,.keys,[data-player=change]),#player.loaded :is(p,[data-player=choose]){display:none}
-#player [data-player=change]{max-width:calc(66*var(--u));background:none;border:0;font-size:max(14px,calc(4.4*var(--u)))}
+#player:not([data-source=""])>:is(p,.sources),#player[data-source=""]>:is(.track,.seek,.keys){display:none}
+.sources,.track{display:flex;align-items:center;justify-content:center;gap:8px}
+.sources button{padding:0 16px;border-radius:99px}
+.track{max-width:calc(68*var(--u));gap:0}
+.track a{display:none;flex:none;place-items:center;width:44px;height:44px;color:#fff;border-radius:50%;touch-action:pan-y;-webkit-user-drag:none}
+.track a svg{width:26px;height:26px}
+[data-source=spotify] .track a{display:grid}
+[data-source=spotify] [data-player=change] svg{display:none}
+.track a:focus-visible{outline:3px solid var(--gold)}
+#player [data-player=change]{min-width:0;background:none;border:0;font-size:max(14px,calc(4.4*var(--u)))}
 [data-player=change] svg{flex:none;width:1.2em;height:1.2em;color:var(--gold)}
+[data-player=time]{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 [data-player=title]{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#player [data-player=choose]{padding:0 22px;border-radius:99px}
 #player{gap:max(4px,calc(2*var(--u)))}
 .keys{display:flex;align-items:center;gap:max(8px,calc(2.4*var(--u)))}
 .keys button{width:max(44px,calc(9*var(--u)));height:max(44px,calc(9*var(--u)));border-radius:50%}
@@ -60,6 +70,9 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 .seek input::-moz-range-track{height:8px;border-radius:8px;background:#2a3b50}
 .seek input::-moz-range-progress{height:8px;border-radius:8px;background:var(--sky)}
 .seek input::-moz-range-thumb{box-sizing:border-box;width:30px;height:30px;border:6px solid transparent;border-radius:50%;background:var(--sky) padding-box;pointer-events:auto;cursor:pointer;touch-action:none}
+.seek input:disabled{opacity:1}
+.seek input:disabled::-webkit-slider-thumb{visibility:hidden}
+.seek input:disabled::-moz-range-thumb{visibility:hidden}
 .seek input:focus-visible{outline:3px solid var(--gold);border-radius:12px}
 #shortcuts{display:grid;align-items:stretch;grid-template-columns:repeat(3,calc(20*var(--u)));grid-auto-rows:calc(18*var(--u));place-content:center;gap:calc(2.4*var(--u))}
 #shortcuts button{min-height:0;flex-direction:column;gap:calc(.8*var(--u));border-radius:calc(5*var(--u));font-size:max(11px,calc(2.7*var(--u)));overflow:hidden}
@@ -89,6 +102,13 @@ dialog label{display:grid;gap:6px;font-size:14px}
 dialog input{font:inherit;padding:11px 12px;border:1px solid #ffffff2e;border-radius:12px;background:#0c121c;color:inherit}
 dialog label+label{margin-top:12px}
 dialog .actions{margin-top:18px}
+dialog{max-height:calc(100dvh - 24px);overflow:auto}
+dialog ol{margin:0 0 16px;padding-left:20px;display:grid;gap:10px;font-size:14px;color:#d5e3f6}
+dialog a{color:var(--sky)}
+.copy{display:flex;align-items:center;gap:8px;margin-top:6px}
+.copy code{flex:1;min-width:0;padding:10px;border-radius:10px;background:#0c121c;font-size:12px;overflow-wrap:anywhere;user-select:all}
+dialog .stack{flex-direction:column;align-items:stretch;gap:8px}
+dialog .stack button{flex:none;max-width:none}
 .hint.problem{color:var(--gold)}
 #mic[aria-pressed=true]{color:var(--sky);background:#20374a;border-color:#89d5ff9c}
 body.bare,body.bare main{background:var(--ink);overflow:hidden}

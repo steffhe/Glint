@@ -7,6 +7,8 @@
   <title>Glint · Desk companion</title>
   <!-- The address of the voice server in Server/. Leave it empty to hide Talk. -->
   <meta name="glint-voice" content="https://glint-voice.steffenhelgeland.workers.dev/">
+  <!-- The Client ID of a Spotify app. It is not a secret. Leave it empty to let each browser ask for one. -->
+  <meta name="glint-spotify" content="">
   <link rel="icon" href="./glint.svg">
   <link rel="stylesheet" href="./app.css">
 </head>
@@ -17,6 +19,7 @@
     <symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M6 4Q6 2 8 3L21 11Q22 12 21 13L8 21Q6 22 6 20Z"/></symbol>
     <symbol id="stop" viewBox="0 0 24 24"><rect fill="currentColor" stroke="none" x="5" y="5" width="14" height="14" rx="3"/></symbol>
     <symbol id="talk-icon" viewBox="0 0 24 24"><path d="M5 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-5 4v-4H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM8 10h.01M12 10h.01M16 10h.01"/></symbol>
+    <symbol id="spotify" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z"/></symbol>
     <symbol id="mic-icon" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
   </svg>
   <main>
@@ -35,9 +38,15 @@
             <p></p>
           </section>
           <section class="widget" id="player" aria-label="Music">
-            <p>Play music from this device</p>
-            <button data-player="change" title="Choose other music"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"/></svg><span data-player="title"></span></button>
-            <button data-player="choose" class="primary">Choose music</button>
+            <p>What should we listen to?</p>
+            <div class="sources">
+              <button data-player="connect" class="primary">Connect Spotify</button>
+              <button data-player="choose">Choose files</button>
+            </div>
+            <div class="track">
+              <a data-player="link" target="_blank" rel="noopener" draggable="false" aria-label="Open in Spotify"><svg><use href="#spotify"/></svg></a>
+              <button data-player="change" title="Change what plays"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"/></svg><span data-player="title"></span></button>
+            </div>
             <div class="seek"><input data-player="seek" type="range" min="0" max="1" step="any" value="0" aria-label="Position"><span data-player="time"></span></div>
             <div class="keys">
               <button data-player="back" aria-label="Previous song"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M19 5v14L8 12zM5 5v14"/></svg></button>
@@ -100,6 +109,26 @@
       <div class="actions">
         <button type="submit" value="save" class="primary">Save</button>
         <button type="submit" value="remove" formnovalidate>Remove</button>
+        <button type="submit" value="cancel" formnovalidate>Cancel</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="music" aria-labelledby="music-title">
+    <form method="dialog">
+      <h2 id="music-title">Music</h2>
+      <p>Glint shows what your Spotify account is playing and can pause or skip it on any of your devices. The login stays in this browser. Disconnecting deletes it.</p>
+      <div data-setup>
+        <ol>
+          <li>Create an app in <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">Spotify’s dashboard</a> and choose <b>Web API</b>. This needs Spotify Premium.</li>
+          <li>Use this as the <b>Redirect URI</b>:<span class="copy"><code data-address></code><button type="button" data-copy>Copy</button></span></li>
+          <li>Open the app’s settings, then copy its Client ID to here.</li>
+        </ol>
+        <label>Client ID <input name="app" pattern="\s*[0-9a-fA-F]{32}\s*" title="32 letters and numbers" autocapitalize="off" autocomplete="off" spellcheck="false" required></label>
+      </div>
+      <div class="actions stack">
+        <button type="submit" value="connect" class="primary">Connect Spotify</button>
+        <button type="submit" value="files" formnovalidate>Play files from this device</button>
+        <button type="submit" value="disconnect" formnovalidate hidden>Disconnect Spotify</button>
         <button type="submit" value="cancel" formnovalidate>Cancel</button>
       </div>
     </form>

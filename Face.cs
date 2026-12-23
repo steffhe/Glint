@@ -360,24 +360,20 @@ internal sealed class Face : Control
         }
     }
 
-    // Drops bud from the raised eye, pinch off and melt into a thought.
+    // Three loose drops rise from the raised eye to a thought. A wave runs through them,
+    // but they never touch.
     private void Ponder(DrawingContext dc, double amount, double t)
     {
-        var eye = new Point(EyeX + motion.X + 40, EyeY + motion.Y - 72);
-        var thought = new Point(548 + 5 * Sin(1.7 * t), -236 + 7 * Sin(2.3 * t));
-        double swell = 0;
-        for (int i = 0; i < 2; i++)
+        ReadOnlySpan<(double X, double Y, double R)> drops = [(424, -146, 18), (497, -190, 28), (594, -232, 43)];
+        for (int i = 0; i < drops.Length; i++)
         {
-            double phase = Reduced ? .52 : (t * .42 + .5 * i) % 1, way = Ease(phase);
-            Point at = eye + (thought - eye) * way + new Point(0, -46 * Sin(PI * way));
-            double r = (24 - 5 * Sin(PI * phase)) * Min(1, amount);
-            swell += Exp(-60 * Pow((phase + .42) % 1 - .42, 2));
-            Neck(dc, eye, 66, at, r, 66 + 74);
-            Neck(dc, thought, 46 * amount, at, r, 46 + 66);
-            dc.DrawEllipse(Light, null, at, r, r);
+            double wave = Reduced ? 0 : Sin(3.4 * t - 1.1 * i), squash = Reduced ? 0 : .06 * Sin(7 * t - i);
+            // Each drop pops out a little after the one before it.
+            double size = drops[i].R * Clamp(1.5 * amount - .25 * i, 0, 1.1) * (1 + .1 * wave);
+            if (size < .5) continue;
+            var at = new Point(drops[i].X + .9 * motion.X, drops[i].Y + .9 * motion.Y - 7 * wave);
+            dc.DrawEllipse(Light, null, at, size * (1 + squash), size * (1 - squash));
         }
-        double wobble = Reduced ? 0 : .06 * Sin(7 * t), size = (44 + 7 * (Reduced ? 0 : swell)) * amount;
-        dc.DrawEllipse(Light, null, thought, size * (1 + wobble), size * (1 - wobble));
     }
 
     // A tear gathers under one eye, stretches and lets go.

@@ -17,8 +17,20 @@ Turn on **Mic** (or press V) and talk. Glint listens while you speak, the waves 
 Swipe left or right on the visor to go around Glint's face, a clock, music and shortcuts. The dots below the visor and the arrow keys do the same. Choosing an expression or starting **Talk** brings the face back.
 
 - **Clock** follows your device's time zone, language and 12 or 24-hour setting.
-- **Music** plays audio files you choose from your device. They are never uploaded, and you choose them again after a reload. A web page can't control other apps such as Spotify.
+- **Music** controls [Spotify](#spotify), or plays audio files you choose from your device. The files are never uploaded, and you choose them again after a reload.
 - **Shortcuts** holds up to six web links, saved in your browser. Hold one, or right-click it, to change or remove it.
+
+### Spotify
+
+The music widget shows what your Spotify account is playing and can play, pause and skip on whichever device is playing. Glint makes no Spotify sound itself. You need Spotify Premium and your own free app in Spotify's dashboard:
+
+1. Swipe to **Music** and press **Connect Spotify**. It shows the steps and the Redirect URI to copy.
+2. Create an app in [Spotify's dashboard](https://developer.spotify.com/dashboard) with **Web API** and that Redirect URI, which is `https://steffhe.github.io/Glint/` on the public site.
+3. Paste the app's Client ID into Glint and approve the login.
+
+The Client ID is not a secret. Put it in the `glint-spotify` tag in `index.html` to skip step 3's pasting on every device. The app is limited to you and up to five people you add in the dashboard. Spotify asks you to log in again after 180 days.
+
+Your login is stored only in your browser and is sent only to Spotify. Glint asks what is playing only while the widget is in view, and before **Talk** so it can pause the music. To disconnect, tap the song title and press **Disconnect Spotify**, which deletes the login. [Spotify's policy](https://developer.spotify.com/policy) doesn't allow voice control or AI assistants to control it, so **Talk** has no access to the music beyond pausing it.
 
 To add a widget, put a `section` in `#widgets` and a dot in `#pages` in `index.html`, then add it to the list of pages in `main.js`. `pager.js` handles the swiping. The desktop app has no widgets yet.
 
