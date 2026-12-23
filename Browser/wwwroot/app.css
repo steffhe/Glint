@@ -33,7 +33,8 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 #motion{gap:5px;background:transparent;border:none;padding:0 6px}
 #motion span{color:var(--sky)}
 #motion[aria-pressed=false] span{color:#acb7c8}
-#stage{width:100%;height:100%;min-height:0;position:relative;isolation:isolate}
+/* The wobble reaches past the window's edge, so clip it or scrollbars appear. */
+#stage{overflow:clip;width:100%;height:100%;min-height:0;position:relative;isolation:isolate}
 #screen,#visor,#touch,#loading{position:absolute;inset:0;margin:auto;width:100%;height:100%}
 #visor{overflow:hidden;pointer-events:none}
 #touch{touch-action:none;background:transparent;cursor:pointer;border:0}
@@ -194,21 +195,29 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 .credit{margin:14px 0 0;font-size:12px}
 /* Night: only a sleeping face and the time, both dim. */
 #dim{padding:0;width:44px}
-.tiles{display:grid;grid-template-columns:repeat(2,calc(33*var(--u)));justify-content:center;gap:max(5px,calc(1.6*var(--u)))}
-.videos h3{margin:0;font-size:max(17px,calc(5.4*var(--u)))}
-.tiles button{flex-direction:column;gap:0;min-height:0;height:max(calc(18.5*var(--u)),min(calc(25*var(--u)),calc(40cqh - 30px)));overflow:hidden;border-radius:calc(4*var(--u));font-size:max(11px,calc(2.7*var(--u)));line-height:1.2}
+.tiles{display:grid;grid-template-columns:repeat(2,calc(33*var(--u)));justify-content:center;gap:var(--gap)}
+#youtube>h3{margin:0 0 calc(2.4*var(--u));font-size:max(17px,calc(5.4*var(--u)))}
+.tiles button{flex-direction:column;gap:0;min-height:0;height:var(--tile);overflow:hidden;border-radius:calc(4*var(--u));font-size:max(11px,calc(2.7*var(--u)));line-height:1.2}
 .tiles button span{width:100%}
 .tiles button span:first-child{flex:1;min-height:0;background:#22324a}
 .tiles button span:last-child{box-sizing:content-box;width:calc(100% - 4*var(--u));max-height:2.4em;margin:calc(1*var(--u)) 0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
 .videos img{display:block;width:100%;height:100%;object-fit:cover}
 .videos .add{color:var(--sky);font-size:max(13px,calc(3.2*var(--u)))}
 .videos .add:only-child{grid-column:1/-1;justify-self:center;width:calc(34*var(--u));height:max(40px,calc(9*var(--u)))}
-.find{display:flex;gap:max(5px,calc(1.6*var(--u)));width:calc(66*var(--u) + max(5px,calc(1.6*var(--u))))}
-.find button{min-height:0;height:max(34px,calc(8.5*var(--u)));border-radius:calc(4.25*var(--u));font-size:max(13px,calc(3.2*var(--u)))}
-.find button:first-child{flex:1;min-width:0;justify-content:flex-start;gap:calc(2*var(--u));padding:0 calc(3.4*var(--u))}
-.find button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.find svg{flex:none;width:calc(4.6*var(--u));height:calc(4.6*var(--u));fill:none;stroke:var(--sky);stroke-width:2.4;stroke-linecap:round}
-.find .back{flex:none;padding:0 calc(3.4*var(--u));color:var(--sky)}
+.find{position:relative;z-index:1;flex:none;display:flex;gap:var(--gap);width:calc(66*var(--u) + var(--gap));height:var(--bar)}
+.find label{flex:1;min-width:0;display:flex;align-items:center;gap:calc(2*var(--u));padding:0 calc(3.4*var(--u));border:1px solid #ffffff10;border-radius:calc(4.25*var(--u));background:var(--panel)}
+.find label:focus-within{outline:3px solid var(--gold);outline-offset:2px}
+.find input{flex:1;min-width:0;height:100%;padding:0;border:0;outline:0;background:none;color:inherit;font:inherit;font-size:max(16px,calc(3.2*var(--u)));user-select:text;-webkit-user-select:text}
+.find input::placeholder{color:#acb7c8;opacity:1}
+.find svg{flex:none;width:calc(4.6*var(--u));height:calc(4.6*var(--u));stroke:var(--sky);stroke-width:2.4}
+.find button{flex:none;min-height:0;padding:0 calc(3.4*var(--u));border-radius:calc(4.25*var(--u));font-size:max(13px,calc(3.2*var(--u)));color:var(--sky)}
+/* The videos slide in under the search bar, which stays put. */
+#youtube{--bar:max(34px,calc(8.5*var(--u)));--gap:max(5px,calc(1.6*var(--u)));--tile:max(calc(18.5*var(--u)),min(calc(25*var(--u)),calc(40cqh - 30px)));justify-content:flex-start;gap:0;box-sizing:border-box;padding-top:max(0px,calc((100cqh - var(--bar) - 2*var(--tile) - 2*var(--gap))/2))}
+#youtube.empty{--tile:calc(9*var(--u))}
+#youtube:not(.empty)>h3{display:none}
+.shelf{position:relative;flex:1;min-height:0;width:100%;clip-path:inset(calc(var(--bar)/-2) 0 0)}
+.shelf>.panel{justify-content:flex-start;padding-top:var(--gap)}
+.shelf p{margin-top:calc(6*var(--u))}
 #tv{position:absolute;inset:0;z-index:1;container-type:size;display:grid;place-content:center;justify-items:center;gap:8px;background:var(--ink)}
 .tube{width:min(100cqw,calc((100cqh - 52px)*16/9));aspect-ratio:16/9;overflow:hidden;border-radius:18px;background:#000}
 .tube iframe{display:block;width:100%;height:100%;border:0}
@@ -253,7 +262,7 @@ dialog::backdrop{background:#060a12b8}
 dialog h2{margin:0 0 8px;font-size:25px;line-height:1.2}dialog p{margin:0 0 16px;font-size:14px;color:#acb7c8}
 dialog label{display:grid;gap:6px;font-size:14px}
 dialog input{font:inherit;padding:11px 12px;border:1px solid #ffffff2e;border-radius:12px;background:#0c121c;color:inherit}
-dialog label+label{margin-top:12px}
+dialog :is(label,.credit)+label{margin-top:12px}
 dialog .actions{margin-top:18px}
 dialog{max-height:calc(100dvh - 24px);overflow:auto}
 dialog ol{margin:0 0 16px;padding-left:20px;display:grid;gap:10px;font-size:14px;color:#d5e3f6}

@@ -68,7 +68,7 @@ Pasted links work without any setup. To search as well, let the Worker you set u
 1. In Google Cloud, enable the [YouTube Data API v3](https://console.cloud.google.com/apis/library/youtube.googleapis.com).
 2. Create an [API key](https://console.cloud.google.com/apis/credentials) in the same project, and restrict it to that API.
 3. In the Worker's **Settings**, under **Variables and Secrets**, add it as a secret named `YOUTUBE_API_KEY`.
-4. In Glint, open the YouTube page and press **Search YouTube**.
+4. In Glint, type in the search bar on the YouTube page and press Enter. The first time, it asks for the passcode.
 
 Google allows [100 searches a day](https://developers.google.com/youtube/data/determine_quota_cost). The Worker sends Google your search and your country, and stores nothing. Only videos that may play outside YouTube show up. [YouTube's terms](https://www.youtube.com/t/terms) and [Google's privacy policy](https://policies.google.com/privacy) apply.
 
