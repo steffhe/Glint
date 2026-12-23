@@ -571,6 +571,23 @@ def views(page, name, press, touch, at):
     expect(page.locator("[aria-label=Departures] .stop").first).to_have_text("Departures · Oslo S")
 
 
+def lost_tap(page, press):
+    """A finger that taps presses the button once, whether Chrome sends the click or forgets it."""
+    motion = page.locator("#motion")
+    finger = """button => {
+        const box = button.getBoundingClientRect(), at = { bubbles: true, isPrimary: true, pointerId: 77, pointerType: 'touch', clientX: box.x + 9, clientY: box.y + 9 };
+        for (const kind of ['pointerdown', 'pointerup']) button.dispatchEvent(new PointerEvent(kind, at));
+    }"""
+    for pressed in ("false", "true"):
+        motion.evaluate(finger)
+        expect(motion).to_have_attribute("aria-pressed", pressed)
+    for pressed in ("false", "true"):
+        press("#motion")
+        page.wait_for_timeout(300)
+        expect(motion).to_have_attribute("aria-pressed", pressed)
+    page.evaluate("caught.length = 0")
+
+
 def widgets(page, name, press, gemini):
     touch = name != "desktop"
     dots = page.locator("#pages button")
@@ -1345,6 +1362,8 @@ with sync_playwright() as pw:
         page.add_init_script("""window.star = () => { const [main, ...pieces] = document.querySelectorAll('#companion svg'), box = main.getBoundingClientRect();
             return { x: box.x + box.width / 2, y: box.y + box.height / 2, shape: main.firstChild.getAttribute('d'),
                 burst: pieces.some(piece => piece.style.display !== 'none') }; }""")
+        # The taps that Chrome sent no click for, and Glint caught.
+        page.add_init_script("window.caught = []; addEventListener('click', e => e.isTrusted || caught.push(e.target.textContent.trim() || e.target.id), true)")
         page.goto(base)
         status = page.locator("#status")
         def press(selector):
@@ -1369,6 +1388,8 @@ with sync_playwright() as pw:
             page.screenshot(path=f"screens/{name}-menu.png")
             box, stage = page.locator("#menu").bounding_box(), page.locator("#stage").bounding_box()
             assert box["x"] >= 0 and box["x"] + box["width"] <= width and box["y"] > stage["y"], (box, stage)
+            if name != "desktop":
+                lost_tap(page, press)
             press("#motion")
             expect(page.locator("#chase")).to_be_disabled()
             page.wait_for_timeout(350)
@@ -1484,6 +1505,7 @@ with sync_playwright() as pw:
             assert not errors, errors
             print(name, "passed")
         finally:
+            print(name, "taps without a click:", page.evaluate("caught"))
             page.screenshot(path=f"screens/{name}-end.png")
             page.close()
     browser.close()
