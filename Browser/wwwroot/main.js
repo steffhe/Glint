@@ -8,6 +8,7 @@ import { Player } from './player.js';
 import { Shortcuts } from './shortcuts.js';
 import { GitHub } from './github.js';
 import { YouTube } from './youtube.js';
+import { voice } from './voice.js';
 
 const $ = id => document.getElementById(id);
 const choices = [...document.querySelectorAll('[data-mood]')];
@@ -15,7 +16,7 @@ const touch = $('touch');
 const exit = $('exit');
 const loading = $('loading');
 const preference = matchMedia('(prefers-reduced-motion: reduce)');
-let reduced = preference.matches, bare = false, api, frame, last, exitTimer, pager, clock, nightClock, calendar, timer, today, player, github, youtube;
+let reduced = preference.matches, bare = false, api, frame, last, exitTimer, pager, clock, nightClock, calendar, timer, today, player, github, youtube, actions;
 
 function options() {
   api.Options(reduced);
@@ -125,16 +126,17 @@ async function talkOn(passcode) {
   micOff();
   // Glint would hear the music and answer it.
   player.hush();
+  timer.prepare();
   pager.go(0);
   showTalk('wait', 'Waking Glint’s voice…');
   const next = talk = new Talk(voiceServer, passcode, {
-    onCaption: caption, onFeeling: feeling => api.Feel(feeling), onEnd: talkOff
+    onCaption: caption, onFeeling: feeling => api.Feel(feeling), onAction: actions, onEnd: talkOff
   });
   try {
     await next.start();
     localStorage.setItem('glint-passcode', passcode);
     if (document.hidden) next.stop();
-    else showTalk('on', 'Say hello · Your voice goes to Google Gemini');
+    else showTalk('on', 'Say hello or ask for a view · Google Gemini hears you');
   } catch (error) {
     console.warn(error);
     const reason = error.code && typeof error.code === 'string' ? error.code : error.name;
@@ -289,6 +291,18 @@ function note(problem) {
   say(problem, problem);
 }
 
+// Opens a view for the conversation, and a page inside it.
+function open(name, inside) {
+  const view = { face: 0, clock: clockPage, today: todayPage, music, youtube: video, shortcuts: 5, github: code }[name];
+  const inner = { clock: calendar.pager, today: today.pager, github: github.pager }[name];
+  const away = pager.pages[view].style.visibility === 'hidden';
+  pager.go(view);
+  if (inside == null) return;
+  inner.turn(inside);
+  // Out of sight, there is nothing to slide past.
+  if (away) inner.jump();
+}
+
 function connect() {
   clock = new Clock($('time'));
   nightClock = new Clock($('night'));
@@ -309,6 +323,8 @@ function connect() {
     onChange: () => { if (pager.page === video && $('hint').classList.contains('resting')) say(); },
     onPlay: () => {
       player.hush();
+      // Glint would hear the video and answer it.
+      talk?.stop();
       if (mic) micOff();
     }
   });
@@ -347,6 +363,7 @@ function connect() {
     onStart: () => talk?.stop(),
     onNote: note
   });
+  actions = voice({ go: open, timer, calendar, today, youtube, github });
   if (new URLSearchParams(location.search).has('state')) pager.go(music);
   player.returned();
   $('stage').addEventListener('pointerdown', revealExit);

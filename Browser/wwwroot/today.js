@@ -19,6 +19,7 @@ export class Today {
   weatherAt = 0;  // When to ask again.
   callsAt = 0;
   trainsAt = 0;
+  loading = {};
 
   // next returns { event } from the calendar, or { connect } if there is none yet.
   constructor(root, stage, { stopDialog, todoDialog, next, enabled, onNote }) {
@@ -40,10 +41,7 @@ export class Today {
     this.upcoming.onclick = () => this.next().connect?.();
     todoDialog.querySelector('form').onsubmit = e => {
       const text = todoDialog.querySelector('input').value.trim();
-      if (e.submitter?.value !== 'cancel' && text) {
-        this.todos.push({ text });
-        this.save();
-      }
+      if (e.submitter?.value !== 'cancel' && text) this.add(text);
     };
     this.search();
     this.pager = new Pager(stage, {
@@ -127,7 +125,15 @@ export class Today {
     if (this.calls || this.trains) this.board();
   }
 
-  async fetch(what) {
+  fetch(what) { return this.loading[what] = this.load(what); }
+
+  // The newest weather, calls or trains, or nothing if there are none.
+  async latest(what) {
+    await (Date.now() > this[`${what}At`] ? this.fetch(what) : this.loading[what]);
+    return what === 'weather' ? this.hours : this[what];
+  }
+
+  async load(what) {
     const place = what === 'trains' ? 'station' : 'stop', stop = this[place];
     this[`${what}At`] = Date.now() + 60000;
     try {
@@ -181,8 +187,24 @@ export class Today {
     return allDay || days >= 6.5 ? day : `${day} ${hour.format(start)}`.trim();
   }
 
+  get open() { return this.todos.filter(({ done }) => !done).map(({ text }) => text); }
+
+  add(text) {
+    this.todos.push({ text });
+    this.save();
+  }
+
+  // Ticks off the to-do with this text, or the only one that contains it.
+  finish(text) {
+    const open = this.todos.filter(({ done }) => !done), plain = text.toLowerCase();
+    const near = plain ? open.filter(todo => todo.text.toLowerCase().includes(plain)) : [];
+    const todo = open.find(todo => todo.text.toLowerCase() === plain) ?? (near.length === 1 ? near[0] : null);
+    if (todo) this.tick(todo);
+    return Boolean(todo);
+  }
+
   save() {
-    localStorage.setItem(todoKey, JSON.stringify(this.todos.filter(({ done }) => !done).map(({ text }) => text)));
+    localStorage.setItem(todoKey, JSON.stringify(this.open));
     const shown = this.todos.slice(0, perPage - 1), more = this.todos.length - shown.length;
     const add = make('button', 'add', more ? `+ Add · ${more} more` : '+ Add to-do');
     add.onclick = () => {
@@ -190,20 +212,20 @@ export class Today {
       this.todoDialog.showModal();
     };
     this.list.replaceChildren(...shown.map(todo => {
-      const button = make('button'), text = make('span', '', todo.text);
+      const button = todo.button = make('button'), text = make('span', '', todo.text);
       button.append(make('i'), text);
       button.title = todo.text;
       button.setAttribute('aria-pressed', String(Boolean(todo.done)));
-      button.onclick = () => this.tick(todo, button);
+      button.onclick = () => this.tick(todo);
       return button;
     }), add);
   }
 
   // A finished one stays a few seconds, in case you hit the wrong one.
-  tick(todo, button) {
+  tick(todo) {
     todo.done = !todo.done;
-    button.setAttribute('aria-pressed', String(todo.done));
-    localStorage.setItem(todoKey, JSON.stringify(this.todos.filter(({ done }) => !done).map(({ text }) => text)));
+    todo.button?.setAttribute('aria-pressed', String(todo.done));
+    localStorage.setItem(todoKey, JSON.stringify(this.open));
     clearTimeout(this.clearing);
     this.clearing = setTimeout(() => {
       this.todos = this.todos.filter(({ done }) => !done);

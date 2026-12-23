@@ -45,8 +45,19 @@ export class GitHub {
     if (passcode) this.ask(passcode);
   }
 
-  async ask(passcode) {
-    if (this.asking) return;
+  // Asks if the answer is old. Resolves to a problem in words, if any.
+  async latest() {
+    if (!this.data || Date.now() >= this.askAt) this.ask(localStorage.getItem('glint-passcode'));
+    const problem = await this.loading;
+    return problem && (problems[problem] ?? problems.server);
+  }
+
+  ask(passcode) {
+    if (!this.asking) this.loading = this.load(passcode);
+    return this.loading;
+  }
+
+  async load(passcode) {
     this.asking = true;
     if (!this.data) this.draw();
     let problem;
@@ -73,6 +84,7 @@ export class GitHub {
     }
     this.draw();
     this.onNote(problem && (problems[problem] ?? problems.server));
+    return problem;
   }
 
   connect() {
@@ -107,6 +119,15 @@ export class GitHub {
     return this.panel('Your work on GitHub', button);
   }
 
+  get facts() {
+    const { days } = this.data, today = days.length - 1;
+    // A day without contributions yet doesn't end the streak.
+    let from = today, streak = 0;
+    if (!days[from]?.count) from--;
+    while (days[from - streak]?.count) streak++;
+    return { contributions_today: days[today]?.count ?? 0, days_in_a_row: streak, contributions_in_a_year: days.reduce((sum, { count }) => sum + count, 0) };
+  }
+
   overview() {
     const { login, days } = this.data, today = days.length - 1;
     const grid = make('div', 'grid');
@@ -118,13 +139,10 @@ export class GitHub {
       day.dataset.level = level;
       return day;
     }));
-    // A day without contributions yet doesn't end the streak.
-    let from = today, streak = 0;
-    if (!days[from]?.count) from--;
-    while (days[from - streak]?.count) streak++;
+    const { contributions_today, days_in_a_row, contributions_in_a_year } = this.facts;
     const facts = make('div', 'facts');
     facts.append(...[
-      [days[today]?.count ?? 0, 'today'], [streak, 'days in a row'], [days.reduce((sum, { count }) => sum + count, 0), 'in a year']
+      [contributions_today, 'today'], [days_in_a_row, 'days in a row'], [contributions_in_a_year, 'in a year']
     ].map(([value, label]) => {
       const fact = make('span');
       fact.append(make('b', '', this.number.format(value)), ` ${label}`);

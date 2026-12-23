@@ -3,6 +3,7 @@
 const live = 'wss://generativelanguage.googleapis.com/ws/' +
   'google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=';
 const quietLimit = 180000;
+const patience = 8000;
 
 export class TalkError extends Error {
   constructor(code) { super(code); this.code = code; }
@@ -26,13 +27,15 @@ function decode(text) {
 }
 
 export class Talk {
-  #server; #passcode; #onCaption; #onFeeling; #onEnd;
+  #server; #passcode; #onCaption; #onFeeling; #onAction; #onEnd;
   #context; #stream; #input; #output; #socket; #handle;
   #samples = new Float32Array(2048);
   #sources = new Set();
   #playUntil = 0;
   #feelings = [];
   #calls = [];
+  #pending = new Set();  // Actions that Gemini waits for.
+  #owed = false;  // Gemini has an answer and hasn't spoken about it yet.
   #spoke = false;
   #caption = '';
   #fresh = true;
@@ -42,11 +45,12 @@ export class Talk {
   #ended = false;
   ready = false;
 
-  constructor(server, passcode, { onCaption, onFeeling, onEnd }) {
+  constructor(server, passcode, { onCaption, onFeeling, onAction, onEnd }) {
     this.#server = server;
     this.#passcode = passcode;
     this.#onCaption = onCaption;
     this.#onFeeling = onFeeling;
+    this.#onAction = onAction;
     this.#onEnd = onEnd;
   }
 
@@ -82,7 +86,7 @@ export class Talk {
   levels() {
     const speaking = this.#context.currentTime < this.#playUntil;
     if (speaking) this.#lastExchange = performance.now();
-    else if (this.#leaving) this.#reopen();
+    else if (this.#leaving && !this.#pending.size && !this.#owed) this.#reopen();
     if (performance.now() - this.#lastExchange > quietLimit) this.stop('quiet');
     if (this.#ended) return [0, -1];
     while (this.#feelings[0]?.at <= this.#context.currentTime) this.#onFeeling(this.#feelings.shift().feeling);
@@ -107,6 +111,8 @@ export class Talk {
     const socket = this.#socket;
     this.#socket = null;
     this.#calls = [];
+    this.#pending.clear();
+    this.#owed = false;
     if (!socket) return;
     socket.onmessage = socket.onclose = null;
     socket.close(1000);
@@ -165,18 +171,28 @@ export class Talk {
   #receive({ serverContent, toolCall, toolCallCancellation, goAway, sessionResumptionUpdate }) {
     if (sessionResumptionUpdate?.resumable) this.#handle = sessionResumptionUpdate.newHandle;
     if (goAway) this.#leaving = true;
-    for (const call of toolCall?.functionCalls ?? []) {
+    const calls = toolCall?.functionCalls ?? [], actions = calls.filter(({ name }) => name !== 'show_feeling');
+    if (actions.length) this.#act(actions);
+    for (const call of calls) {
+      if (actions.includes(call)) continue;
       this.#calls.push(call);
       // Speech arrives faster than it plays, so the face waits for the words it belongs to.
-      if (call.name === 'show_feeling' && call.args?.feeling)
+      if (call.args?.feeling)
         this.#feelings.push({ at: this.#playUntil, feeling: String(call.args.feeling) });
     }
-    if (toolCallCancellation) this.#calls = this.#calls.filter(call => !toolCallCancellation.ids?.includes(call.id));
+    for (const id of toolCallCancellation?.ids ?? []) {
+      this.#calls = this.#calls.filter(call => call.id !== id);
+      this.#pending.delete(id);
+    }
     if (!serverContent) return;
-    if (serverContent.interrupted) this.#hush();
+    if (serverContent.interrupted) {
+      this.#owed = false;
+      this.#hush();
+    }
     for (const part of serverContent.modelTurn?.parts ?? [])
       if (part.inlineData?.data) {
         this.#spoke = true;
+        this.#owed = false;
         this.#play(decode(part.inlineData.data));
       }
     if (serverContent.outputTranscription?.text) {
@@ -188,8 +204,31 @@ export class Talk {
     if (serverContent.turnComplete || serverContent.interrupted) {
       this.#fresh = true;
       this.#failures = 0;
-      this.#answerCalls();
+      // While an action's own answer brings the reply, a nudge here would bring a second one.
+      if (!this.#pending.size && !this.#owed) this.#answerCalls();
     }
+  }
+
+  // Gemini waits silently for these, so each gets an answer, and all of them together.
+  async #act(calls) {
+    const socket = this.#socket;
+    for (const { id } of calls) this.#pending.add(id);
+    const answers = await Promise.all(calls.map(async ({ id, name, args }) => {
+      let timer;
+      const late = new Promise(resolve => timer = setTimeout(resolve, patience, { problem: 'It took too long.' }));
+      const result = await Promise.race([late, Promise.resolve().then(() => this.#onAction(name, args)).catch(error => {
+        console.warn(name, error);
+        return { problem: 'Something went wrong.' };
+      })]);
+      clearTimeout(timer);
+      return { id, name, response: { result } };
+    }));
+    if (socket !== this.#socket) return;
+    // One that was cancelled meanwhile needs no answer.
+    const functionResponses = answers.filter(({ id }) => this.#pending.delete(id));
+    if (!functionResponses.length) return;
+    this.#owed = true;
+    this.#send({ toolResponse: { functionResponses } });
   }
 
   // Answering before the turn ends, or loudly after it, makes Gemini reply twice.

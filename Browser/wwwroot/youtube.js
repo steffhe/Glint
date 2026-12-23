@@ -127,6 +127,13 @@ export class YouTube {
     }
   }
 
+  // A search from a conversation, which has the passcode already. Resolves to a problem in words, if any.
+  async look(query) {
+    this.find.querySelector('input').value = query;
+    localStorage.setItem('glint-youtube-search', 'on');
+    return this.search(query);
+  }
+
   // Searching needs the voice server, which keeps the key and wants the passcode.
   async search(query) {
     const passcode = localStorage.getItem('glint-passcode');
@@ -144,7 +151,7 @@ export class YouTube {
         body: JSON.stringify({ passcode, search: query })
       });
       const answer = await response.json();
-      if (turn !== this.turn) return;
+      if (turn !== this.turn) return 'Another search came first.';
       if (response.ok) {
         this.turn = null;
         this.show(answer.videos.map(({ video, name }) => ({ video, name: plain(name).slice(0, 100) })));
@@ -153,14 +160,16 @@ export class YouTube {
       }
       problem = answer.error;
     } catch (error) {
-      if (turn !== this.turn) return;
+      if (turn !== this.turn) return 'Another search came first.';
       console.warn('YouTube search', error);
       problem = 'server';
     }
     if (problem === 'passcode') localStorage.removeItem('glint-passcode');
     if (problem === 'passcode' || problem === 'missing') localStorage.removeItem('glint-youtube-search');
     this.show(null);
-    this.onNote(problems[problem] ?? problems.server);
+    const words = problems[problem] ?? problems.server;
+    this.onNote(words);
+    return words;
   }
 
   show(found) {
