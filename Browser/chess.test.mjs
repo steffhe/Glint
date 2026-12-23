@@ -52,8 +52,8 @@ test('judges both sides alike', () => {
   assert.equal(judge(new Chess('4k3/8/8/3P4/8/8/8/4K3 w - - 0 1')), judge(new Chess('4k3/8/8/8/3p4/8/8/4K3 b - - 0 1')));
 });
 
-test('finds checkmates and hanging pieces on the higher levels', () => {
-  for (const level of [3, 4]) {
+test('finds checkmates and hanging pieces on the highest level, and with more time', () => {
+  for (const level of [levels.length - 1, { depth: 40, slip: 0, time: 1800 }]) {
     const mate = choose(new Chess('6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1'), level);
     assert.equal(text(mate.move), 'd1d8');
     assert.ok(mate.score > won - 200);

@@ -389,8 +389,8 @@ export class Game {
         this.say('Glint lost its thread', 'Take back your move');
       };
     }
-    // A hint comes from a better player than most of its levels.
-    this.worker.postMessage({ id, what, played: this.played, level: what === 'hint' ? Math.max(3, this.level) : this.level, loser: this.loser });
+    // A hint always comes from its best level.
+    this.worker.postMessage({ id, what, played: this.played, level: what === 'hint' ? levels.length - 1 : this.level, loser: this.loser });
   }
 
   answer({ what, move, score, found }) {
