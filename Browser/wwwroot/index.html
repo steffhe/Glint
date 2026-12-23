@@ -107,7 +107,15 @@
             <div class="levels" aria-hidden="true"></div>
             <input data-player="files" type="file" accept="audio/*" multiple hidden>
           </section>
-          <section class="widget" id="youtube" aria-label="YouTube"><div class="levels" aria-hidden="true"></div></section>
+          <section class="widget" id="youtube" aria-label="YouTube">
+            <h3>What do you want to watch?</h3>
+            <form class="find" role="search">
+              <label><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></svg><input type="search" enterkeyhint="search" maxlength="100" autocomplete="off" placeholder="Search YouTube" aria-label="Search YouTube"></label>
+              <button type="button" aria-label="Back to your saved videos">Saved</button>
+            </form>
+            <div class="shelf"></div>
+            <div class="levels" aria-hidden="true"></div>
+          </section>
           <section class="widget" id="shortcuts" aria-label="Shortcuts"></section>
           <section class="widget" id="github" aria-label="GitHub"><div class="levels" aria-hidden="true"></div></section>
         </div>
@@ -227,17 +235,6 @@
       </div>
     </form>
   </dialog>
-  <dialog id="search" aria-labelledby="search-title">
-    <form method="dialog">
-      <h2 id="search-title">Search YouTube</h2>
-      <label>What do you want to watch? <input type="search" enterkeyhint="search" maxlength="100" pattern=".*\S.*" autocomplete="off" required></label>
-      <p class="credit">Results come from YouTube. <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube’s terms</a> and <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google’s privacy policy</a> apply.</p>
-      <div class="actions">
-        <button type="submit" value="search" class="primary">Search</button>
-        <button type="submit" value="cancel" formnovalidate>Cancel</button>
-      </div>
-    </form>
-  </dialog>
   <dialog id="connect-youtube" aria-labelledby="connect-youtube-title">
     <form method="dialog">
       <h2 id="connect-youtube-title">YouTube search</h2>
@@ -247,9 +244,10 @@
         <li>Create an <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">API key</a> in the same project, and restrict it to that API.</li>
         <li>In <a href="https://dash.cloudflare.com/" target="_blank" rel="noopener">Cloudflare</a>, open <b>glint-voice</b>, then <b>Settings</b>. Under <b>Variables and Secrets</b>, add it as a secret named <code>YOUTUBE_API_KEY</code>.</li>
       </ol>
+      <p class="credit">Results come from YouTube. <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube’s terms</a> and <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google’s privacy policy</a> apply.</p>
       <label>Passcode <input type="password" autocomplete="current-password" required></label>
       <div class="actions">
-        <button type="submit" value="connect" class="primary">Continue</button>
+        <button type="submit" value="connect" class="primary">Search</button>
         <button type="submit" value="cancel" formnovalidate>Cancel</button>
       </div>
     </form>

@@ -13,10 +13,10 @@ export class Pager {
   reduced = false;
 
   // In a loop, the pages go around. The size is how far one page travels. onPlace moves a page
-  // that doesn't follow the --x or --y property, and enabled can switch the swiping off.
-  constructor(stage, { axis = 'x', loop = false, size, pages, dots, onPlace, onPage, enabled = () => true }) {
-    Object.assign(this, { stage, axis, loop, size, onPlace, onPage, enabled });
-    this.screen = stage.querySelector('#screen');
+  // that doesn't follow the --x or --y property, and enabled can switch the swiping off. The
+  // screen is the part that wobbles.
+  constructor(stage, { axis = 'x', loop = false, size, pages, dots, onPlace, onPage, enabled = () => true, screen = stage.querySelector('#screen') }) {
+    Object.assign(this, { stage, axis, loop, size, onPlace, onPage, enabled, screen });
     stage.addEventListener('pointerdown', e => this.down(e));
     stage.addEventListener('pointermove', e => this.move(e));
     stage.addEventListener('pointerup', e => this.up(e));

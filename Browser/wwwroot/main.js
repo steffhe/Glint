@@ -303,7 +303,7 @@ function connect() {
   });
   new Shortcuts($('shortcuts'), $('shortcut'));
   youtube = new YouTube($('youtube'), {
-    dialog: $('video'), searchDialog: $('search'), connectDialog: $('connect-youtube'), tv: $('tv')
+    dialog: $('video'), connectDialog: $('connect-youtube'), tv: $('tv')
   }, $('stage'), {
     server: voiceServer, onNote: note, enabled: () => pager?.page === video,
     onChange: () => { if (pager.page === video && $('hint').classList.contains('resting')) say(); },
@@ -412,7 +412,7 @@ function connect() {
   };
   document.addEventListener('keydown', e => {
     if (document.querySelector('dialog[open]')) return;
-    if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.target.matches('[type=search]')) return;
     const key = e.key.toLowerCase();
     if (night) {
       nightOff();

@@ -49,10 +49,10 @@ const plain = html => new DOMParser().parseFromString(html, 'text/html').body.te
 // because nothing may cover YouTube's player.
 export class YouTube {
   playing = false;
-  found = null;  // What the search for `query` gave. Until then, your own videos show.
+  found = null;  // What a search gave. Until then, your own videos show.
 
-  constructor(root, { dialog, searchDialog, connectDialog, tv }, stage, { server, enabled, onPlay, onChange, onNote }) {
-    Object.assign(this, { root, dialog, searchDialog, connectDialog, tv, server, onPlay, onChange, onNote, levels: root.querySelector('.levels') });
+  constructor(root, { dialog, connectDialog, tv }, stage, { server, enabled, onPlay, onChange, onNote }) {
+    Object.assign(this, { root, dialog, connectDialog, tv, server, onPlay, onChange, onNote, shelf: root.querySelector('.shelf'), levels: root.querySelector('.levels') });
     try { this.videos = JSON.parse(localStorage.getItem(key)); } catch { /* Start over. */ }
     if (!Array.isArray(this.videos)) this.videos = [];
     const form = dialog.querySelector('form'), { name, url } = form.elements;
@@ -77,19 +77,29 @@ export class YouTube {
       this.save();
       if (this.found) this.onNote('Saved to your videos');
     };
-    searchDialog.querySelector('form').onsubmit = e => {
-      if (e.submitter?.value !== 'cancel') this.search(searchDialog.querySelector('input').value.trim());
+    const find = this.find = root.querySelector('.find'), input = find.querySelector('input');
+    find.hidden = !server;
+    find.onsubmit = e => {
+      e.preventDefault();
+      input.blur();  // Puts a phone's keyboard away.
+      const query = input.value.trim();
+      if (query) this.search(query);
+      else this.show(null);
+    };
+    input.onkeydown = e => { if (e.key === 'Escape') input.blur(); };
+    find.querySelector('button').onclick = () => {
+      input.value = '';
+      this.show(null);
     };
     connectDialog.querySelector('form').onsubmit = e => {
       if (e.submitter?.value === 'cancel') return;
       localStorage.setItem('glint-passcode', connectDialog.querySelector('input').value);
       localStorage.setItem('glint-youtube-search', 'on');
-      // This dialog has to close first.
-      setTimeout(() => this.ask());
+      this.search(input.value.trim());
     };
     tv.querySelector('button').onclick = () => this.close();
     this.pager = new Pager(stage, {
-      axis: 'y', size: () => root.clientHeight, enabled: () => enabled() && !this.playing, pages: [make('div')], dots: [make('i')]
+      axis: 'y', screen: this.shelf, size: () => this.shelf.clientHeight, enabled: () => enabled() && !this.playing, pages: [make('div')], dots: [make('i')]
     });
     this.draw();
   }
@@ -118,27 +128,20 @@ export class YouTube {
   }
 
   // Searching needs the voice server, which keeps the key and wants the passcode.
-  ask() {
-    if (!localStorage.getItem('glint-youtube-search') || !localStorage.getItem('glint-passcode')) {
-      this.connectDialog.querySelector('input').value = localStorage.getItem('glint-passcode') ?? '';
+  async search(query) {
+    const passcode = localStorage.getItem('glint-passcode');
+    if (!passcode || !localStorage.getItem('glint-youtube-search')) {
+      this.connectDialog.querySelector('input').value = passcode ?? '';
       this.connectDialog.showModal();
       return;
     }
-    const input = this.searchDialog.querySelector('input');
-    input.value = this.found ? this.query : '';
-    this.searchDialog.showModal();
-    input.select();
-  }
-
-  async search(query) {
     const turn = this.turn = {};
-    this.query = query;
     this.show([]);
     let problem;
     try {
       const response = await fetch(new URL('videos', this.server), {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ passcode: localStorage.getItem('glint-passcode'), search: query })
+        body: JSON.stringify({ passcode, search: query })
       });
       const answer = await response.json();
       if (turn !== this.turn) return;
@@ -168,22 +171,6 @@ export class YouTube {
     this.onChange();
   }
 
-  // The same line starts a search, shows what you searched for and leads back to your videos.
-  line() {
-    const line = make('div', 'find'), button = make('button');
-    button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></svg>';
-    button.append(make('span', '', this.found ? this.query : 'Search YouTube'));
-    button.onclick = () => this.ask();
-    line.append(button);
-    if (this.found) {
-      const back = make('button', 'back', 'Saved');
-      back.setAttribute('aria-label', 'Back to your saved videos');
-      back.onclick = () => this.show(null);
-      line.append(back);
-    }
-    return line;
-  }
-
   draw() {
     const tiles = (this.found ?? this.videos).map((video, index) => this.tile(video, index));
     if (!this.found && tiles.length < limit) {
@@ -197,13 +184,13 @@ export class YouTube {
       page.setAttribute('role', 'group');
       page.setAttribute('aria-label', 'Videos');
       grid.append(...tiles.slice(i, i + perPage));
-      if (!this.found && !this.videos.length) page.append(make('h3', '', 'What do you want to watch?'));
-      if (this.server) page.append(this.line());
       page.append(tiles.length ? grid : make('p', '', this.turn ? 'Searching…' : 'Nothing found'));
       pages.push(page);
     }
-    this.root.querySelectorAll('.panel').forEach(page => page.remove());
-    this.levels.before(...pages);
+    // The search bar stays put while the videos below it slide.
+    this.shelf.replaceChildren(...pages);
+    this.root.classList.toggle('empty', !this.found && !this.videos.length);
+    this.find.querySelector('button').hidden = !this.found;
     const dots = pages.map(() => make('i'));
     this.levels.replaceChildren(...dots);
     this.pager.swap(pages, dots);
@@ -221,7 +208,8 @@ export class YouTube {
     button.title = name;
     button.append(picture, make('span', '', name));
     button.onclick = () => this.play(entry, name);
-    onHold(button, () => { if (this.dialog.open) return;
+    onHold(button, () => {
+      if (this.dialog.open) return;
       if (!this.found) this.edit(index);
       else if (this.videos.length < limit) this.edit(this.videos.length, entry);
       else this.onNote('Your list is full');
