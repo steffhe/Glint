@@ -163,6 +163,7 @@ class FakeSpotify:
         page.route("https://api.spotify.com/v1/me/player**", self.player)
         page.route("https://api.spotify.com/v1/me/player/**", self.player)
         page.route("https://api.spotify.com/v1/me/playlists?limit=20", self.playlists)
+        page.route("https://api.spotify.com/v1/search?**", self.search)
 
     cors = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Authorization, Content-Type",
             "Access-Control-Allow-Methods": "GET, PUT, POST"}
@@ -197,6 +198,17 @@ class FakeSpotify:
         names = ["Morning", "Focus", "A very long playlist name that needs two lines", "Fredag", "Julemusikk", "Gym"]
         route.fulfill(headers=self.cors, json=dict(items=[
             dict(name=name, uri=f"spotify:playlist:{i}", items=dict(total=30)) for i, name in enumerate(names)]))
+
+    def search(self, route):
+        if route.request.method == "OPTIONS":
+            return route.fulfill(status=204, headers=self.cors)
+        query = parse_qs(urlparse(route.request.url).query)
+        assert query["type"] == ["track"] and query["limit"] == ["10"]
+        self.searched = query["q"][0]
+        names = [] if self.searched == "nothing" else ["Take On Me", "A very long song title that never fits on a single line"] * 5
+        route.fulfill(headers=self.cors, json=dict(tracks=dict(items=[
+            dict(name=name, uri=f"spotify:track:{i}", artists=[dict(name="a-ha")], album=dict(uri=f"spotify:album:{i}"))
+            for i, name in enumerate(names)])))
 
     def player(self, route):
         request = route.request
@@ -311,6 +323,28 @@ def spotify(page, name, press):
     page.wait_for_timeout(700)
     assert fake.shuffle and fake.started["context_uri"] == "spotify:playlist:1", fake.started
     assert 0 <= fake.started["offset"]["position"] < 30
+    # Type to find a song. The search bar stays put, and the playlists come back afterwards.
+    find, songs = page.locator("#player .find input"), page.locator(".list button")
+    for text, count in (("nothing", 0), ("a-ha & friends", 10)):
+        find.fill(text)
+        page.keyboard.press("Enter")
+        expect(page.locator(".list h3").first).to_have_text("Songs" if count else "Nothing found")
+        expect(songs).to_have_count(count)
+        assert fake.searched == text
+    level(page, 2)
+    page.screenshot(path=f"screens/{name}-songs.png")
+    still = find.bounding_box()
+    swipe(page, -1, touch, vertical=True)
+    level(page, 3)
+    assert find.bounding_box() == still
+    songs.nth(5).tap() if touch else songs.nth(5).click()
+    level(page, 1)
+    page.wait_for_timeout(700)
+    assert fake.started == dict(context_uri="spotify:album:5", offset=dict(uri="spotify:track:5")), fake.started
+    page.screenshot(path=f"screens/{name}-song.png")
+    press("#player .find button")
+    expect(songs).to_have_count(6)
+    expect(find).to_have_value("")
     press("#talk")
     expect(page.locator("#talk")).to_have_text("End talk")
     page.wait_for_timeout(500)

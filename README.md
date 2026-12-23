@@ -26,7 +26,7 @@ Swipe left or right on the face to go around a clock, Today, music, YouTube, sho
 
 ### Spotify
 
-The music widget shows what your Spotify account is playing and can play, pause, skip, change the volume, shuffle and repeat on whichever device is playing. Tap one of your first 20 playlists to shuffle it. Some devices don't let Spotify change their volume. Glint makes no Spotify sound itself. You need Spotify Premium and your own free app in Spotify's dashboard:
+The music widget shows what your Spotify account is playing and can play, pause, skip, change the volume, shuffle and repeat on whichever device is playing. Tap one of your first 20 playlists to shuffle it, or type in the search bar and tap a song to play it, followed by the rest of its album. Some devices don't let Spotify change their volume. Glint makes no Spotify sound itself. You need Spotify Premium and your own free app in Spotify's dashboard:
 
 1. Swipe to **Music** and press **Connect Spotify**. It shows the steps and the Redirect URI to copy.
 2. Create an app in [Spotify's dashboard](https://developer.spotify.com/dashboard) with **Web API** and that Redirect URI, which is `https://steffhe.github.io/Glint/` on the public site.

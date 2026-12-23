@@ -1,7 +1,7 @@
 // Controls whatever Spotify is playing on your account, on any of your devices.
 // Glint plays no Spotify audio itself. The login stays in this browser.
 const login = 'https://accounts.spotify.com/';
-const api = 'https://api.spotify.com/v1/me';
+const api = 'https://api.spotify.com/v1';
 const scope = 'user-read-playback-state user-modify-playback-state playlist-read-private';
 const keys = { app: 'glint-spotify-app', session: 'glint-spotify', pending: 'glint-spotify-login' };
 
@@ -117,7 +117,7 @@ export class Spotify {
 
   // What is playing now, or null when Spotify has been quiet for a while.
   async now() {
-    const response = await this.call('GET', '/player?additional_types=track,episode');
+    const response = await this.call('GET', '/me/player?additional_types=track,episode');
     const state = response.status === 204 ? null : await response.json();
     if (!state?.item) return null;
     const { item } = state, block = state.actions?.disallows ?? {};
@@ -142,28 +142,42 @@ export class Spotify {
 
   // Your playlists, as many as Spotify's guidelines let a list show.
   async playlists() {
-    const { items } = await (await this.call('GET', '/playlists?limit=20')).json();
+    const { items } = await (await this.call('GET', '/me/playlists?limit=20')).json();
     return items.filter(Boolean).map(({ name, uri, items, tracks }) => ({ name, uri, count: (items ?? tracks)?.total ?? 0 }));
+  }
+
+  // Ten songs are the most Spotify gives at once.
+  async search(text) {
+    const { tracks } = await (await this.call('GET', `/search?${new URLSearchParams({ q: text, type: 'track', limit: 10 })}`)).json();
+    return tracks.items.filter(track => track && track.is_playable !== false).map(({ name, uri, artists, album }) => ({
+      name, uri, artist: artists.map(artist => artist.name).join(', '), album: album?.uri
+    }));
   }
 
   // Without an active device, wake one that has Spotify open.
   async anywhere(action) {
     try { return await action(''); } catch (error) {
       if (error.code !== 'device') throw error;
-      const { devices } = await (await this.call('GET', '/player/devices')).json();
+      const { devices } = await (await this.call('GET', '/me/player/devices')).json();
       const device = devices.find(device => device.id && !device.is_restricted);
       if (!device) throw error;
       return action(device.id);
     }
   }
 
-  play() { return this.anywhere(device => this.call('PUT', `/player/play${device && `?device_id=${device}`}`)); }
-  pause() { return this.call('PUT', '/player/pause'); }
-  next() { return this.call('POST', '/player/next'); }
-  previous() { return this.call('POST', '/player/previous'); }
-  shuffle(on) { return this.call('PUT', `/player/shuffle?state=${on}`); }
-  repeat(mode) { return this.call('PUT', `/player/repeat?state=${mode}`); }
-  volume(level) { return this.call('PUT', `/player/volume?volume_percent=${Math.round(level * 100)}`); }
+  play() { return this.anywhere(device => this.call('PUT', `/me/player/play${device && `?device_id=${device}`}`)); }
+  pause() { return this.call('PUT', '/me/player/pause'); }
+  next() { return this.call('POST', '/me/player/next'); }
+  previous() { return this.call('POST', '/me/player/previous'); }
+  shuffle(on) { return this.call('PUT', `/me/player/shuffle?state=${on}`); }
+  repeat(mode) { return this.call('PUT', `/me/player/repeat?state=${mode}`); }
+  volume(level) { return this.call('PUT', `/me/player/volume?volume_percent=${Math.round(level * 100)}`); }
+
+  // The rest of the album follows, so the music doesn't stop after one song.
+  song({ uri, album }) {
+    const what = album ? { context_uri: album, offset: { uri } } : { uris: [uri] };
+    return this.anywhere(device => this.call('PUT', `/me/player/play${device && `?device_id=${device}`}`, what));
+  }
 
   // Shuffle decides what comes next, so the first song needs a random place of its own.
   start({ uri, count }) {
@@ -172,8 +186,8 @@ export class Spotify {
       const at = device && `device_id=${device}`;
       // On a sleeping device, music must start before shuffle can turn on.
       if (!device) await this.shuffle(true);
-      await this.call('PUT', `/player/play?${at}`, { context_uri: uri, offset });
-      if (device) await this.call('PUT', `/player/shuffle?state=true&${at}`);
+      await this.call('PUT', `/me/player/play?${at}`, { context_uri: uri, offset });
+      if (device) await this.call('PUT', `/me/player/shuffle?state=true&${at}`);
     });
   }
 }
