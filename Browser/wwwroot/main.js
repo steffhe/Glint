@@ -11,6 +11,7 @@ import { YouTube } from './youtube.js';
 import { Memory } from './memory.js';
 import { Notes } from './notes.js';
 import { Game } from './game.js';
+import { sound } from './sound.js';
 import { voice } from './voice.js';
 import { Alerts } from './alerts.js';
 import { Star } from './star.js';
@@ -39,7 +40,7 @@ function options() {
 // The microphone feeds a volume meter in this tab. Audio is never recorded or sent.
 let mic;
 const samples = new Float32Array(2048);
-const hints = [$('hint').textContent, 'Swipe up for the calendar · Down for a timer', 'Swipe up for departures · Down for trains', 'Swipe up for a list · Down for volume', 'Hold a video to change it', 'Hold a shortcut to change it', 'Swipe up for builds and pull requests', 'Swipe up for what we’ve talked about', 'Swipe up for your notes · Tap one to change it', 'Tap a piece and then a square, or drag it'];
+const hints = [$('hint').textContent, 'Swipe up for the calendar · Down for a timer', 'Swipe up for departures · Down for trains', 'Swipe up for a list · Down for volume', 'Hold a video to change it', 'Hold a shortcut to change it', 'Swipe up for builds and pull requests', 'Swipe up for what we’ve talked about', 'Swipe up for your notes · Tap one to change it', 'Tap or drag a piece to move it · Tap Glint for a hint'];
 
 // The line at the bottom belongs to the open page until something more urgent needs it.
 function say(message, problem) {
@@ -404,8 +405,10 @@ function placeFace(offset) {
 }
 
 // How Glint takes what happens on the chessboard. During a conversation, the conversation has the face.
-function play(feeling, square) {
-  if (feeling === 'won' || feeling === 'lost') celebrate(() => pager.page === table ? { ...centre(square.getBoundingClientRect()), size: 16 } : null);
+function play(feeling, ...kings) {
+  kings.forEach((square, index) => setTimeout(() => {
+    if (feeling !== 'draw' && game.over) celebrate(() => pager.page === table ? { ...centre(square.getBoundingClientRect()), size: 20 } : null);
+  }, 1100 * index));
   if (talk || resting || night) return;
   if (pager.page !== table) {
     // You left while it was thinking.
@@ -474,7 +477,7 @@ function working() {
     case video: return Boolean(youtube.turn);
     case code: return Boolean(github.asking && !github.data);
     case mind: return Boolean(memory.loading && !memory.notes);
-    case table: return game.thinking;
+    case table: return Boolean(game.thinking);
   }
   return false;
 }
@@ -870,6 +873,8 @@ function connect() {
   let glance;
   game = new Game($('chess'), {
     newDialog: $('new-game'), crownDialog: $('crown'), shown: () => pager?.page === table, onFeel: play,
+    // Glint would hear it and wonder what it was.
+    onSound: name => { if (!talk?.voice && !mic) sound(name); },
     // It keeps an eye on the piece you take and on its own.
     onLook: square => {
       if (pager.page !== table) return;
@@ -879,7 +884,6 @@ function connect() {
       glance = setTimeout(() => api.Select('release'), 1200);
     }
   });
-  game.seat.onclick = () => { if (!game.thinking && !talk && !resting) api.Select('tap'); };
   new ResizeObserver(() => pager.draw()).observe(game.seat);
   dots.forEach((dot, index) => dot.onclick = () => index === pager.page ? choose(!choosing()) : pager.go(index));
   // A tap anywhere else puts the menu away.

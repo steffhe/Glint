@@ -14,7 +14,7 @@
 *{box-sizing:border-box}
 /* The same roles as in Capshots. Headings are condensed and bold, values and times are semibold,
    the interface is medium, and descriptions and secondary lines are regular. */
-h1,h2,h3,.board .stop,#player :is(p,[data-player=change]){font-family:"Barlow Condensed",Barlow,system-ui,sans-serif;font-weight:700}
+h1,h2,h3,.side p,.shout b,.board .stop,#player :is(p,[data-player=change]){font-family:"Barlow Condensed",Barlow,system-ui,sans-serif;font-weight:700}
 b,.drop span,.sky span:nth-of-type(1),.month [aria-current],.event span:nth-of-type(1),.call span:nth-of-type(2),.seek{font-weight:600}
 .hint,.week,.credit,dialog :is(p,ol),#time p,#timer p,.sky span:nth-of-type(2){font-weight:400}
 [hidden],.defs{display:none!important}
@@ -208,9 +208,9 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 #notes .due .later{color:var(--gold)}
 #notes button.slip{min-height:0;padding:0 calc(3*var(--u));border-radius:calc(5*var(--u));border:0;background:var(--panel);color:inherit;text-align:left}
 /* Chess. Glint sits above the board, or to the left of it when there is room. main.js moves the face to its seat. */
-#chess{--board:min(100cqw - 20px,100cqh - var(--words) - 150px);gap:8px}
+#chess{--board:min(100cqw - 20px,100cqh - var(--words) - 170px);gap:8px}
 #chess .seat{flex:0 1 150px;min-height:0;width:min(220px,60cqw);background:none;border:0;filter:none}
-.squares{position:relative;flex:none;display:grid;grid-template:repeat(8,1fr)/repeat(8,1fr);width:var(--board);height:var(--board);border-radius:calc(var(--board)/36);background:#1c2a3c}
+.squares{container-type:size;position:relative;flex:none;display:grid;grid-template:repeat(8,1fr)/repeat(8,1fr);width:var(--board);height:var(--board);border-radius:calc(var(--board)/36);background:#1c2a3c}
 .squares button{position:relative;min-width:0;min-height:0;border:0;border-radius:24%;background:#38506c;font-size:max(9px,calc(var(--board)/44));line-height:1;color:#9caec3}
 .squares .dark{background:none}
 body:not(.still) .squares button:active{scale:none}
@@ -220,6 +220,7 @@ body:not(.still) .squares button:active{scale:none}
 .squares .target::after{scale:1}
 .squares .prey::after{width:100%;height:100%;border-radius:24%;background:#b04d6c}
 .squares .chosen{background:#4d7ea3}
+.squares .advised{background:#7a6a35}
 .squares .left{background:#2c5f80}
 .squares .danger{background:#b04d6c}
 .squares button:focus-visible{outline-offset:-3px}
@@ -232,24 +233,34 @@ body:not(.still) .squares button:active{scale:none}
 .man.up svg{scale:1.14}
 .man.held{z-index:1}
 .man.held svg{scale:1.5;translate:0 -30%}
-.side{display:flex;align-items:center;gap:8px;width:var(--board);height:48px;flex:none}
+.man.fallen svg{rotate:-90deg;translate:7% 0;scale:.9;transform-origin:50% 62%}
+/* What happens when a king is hit. */
+.rings{position:absolute;inset:0;overflow:clip;border-radius:inherit;pointer-events:none}
+.rings i{position:absolute;right:auto;bottom:auto;translate:-50% -50%;border:0 solid #ff8fb0;border-radius:50%}
+.rings .gold{border-color:var(--gold)}
+.shout{visibility:hidden;position:absolute;z-index:2;left:50%;translate:-50% -50%;display:grid;justify-items:center;padding:calc(var(--board)/60) calc(var(--board)/16) calc(var(--board)/40);border-radius:calc(var(--board)/10);background:#ff8fb0;color:var(--ink);white-space:nowrap;pointer-events:none}
+.shout b{font-size:calc(var(--board)/5.4);line-height:1.1;font-weight:700}
+.shout span{font-size:calc(var(--board)/11);line-height:1.1;font-weight:600}
+.shout span:empty{display:none}
+.shout.mate{background:var(--gold)}.shout.mate b{font-size:calc(var(--board)/4.3)}
+.side{display:flex;align-items:center;gap:8px;width:var(--board);height:68px;flex:none}
 .side>div{flex:1;min-width:0}
 .side :is(p,small){display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.side p{font-size:17px;font-weight:600;line-height:1.25}
-.side small{font-size:13px;font-weight:400;color:#9caec3}
+.side p{font-size:27px;line-height:1.15;transform-origin:0 50%}
+.side small{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.2;font-size:15px;font-weight:400;color:#9caec3}
 .side button{flex:none;height:44px;padding:0 16px}
 .side .undo{width:44px;padding:0}
 .over .side .new{background:var(--sky);color:#102235}
 @container (min-aspect-ratio:1/1){
   #chess{--board:min(100cqh - var(--words) - 8px,44cqw);display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:0}
   #chess .seat{justify-self:center;width:min(26cqw,340px);height:min(20cqw,260px)}
-  .side{justify-self:center;flex-wrap:wrap;align-content:center;width:min(24cqw,230px);height:auto}
+  .side{justify-self:center;flex-wrap:wrap;align-content:center;width:min(25cqw,320px);height:auto}
   .side>div{flex:0 0 100%}
-  .side p{white-space:normal;font-size:clamp(15px,1.8cqw,22px)}
+  .side p{white-space:normal;font-size:clamp(25px,3cqw,42px)}.side small{-webkit-line-clamp:4;margin:4px 0;font-size:clamp(15px,1.4cqw,19px)}
 }
 .crowns{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .crowns button{width:68px;height:68px;padding:8px}
-@media(prefers-reduced-motion:no-preference){.squares button::after{transition:scale .3s cubic-bezier(.3,1.9,.5,1)}.man{transition:translate .5s cubic-bezier(.3,1.35,.5,1)}.man.held{transition:none}.man svg{transition:scale .35s cubic-bezier(.3,2,.5,1),translate .2s}}
+@media(prefers-reduced-motion:no-preference){.squares button::after{transition:scale .3s cubic-bezier(.3,1.9,.5,1)}.man{transition:translate .5s cubic-bezier(.3,1.35,.5,1)}.man.held{transition:none}.man svg{transition:scale .35s cubic-bezier(.3,2,.5,1),translate .2s}.man.fallen svg{transition:rotate .9s cubic-bezier(.5,1.6,.5,1) .55s,transform-origin 0s .55s}}
 .still :is(.man,.man svg,.squares button::after){transition:none!important}
 #memory .sure{background:#ff8fb0;color:var(--ink)}
 .levels:has(:nth-child(12)){gap:2px}
@@ -408,6 +419,8 @@ dialog::backdrop{background:#060a12b8}
 dialog h2{margin:0 0 8px;font-size:25px;line-height:1.2}dialog p{margin:0 0 16px;font-size:14px;color:#acb7c8}
 dialog label{display:grid;gap:6px;font-size:14px}
 dialog :is(input,select,textarea){font:inherit;padding:11px 12px;border:1px solid #ffffff2e;border-radius:12px;background:#0c121c;color:inherit}
+#new-game .record{margin:8px 0 14px}
+dialog .switch{display:flex;align-items:center;gap:10px;min-height:44px}dialog .switch input{width:22px;height:22px;accent-color:var(--sky)}
 #new-game select{width:min(280px,calc(100vw - 78px))}
 dialog :is(label,.credit)+label{margin-top:12px}
 dialog .actions{margin-top:18px}
