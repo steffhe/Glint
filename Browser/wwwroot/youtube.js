@@ -1,5 +1,6 @@
 import { Pager } from './pager.js';
 import { onHold } from './shortcuts.js';
+import { anchor, grow } from './liquid.js';
 
 const key = 'glint-youtube', perPage = 4, limit = 40;
 const problems = {
@@ -155,6 +156,7 @@ export class YouTube {
       if (response.ok) {
         this.turn = null;
         this.show(answer.videos.map(({ video, name }) => ({ video, name: plain(name).slice(0, 100) })));
+        grow(this.shelf.querySelectorAll('.panel:not([inert]) button'));
         this.onNote();
         return;
       }
@@ -245,6 +247,7 @@ export class YouTube {
     this.tv.querySelector('a').href = watch;
     document.body.classList.add('watching');
     this.tv.hidden = false;
+    anchor(screen, this.tv.getBoundingClientRect());
     // YouTube wants the player in place before it starts.
     const start = () => {
       if (!this.playing || screen.firstChild) return;

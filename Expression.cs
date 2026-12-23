@@ -239,7 +239,8 @@ internal sealed class Expression
         }
         if (mood == Mood.Listening && !following) lean = .05;
         if (mood == Mood.Thinking) { dx = .75; dy = -.9; lean = -.045; }
-        if (mood is Mood.Sleeping or Mood.Happy or Mood.Surprised) dx = dy = lean = 0;
+        // Wide eyes still follow what surprised them.
+        if (mood is Mood.Sleeping or Mood.Happy || mood == Mood.Surprised && !following) dx = dy = lean = 0;
         switch (feeling)
         {
             case Feeling.Curious: lean = .085; break;

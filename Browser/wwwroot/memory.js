@@ -1,4 +1,5 @@
 import { Pager } from './pager.js';
+import { grow } from './liquid.js';
 
 const perPage = 3, longest = 12000;
 const problems = {
@@ -46,14 +47,16 @@ export class Memory {
 
   // Resolves to a problem in words, if any.
   load(passcode = localStorage.getItem('glint-passcode')) {
+    const fresh = !this.notes;
     this.loading ??= this.#ask({}, passcode).then(({ problem }) => {
       this.loading = null;
       if (!problem) localStorage.setItem('glint-passcode', passcode);
       this.draw();
+      if (fresh && this.notes) grow(this.root.querySelectorAll('.panel:not([inert]) .note'));
       this.onNote(problem);
       return problem;
     });
-    if (!this.notes) this.draw();
+    if (fresh) this.draw();
     return this.loading;
   }
 

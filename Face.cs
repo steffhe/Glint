@@ -27,6 +27,8 @@ internal sealed class Face : Control
     private bool wasReduced;
     private double last;
     public bool Reduced { get; set; }
+    // The web page has a star of its own, which flies where this one would be.
+    public bool HidesStar { get; init; }
 
     // Moves the features sideways to make room for a widget. At -1 or 1 they are off the screen.
     private double slide;
@@ -107,7 +109,7 @@ internal sealed class Face : Control
             DrawMouth(dc, pose, t);
         }
         if (pose.Joy > .001) Celebrate(dc, pose.Joy);
-        Spark(dc, motion.StarX, motion.StarY, motion.StarSize, .28 * Sin(5 * t), Gold);
+        if (!HidesStar) Spark(dc, motion.StarX, motion.StarY, motion.StarSize, .28 * Sin(5 * t), Gold);
     }
 
     // Every expression bends the same outline, so one eye shape flows into the next.

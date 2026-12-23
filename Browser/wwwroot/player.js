@@ -1,5 +1,6 @@
 import { Spotify } from './spotify.js';
 import { Pager } from './pager.js';
+import { grow } from './liquid.js';
 
 // One set of controls for two sources: Spotify, or music files from this device.
 const shapes = {
@@ -321,7 +322,9 @@ export class Player {
       this.report(error);
     }
     this.turn = null;
-    if (this.source === 'spotify') this.arrange();
+    if (this.source !== 'spotify') return;
+    this.arrange();
+    grow(this.root.querySelectorAll('.list:not([inert]) div button'));
   }
 
   clear() {

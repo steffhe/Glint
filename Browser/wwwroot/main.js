@@ -11,6 +11,8 @@ import { YouTube } from './youtube.js';
 import { Memory } from './memory.js';
 import { voice } from './voice.js';
 import { Alerts } from './alerts.js';
+import { Star } from './star.js';
+import { flow, grow, spring } from './liquid.js';
 
 const $ = id => document.getElementById(id);
 const choices = [...document.querySelectorAll('[data-mood]')];
@@ -18,7 +20,7 @@ const touch = $('touch');
 const exit = $('exit');
 const loading = $('loading');
 const preference = matchMedia('(prefers-reduced-motion: reduce)');
-let reduced = preference.matches, bare = false, api, frame, last, exitTimer, pager, clock, nightClock, calendar, timer, today, player, github, youtube, memory, actions, alerts;
+let reduced = preference.matches, bare = false, api, frame, last, exitTimer, pager, clock, nightClock, calendar, timer, today, player, github, youtube, memory, actions, alerts, star;
 
 function options() {
   api.Options(reduced);
@@ -27,7 +29,8 @@ function options() {
     if (reduced) each.jump();
   }
   $('motion').setAttribute('aria-pressed', String(!reduced));
-  $('motion').querySelector('span').textContent = reduced ? 'off' : 'on';
+  $('motion').querySelector('span').textContent = reduced ? 'Motion off' : 'Motion on';
+  document.body.classList.toggle('still', reduced);
   $('chase').disabled = reduced || Boolean(talk?.voice);
 }
 
@@ -382,6 +385,119 @@ function update() {
   $('demo').querySelector('use').setAttribute('href', playing ? '#stop' : '#play');
 }
 
+// The star has one job at a time. Otherwise it marks the open page, and it opens the menu.
+const dots = [...$('pages').children], menu = $('menu');
+const centre = box => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
+
+// A point in the face's own coordinates, on the screen.
+function onFace(x, y) {
+  const box = $('visor').getBoundingClientRect(), middle = centre(box), scale = Math.min(box.width / 1500, box.height / 900);
+  return { x: middle.x + x * scale, y: middle.y + y * scale, scale };
+}
+
+// It hops from dot to dot, as far as you have swiped. Between the last and the first is one long jump.
+function home() {
+  const { position } = pager, page = Math.floor(position), part = position - page;
+  const [from, to] = [page, page + 1].map(at => dots[(at % dots.length + dots.length) % dots.length].getBoundingClientRect());
+  const seen = from.width && getComputedStyle($('pages')).visibility === 'visible';
+  const a = seen ? centre(from) : { x: innerWidth / 2, y: innerHeight }, b = seen ? centre(to) : a;
+  const jump = Math.min(56, .32 * Math.abs(b.x - a.x));
+  return {
+    x: a.x + (b.x - a.x) * part, y: a.y - jump * Math.sin(Math.PI * part), size: seen ? 14 : 0,
+    angle: Math.PI * position + (choosing() ? Math.PI / 4 : 0), tied: true
+  };
+}
+
+let chased = 0, down = null;  // down is where a finger holds the face.
+function starPlace(now) {
+  if (night) {
+    // Every few seconds it blinks, slowly.
+    const blink = Math.max(0, Math.sin(now / 1000)) ** 12, sway = Math.sin(now / 1700);
+    const { x, y, scale } = onFace(24 * sway, -370);
+    return { x, y, size: Math.max(12, 45 * scale) * (1 - .65 * blink), angle: .16 * sway };
+  }
+  if (pager.page === 0 && api.Star(2) > 0) {
+    chased = now;
+    const at = onFace(api.Star(0), api.Star(1));
+    return { ...at, size: Math.max(17, 48 * at.scale), chase: true };
+  }
+  // Its place in the alert, also before the alert has unfolded.
+  const icon = notice.querySelector('i'), { x, y } = $('notice').getBoundingClientRect();
+  if (icon.offsetWidth && !folding)
+    return { x: x + icon.offsetLeft + icon.offsetWidth / 2, y: y + icon.offsetTop + icon.offsetHeight / 2, size: 12 };
+  return home();
+}
+
+// Whether you are waiting for something that isn't on the screen yet.
+function working() {
+  if ($('talk').disabled || $('status').textContent === 'Thinking' && (talk || resting)) return true;
+  switch (pager.page) {
+    case clockPage: return calendar.state === 'asking' && calendar.pager.page > 2;
+    case todayPage: return today.busy > 0;
+    case music: return Boolean(player.turn);
+    case video: return Boolean(youtube.turn);
+    case code: return Boolean(github.asking && !github.data);
+    case mind: return Boolean(memory.loading && !memory.notes);
+  }
+  return false;
+}
+
+function moveStar(dt, now) {
+  star.step(dt, starPlace(now), working(), reduced);
+  const { kind } = notice.dataset, told = !notice.hidden && !folding;
+  $('companion').classList.toggle('bad', told && (kind === 'build' || kind === 'cancelled'));
+  $('pages').classList.toggle('away', star.flying || told || pager.page === 0 && now - chased < 100);
+  // Glint can't help looking, unless you guide the eyes yourself.
+  if (star.flying && star.speed > 150 && !down && now - chased > 500 && Math.abs(pager.offset(0, pager.position)) < 1) {
+    const box = $('visor').getBoundingClientRect();
+    api.Look(2 * (star.x - box.x) / box.width - 1, 2 * (star.y - box.y) / box.height - 1);
+  }
+}
+
+// Nothing may cover a video, not even a small star.
+function celebrate(place) {
+  if (!youtube.playing && !night) star.celebrate(() => place?.() ?? home());
+}
+
+// The faces and the switches grow out of the star. Glint moves up to make room.
+let closing;
+const choosing = () => !menu.hidden && !closing;
+function choose(open) {
+  if (open === choosing()) return;
+  closing?.cancel();
+  closing = null;
+  menu.hidden = false;
+  document.body.classList.toggle('choosing', open);
+  const at = home(), box = menu.getBoundingClientRect(), high = menu.offsetHeight, stage = $('stage').clientHeight;
+  document.body.style.setProperty('--menu', `${high}px`);
+  document.body.style.setProperty('--fit', Math.min(1, (stage - high) / (900 * Math.min($('stage').clientWidth / 1500, stage / 900))).toFixed(3));
+  menu.style.transformOrigin = `${at.x - box.x}px ${high + 20}px`;
+  const small = { transform: 'scale(.06)' };
+  if (open) {
+    if (!reduced) menu.animate([small, { transform: 'none' }], { duration: 600, easing: 'cubic-bezier(.3,1.12,.5,1)' });
+    grow(menu.querySelectorAll('button'), at);
+    star.kick(3);
+  } else if (reduced) menu.hidden = true;
+  else {
+    closing = menu.animate([{ transform: 'none' }, small], { duration: 190, easing: 'ease-in' });
+    closing.onfinish = () => {
+      menu.hidden = true;
+      closing = null;
+    };
+  }
+  markStar();
+}
+
+// The dot under the star is the button for the menu.
+function markStar() {
+  dots.forEach((dot, index) => {
+    const here = index === pager.page;
+    dot.title = here ? 'Faces and motion' : dot.getAttribute('aria-label');
+    if (here) dot.setAttribute('aria-expanded', String(choosing()));
+    else dot.removeAttribute('aria-expanded');
+  });
+}
+
 function animate(time) {
   const dt = (time - (last ?? time)) / 1000;
   last = time;
@@ -400,6 +516,7 @@ function animate(time) {
     frame = time;
     update();
   }
+  moveStar(dt, time);
   requestAnimationFrame(animate);
 }
 
@@ -414,7 +531,8 @@ function revealExit() {
   exit.hidden = false;
   clearTimeout(exitTimer);
   exitTimer = setTimeout(() => {
-    if (document.activeElement !== exit) exit.hidden = true;
+    if (choosing()) revealExit();
+    else if (document.activeElement !== exit) exit.hidden = true;
   }, 2800);
 }
 
@@ -442,6 +560,7 @@ function faceOnly(enabled, full = true) {
 let night = false, awake;
 function nightOn() {
   if (night) return;
+  choose(false);
   write(false);
   talk?.stop();
   if (mic) micOff();
@@ -482,6 +601,7 @@ function timeUp() {
   }
   say('Time’s up!');
   noted = true;
+  celebrate(pager.page === 0 ? () => ({ ...onFace(0, -330), size: 18 }) : null);
 }
 
 const clockPage = 1, todayPage = 2, music = 3, video = 4, code = 6, mind = 7;
@@ -511,15 +631,59 @@ const notice = $('notice').querySelector('button');
 const around = 20000;  // How long it covers a view that isn't the face.
 let noticed = 0, touched = -Infinity, reaction, reactUntil = 0;
 
+let folding;  // The alert closing around the star again, before it flies home.
 function showNotice(alert) {
-  const hidden = notice.hidden;
-  notice.hidden = !alert || night && alert.kind === 'build' || pager.page !== 0 && performance.now() > noticed + around;
-  if (!alert) return;
-  notice.dataset.kind = alert.kind;
-  notice.querySelector('b').textContent = alert.title;
-  notice.querySelector('span').textContent = alert.text;
-  if (hidden && !notice.hidden && !reduced)
-    notice.animate([{ transform: 'translateY(-130%) scale(.5,1.3)' }, { transform: 'none' }], { duration: 650, easing: 'cubic-bezier(.3,1.5,.5,1)' });
+  const shown = !notice.hidden && !folding;
+  const show = Boolean(alert) && !(night && alert.kind === 'build') && (pager.page === 0 || performance.now() <= noticed + around);
+  if (show) {
+    notice.dataset.kind = alert.kind;
+    notice.querySelector('b').textContent = alert.title;
+    notice.querySelector('span').textContent = alert.text;
+  }
+  if (show === shown) return;
+  folding?.cancel();
+  folding = null;
+  notice.hidden = false;
+  const drop = 'inset(0 calc(100% - 44px) 0 0 round 22px)', whole = 'inset(0 0 0 0 round 22px)';
+  if (show) {
+    // The star lands first. Then the alert stretches out of it.
+    if (!reduced) notice.animate([
+      { clipPath: drop, transform: 'scale(0)', easing: 'ease-out' },
+      { clipPath: drop, transform: 'scale(1)', offset: .2, easing: spring() },
+      { clipPath: whole, transform: 'none' }
+    ], { duration: 950, delay: 330, fill: 'backwards' });
+  } else if (reduced) notice.hidden = true;
+  else {
+    folding = notice.animate([
+      { clipPath: whole, transform: 'none', easing: 'ease-in' }, { clipPath: drop, transform: 'none', offset: .7 }, { clipPath: drop, transform: 'scale(0)' }
+    ], { duration: 320, fill: 'forwards' });
+    folding.onfinish = () => {
+      notice.hidden = true;
+      folding.cancel();
+      folding = null;
+    };
+  }
+}
+
+// Whether you are in the middle of something Glint shouldn't pull you away from.
+const occupied = () => Boolean(talk || resting || youtube.playing || performance.now() - touched < 8000
+  || document.querySelector('dialog[open]') || document.activeElement.matches('input:not([type=range])'));
+
+// A build that passes is worth a small party, but not an alert.
+let builds;
+function checkBuilds() {
+  const before = builds;
+  builds = github.data?.builds;
+  if (!before || !builds || builds === before) return;
+  const passed = builds.find(({ repo, url, state }) => state === 'success'
+    && before.some(old => old.repo === repo && (old.url !== url || old.state !== 'success')));
+  if (!passed || night || document.hidden || youtube.playing) return;
+  if (pager.page === 0 && !occupied()) api.Select('tap');
+  if (!talk?.voice) {
+    say(`Build passed · ${passed.repo}`);
+    noted = true;
+  }
+  celebrate();
 }
 
 // A new alert. Returns false when Glint has to try again later.
@@ -538,9 +702,7 @@ function alertUp(alert) {
   noticed = performance.now();
   if (youtube.playing) say(`${alert.title} · ${alert.text}`);
   // Don't pull you away from what you are doing. The notice is enough then.
-  const busy = talk || resting || youtube.playing || performance.now() - touched < 8000
-    || document.querySelector('dialog[open]') || document.activeElement.matches('input:not([type=range])');
-  if (!busy) {
+  if (!occupied()) {
     nightOff();
     reaction = sad ? 'Classic' : 'Surprised';
     reactUntil = performance.now() + (sad ? 14000 : 5000);
@@ -551,6 +713,7 @@ function alertUp(alert) {
 }
 
 function checkAlerts() {
+  checkBuilds();
   if (alertsOn()) alerts.check();
   const { current } = alerts;
   showNotice(current);
@@ -600,6 +763,7 @@ function openNotice() {
 }
 
 function connect() {
+  flow();
   clock = new Clock($('time'));
   nightClock = new Clock($('night'));
   timer = new Timer($('timer'), { onDone: timeUp });
@@ -619,7 +783,12 @@ function connect() {
       say(`Glint tells you to leave at ${hour.format(at - walk * 60000)}`);
       noted = true;
     },
-    enabled: () => pager?.page === todayPage
+    enabled: () => pager?.page === todayPage,
+    // It flies to the tick, if you can see it.
+    onDone: todo => celebrate(() => {
+      const box = pager.page === todayPage && !today.panel.inert && todo.button?.querySelector('i').getBoundingClientRect();
+      return box?.width ? { ...centre(box), size: 15 } : null;
+    })
   });
   new Shortcuts($('shortcuts'), $('shortcut'));
   youtube = new YouTube($('youtube'), {
@@ -644,8 +813,11 @@ function connect() {
       past = null;
     }
   });
-  const dots = [...$('pages').children];
-  dots.forEach((dot, index) => dot.onclick = () => pager.go(index));
+  dots.forEach((dot, index) => dot.onclick = () => index === pager.page ? choose(!choosing()) : pager.go(index));
+  // A tap anywhere else puts the menu away.
+  document.addEventListener('pointerdown', e => {
+    if (choosing() && !e.target.closest('#menu, #pages [aria-current=true], dialog')) choose(false);
+  }, true);
   pager = new Pager($('stage'), {
     loop: true, enabled: () => !night && !youtube.playing, size: () => $('screen').clientWidth,
     pages: [touch, $('clock'), $('today'), $('player'), $('youtube'), $('shortcuts'), $('github'), $('memory')], dots,
@@ -672,6 +844,7 @@ function connect() {
       if ($('hint').classList.contains('resting') || noted) say();
       noted = false;
       if (alerts) showNotice(alerts.current);
+      markStar();
     }
   });
   player = new Player($('player'), $('music'), $('stage'), {
@@ -700,8 +873,9 @@ function connect() {
   $('stage').addEventListener('pointerdown', revealExit);
   for (const button of document.querySelectorAll('button')) button.disabled = false;
   for (const button of choices) button.onclick = () => act(button.dataset.mood);
-  $('demo').onclick = () => act('demo');
-  $('chase').onclick = () => act('chase');
+  // These two are for watching.
+  $('demo').onclick = () => { choose(false); act('demo'); };
+  $('chase').onclick = () => { choose(false); act('chase'); };
   $('motion').onclick = () => { reduced = !reduced; options(); update(); };
   $('mic').onclick = () => mic ? micOff() : micOn();
   // Glint can't react in a hidden tab, so don't keep the microphone open there.
@@ -747,7 +921,7 @@ function connect() {
     if (!document.fullscreenElement && bare) faceOnly(false);
   });
 
-  let down, dragged = false, woken = false, lastTap = -1000;
+  let dragged = false, woken = false, lastTap = -1000;
   touch.onpointerdown = e => {
     if (!e.isPrimary || e.button !== 0) return;
     touch.setPointerCapture(e.pointerId);
@@ -819,12 +993,16 @@ function connect() {
     else if (key === 'w') faceOnly(!bare, false);
     else if (key === 'n') nightOn();
     else if (key === 'b') $('bell').click();
-    else if (key === 'escape') youtube.playing ? youtube.close() : writing() ? write(false) : bare ? faceOnly(false) : act('Classic');
+    else if (key === 'escape') choosing() ? choose(false) : youtube.playing ? youtube.close() : writing() ? write(false) : bare ? faceOnly(false) : act('Classic');
     else return;
     e.preventDefault();
   });
   options();
   update();
+  markStar();
+  // The star you waited with jumps down and goes to work.
+  star = new Star($('companion'));
+  star.put({ ...centre(loading.querySelector('svg').getBoundingClientRect()), size: 20 });
   loading.hidden = true;
   requestAnimationFrame(animate);
 }
