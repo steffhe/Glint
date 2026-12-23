@@ -5,6 +5,9 @@ const live = 'wss://generativelanguage.googleapis.com/ws/' +
   'google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=';
 const quietLimit = 180000;
 const patience = 8000;
+// Now and then Gemini ends its turn without a word, or goes quiet after a view has answered.
+const nudge = '(A note from the page, not from the person: they have not heard an answer yet. ' +
+  'Answer their last message now, in the language they used, without mentioning this note.)';
 
 export class TalkError extends Error {
   constructor(code) { super(code); this.code = code; }
@@ -38,7 +41,9 @@ export class Talk {
   #busy = false;  // A written message has no answer yet.
   #calls = [];
   #pending = new Set();  // Actions that Gemini waits for.
-  #owed = false;  // Gemini has an answer and hasn't spoken about it yet.
+  #owed = false;  // Gemini has something to answer and hasn't said anything yet.
+  #overdue;
+  #nudges = 0;
   #spoke = false;
   #fresh = true;
   #leaving = false;
@@ -86,7 +91,8 @@ export class Talk {
 
   write(text) {
     this.#lastExchange = performance.now();
-    this.#busy = true;
+    this.#busy = this.#owed = true;
+    this.#nudges = 0;
     if (this.#socket?.ready) this.#send({ realtimeInput: { text } });
     else this.#waiting.push(text);
   }
@@ -156,6 +162,7 @@ export class Talk {
     this.#socket = null;
     this.#calls = [];
     this.#pending.clear();
+    clearTimeout(this.#overdue);
     this.#owed = false;
     if (!socket) return;
     socket.onmessage = socket.onclose = null;
@@ -209,39 +216,46 @@ export class Talk {
     this.#leaving = false;
     this.#drop();
     if (++this.#failures > 3) return this.stop('connection');
-    try { await this.#open(); }
-    catch (error) { this.stop(error.code ?? 'connection'); }
+    try {
+      await this.#open();
+      if (!this.#busy) return;
+      // The connection was lost before the answer came.
+      this.#owed = true;
+      this.#expect(2500);
+    } catch (error) { this.stop(error.code ?? 'connection'); }
   }
 
   #receive({ serverContent, toolCall, toolCallCancellation, goAway, sessionResumptionUpdate }) {
     if (sessionResumptionUpdate?.resumable) this.#handle = sessionResumptionUpdate.newHandle;
     if (goAway) this.#leaving = true;
     const calls = toolCall?.functionCalls ?? [], actions = calls.filter(({ name }) => name !== 'show_feeling');
-    if (actions.length) this.#act(actions);
     for (const call of calls) {
       if (actions.includes(call)) continue;
       this.#calls.push(call);
       // Speech arrives faster than it plays, so the face waits for the words it belongs to.
       if (call.args?.feeling) this.#cue(() => this.#onFeeling(String(call.args.feeling)));
     }
+    if (actions.length) this.#act(actions);
     for (const id of toolCallCancellation?.ids ?? []) {
       this.#calls = this.#calls.filter(call => call.id !== id);
       this.#pending.delete(id);
     }
     if (!serverContent) return;
     if (serverContent.interrupted) {
-      this.#owed = false;
+      // What you just wrote still needs its answer.
+      if (this.voice) this.#answered();
       this.#hush();
     }
     for (const part of serverContent.modelTurn?.parts ?? [])
       if (part.inlineData?.data) {
         this.#spoke = true;
-        this.#owed = false;
+        this.#answered();
         if (this.voice || this.#aloud) this.#play(decode(part.inlineData.data));
       }
     if (serverContent.outputTranscription?.text) {
       const { text } = serverContent.outputTranscription, fresh = this.#fresh;
       this.#fresh = false;
+      this.#answered();
       // Subtitles keep the voice's pace. Whoever writes wants to read right away.
       if (this.voice) this.#cue(() => this.#onWords(text, fresh));
       else this.#onWords(text, fresh);
@@ -249,15 +263,38 @@ export class Talk {
     if (serverContent.turnComplete || serverContent.interrupted) {
       this.#fresh = true;
       this.#failures = 0;
-      if (!this.#pending.size && !this.#owed) this.#busy = false;
-      // While an action's own answer brings the reply, a nudge here would bring a second one.
-      if (!this.#pending.size && !this.#owed) this.#answerCalls();
+      // While an action is under way, its own answer brings the reply.
+      if (this.#pending.size) return;
+      if (!this.#owed) this.#busy = false;
+      this.#answerCalls();
+      if (this.#owed) this.#expect(2500);
     }
+  }
+
+  #answered() {
+    this.#owed = false;
+    clearTimeout(this.#overdue);
+  }
+
+  // Asks again if nothing is said in time. A normal reply starts within two seconds.
+  #expect(wait) {
+    clearTimeout(this.#overdue);
+    this.#overdue = setTimeout(() => {
+      if (!this.#owed || this.#pending.size || !this.#socket?.ready) return;
+      if (++this.#nudges > 2) {
+        this.#owed = this.#busy = false;
+        return;
+      }
+      console.warn('Gemini gave no answer, asking again');
+      this.#send({ realtimeInput: { text: nudge } });
+      this.#expect(6000);
+    }, wait);
   }
 
   // Gemini waits silently for these, so each gets an answer, and all of them together.
   async #act(calls) {
     const socket = this.#socket;
+    clearTimeout(this.#overdue);
     for (const { id } of calls) this.#pending.add(id);
     const answers = await Promise.all(calls.map(async ({ id, name, args }) => {
       let timer;
@@ -273,8 +310,13 @@ export class Talk {
     // One that was cancelled meanwhile needs no answer.
     const functionResponses = answers.filter(({ id }) => this.#pending.delete(id));
     if (!functionResponses.length) return;
+    // Gemini can wait for its feelings too, so they go along. The view's answer brings the reply.
+    functionResponses.push(...this.#calls.splice(0).map(({ id, name }) => ({ id, name, response: { output: 'ok' }, scheduling: 'SILENT' })));
+    this.#spoke = false;
     this.#owed = true;
+    this.#nudges = 0;
     this.#send({ toolResponse: { functionResponses } });
+    if (!this.#pending.size) this.#expect(6000);
   }
 
   // Answering before the turn ends, or loudly after it, makes Gemini reply twice.

@@ -227,7 +227,8 @@ function think() {
   clearTimeout(resting);
   resting = setTimeout(() => {
     rest();
-    say('Glint didn’t answer. Try again.', true);
+    // Beside the conversation, because the line at the bottom is hidden in Face only.
+    line('tip', 'Glint didn’t answer. Try again.', true);
   }, 25000);
 }
 
