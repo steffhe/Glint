@@ -26,7 +26,7 @@ function options() {
   }
   $('motion').setAttribute('aria-pressed', String(!reduced));
   $('motion').querySelector('span').textContent = reduced ? 'off' : 'on';
-  $('chase').disabled = reduced || Boolean(talk);
+  $('chase').disabled = reduced || Boolean(talk?.voice);
 }
 
 // The microphone feeds a volume meter in this tab. Audio is never recorded or sent.
@@ -109,46 +109,171 @@ function showTalk(state, message, problem) {
   $('chase').disabled = reduced || state !== 'off';
   say(message, problem);
   $('hint').classList.toggle('caption', state === 'on');
+  document.body.classList.toggle('talking', state === 'on');
 }
 
-function talkOff(reason) {
+// A new conversation remembers one that just ended, so you can go from writing to talking.
+const remember = 600000;
+let past;
+
+function talkOff(ended, reason) {
+  if (talk !== ended) return;
   talk = null;
-  api.Hear(-1);
-  showTalk('off', reason && (problems[reason] ?? 'The conversation was cut off.'), reason);
+  past = reason === 'connection' ? null : { handle: ended.handle, at: Date.now() };
+  const problem = reason && (problems[reason] ?? 'The conversation was cut off.');
+  if (ended.voice) {
+    api.Hear(-1);
+    showTalk('off', problem, reason);
+  } else if (reason && reason !== 'quiet') {
+    unsend();
+    rest();
+    say(problem, problem);
+  }
 }
 
-// Keep the newest words of a long reply in view.
-function caption(text) {
-  $('hint').textContent = text.length > 110 ? '…' + text.slice(-108).replace(/^\S*\s/, '') : text;
+// The conversation in words: subtitles under the face, or everything while you write.
+const words = $('words'), tip = 'Ask about your day, your trains or anything else.';
+function line(who, text, fresh) {
+  let last = words.lastElementChild;
+  if (fresh || !last?.classList.contains(who)) {
+    words.querySelector('.tip')?.remove();
+    last = document.createElement('p');
+    last.className = who;
+    words.append(last);
+    text = text.trimStart();
+    while (words.childElementCount > 60) words.firstElementChild.remove();
+  }
+  last.textContent += text;
+  words.scrollTop = words.scrollHeight;
 }
 
-async function talkOn(passcode) {
-  micOff();
-  // Glint would hear the music and answer it.
-  player.hush();
-  timer.prepare();
-  pager.go(0);
-  showTalk('wait', 'Waking Glint’s voice…');
+function showSubtitles(on) {
+  localStorage.setItem('glint-subtitles', on ? 'on' : 'off');
+  document.body.classList.toggle('subtitled', on);
+  $('subtitles').setAttribute('aria-pressed', String(on));
+  $('subtitles').querySelector('span').textContent = on ? 'Subtitles on' : 'Subtitles off';
+}
+
+// Writing uses the same conversation. Without Talk, it needs no microphone and stays silent.
+let unsent = [], felt, resting;
+const writing = () => document.body.classList.contains('writing');
+
+function write(open) {
+  if (open === writing() || open && (night || youtube.playing)) return;
+  if (open && bare) faceOnly(false);
+  document.body.classList.toggle('writing', open);
+  $('write').hidden = !open;
+  if (open) {
+    if (!words.childElementCount) line('tip', tip);
+    words.scrollTop = words.scrollHeight;
+    $('write').querySelector('input').focus();
+    if (!talk) say('Google Gemini reads what you write');
+  } else {
+    if (talk && !talk.voice) talk.stop();
+    rest();
+    if (!talk) say();
+  }
+}
+
+function send(text) {
+  line('you', text, true);
+  if (talk) {
+    if (!talk.voice) think();
+    return talk.write(text);
+  }
+  unsent.push(text);
+  const saved = localStorage.getItem('glint-passcode');
+  if (saved) talkOn(saved, false);
+  else ask(false);
+}
+
+function think() {
+  api.Select('Thinking');
+  felt = null;
+  clearTimeout(resting);
+  resting = setTimeout(() => {
+    rest();
+    say('Glint didn’t answer. Try again.', true);
+  }, 25000);
+}
+
+// Puts a message that never left back where you wrote it.
+function unsend() {
+  if (!unsent.length) return;
+  const input = $('write').querySelector('input');
+  input.value = [...unsent, input.value].join(' ').trim();
+  for (const sent of [...words.querySelectorAll('.you')].slice(-unsent.length)) sent.remove();
+  unsent = [];
+}
+
+// The face reads a written answer aloud without a sound, then relaxes.
+function rest() {
+  if (resting && !talk?.voice) api.Select('Classic');
+  clearTimeout(resting);
+  resting = felt = null;
+}
+
+function heard(text, fresh) {
+  line('glint', text, fresh);
+  if (talk?.voice) return;
+  if (fresh) {
+    api.Select('Speaking');
+    if (felt) api.Feel(felt);
+  }
+  clearTimeout(resting);
+  resting = setTimeout(rest, 2200);
+}
+
+function feel(feeling) {
+  felt = feeling;
+  api.Feel(feeling);
+}
+
+async function talkOn(passcode, voice = true) {
+  if (voice) {
+    micOff();
+    // Glint would hear the music and answer it.
+    player.hush();
+    timer.prepare();
+    pager.go(0);
+    showTalk('wait', 'Waking Glint’s voice…');
+  } else think();
   const next = talk = new Talk(voiceServer, passcode, {
-    onCaption: caption, onFeeling: feeling => api.Feel(feeling), onAction: actions, onEnd: talkOff
+    voice, handle: past && Date.now() - past.at < remember ? past.handle : undefined,
+    onWords: heard, onFeeling: feel, onAction: actions, onEnd: reason => talkOff(next, reason)
   });
+  for (const text of unsent) next.write(text);
   try {
     await next.start();
+    if (talk !== next) return;
+    unsent = [];
     localStorage.setItem('glint-passcode', passcode);
+    if (!voice) return;
     if (document.hidden) next.stop();
     else showTalk('on', 'Say hello or ask for a view · Google Gemini hears you');
   } catch (error) {
     console.warn(error);
     const reason = error.code && typeof error.code === 'string' ? error.code : error.name;
     if (reason === 'passcode') localStorage.removeItem('glint-passcode');
-    talkOff(reason);
+    talkOff(next, reason);
   }
 }
 
 function toggleTalk() {
-  if (talk) return talk.stop();
+  if (talk?.voice) return talk.stop();
+  talk?.stop();
+  rest();
   const saved = localStorage.getItem('glint-passcode');
-  if (saved) return talkOn(saved);
+  if (saved) talkOn(saved);
+  else ask(true);
+}
+
+let aloud;
+function ask(voice) {
+  aloud = voice;
+  $('ask').querySelector('h2').textContent = voice ? 'Talk with Glint' : 'Write to Glint';
+  $('ask').querySelector('p span').textContent = voice ? 'Your voice is sent to Google Gemini while you talk.' : 'What you write is sent to Google Gemini.';
+  $('ask').querySelector('.primary').textContent = voice ? 'Talk' : 'Send';
   $('passcode').value = '';
   $('ask').returnValue = '';
   $('ask').showModal();
@@ -157,9 +282,9 @@ function toggleTalk() {
 function hear() {
   if (talk?.ready) {
     // Reading the levels can also end a conversation that went quiet.
-    const levels = talk.levels();
-    if (talk) api.Converse(...levels);
-    return;
+    const { voice } = talk, levels = talk.levels();
+    if (talk && voice) api.Converse(...levels);
+    if (voice) return;
   }
   if (!mic) return;
   mic.meter.getFloatTimeDomainData(samples);
@@ -221,6 +346,7 @@ const canFill = document.fullscreenEnabled;
 // Either the whole screen or only this window.
 function faceOnly(enabled, full = true) {
   if (!enabled && night) return nightOff();
+  if (enabled) write(false);
   bare = enabled;
   document.body.classList.toggle('bare', bare);
   exit.hidden = !bare;
@@ -240,6 +366,7 @@ function faceOnly(enabled, full = true) {
 let night = false, awake;
 function nightOn() {
   if (night) return;
+  write(false);
   talk?.stop();
   if (mic) micOff();
   act('Sleeping');
@@ -273,7 +400,7 @@ function nightOff() {
 
 function timeUp() {
   nightOff();
-  if (!talk) {
+  if (!talk?.voice) {
     act('Surprised');
     setTimeout(() => { if ($('status').textContent === 'Surprised') act('tap'); }, 3500);
   }
@@ -286,7 +413,7 @@ const clockPage = 1, todayPage = 2, music = 3, video = 4, code = 6;
 // A widget's problem stays until it is solved or you leave the page.
 let noted = false;
 function note(problem) {
-  if (talk || (!problem && !noted && !$('hint').classList.contains('resting'))) return;
+  if (talk?.voice || (!problem && !noted && !$('hint').classList.contains('resting'))) return;
   noted = Boolean(problem);
   say(problem, problem);
 }
@@ -324,7 +451,7 @@ function connect() {
     onPlay: () => {
       player.hush();
       // Glint would hear the video and answer it.
-      talk?.stop();
+      if (talk?.voice) talk.stop();
       if (mic) micOff();
     }
   });
@@ -360,7 +487,7 @@ function connect() {
   player = new Player($('player'), $('music'), $('stage'), {
     app: document.querySelector('meta[name=glint-spotify]').content,
     // Music and Glint's voice must not play at the same time.
-    onStart: () => talk?.stop(),
+    onStart: () => { if (talk?.voice) talk.stop(); },
     onNote: note
   });
   actions = voice({ go: open, timer, calendar, today, youtube, github });
@@ -379,9 +506,28 @@ function connect() {
   $('talk').onclick = toggleTalk;
   // Start inside the tap itself, so Safari allows the sound.
   $('ask').querySelector('form').onsubmit = e => {
-    if (e.submitter?.value !== 'cancel') talkOn($('passcode').value);
+    if (e.submitter?.value !== 'cancel') talkOn($('passcode').value, aloud);
   };
-  document.addEventListener('visibilitychange', () => { if (document.hidden && talk?.ready) talk.stop(); });
+  $('ask').onclose = () => {
+    if (talk) return;
+    unsend();
+    rest();
+  };
+  $('pen').hidden = $('subtitles').hidden = !voiceServer;
+  $('pen').onclick = () => write(true);
+  $('subtitles').onclick = () => showSubtitles(!document.body.classList.contains('subtitled'));
+  showSubtitles(localStorage.getItem('glint-subtitles') !== 'off');
+  const pen = $('write').querySelector('input');
+  $('write').onsubmit = e => {
+    e.preventDefault();
+    const text = pen.value.trim();
+    if (!text) return;
+    pen.value = '';
+    send(text);
+  };
+  $('write').querySelector('[type=button]').onclick = () => write(false);
+  pen.onkeydown = e => { if (e.key === 'Escape') write(false); };
+  document.addEventListener('visibilitychange', () => { if (document.hidden && talk?.ready && talk.voice) talk.stop(); });
   // The browser lets the screen sleep again when you leave the tab.
   document.addEventListener('visibilitychange', () => { if (!document.hidden && night) stayAwake(); });
   $('full').hidden = !canFill;
@@ -429,7 +575,7 @@ function connect() {
   };
   document.addEventListener('keydown', e => {
     if (document.querySelector('dialog[open]')) return;
-    if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.target.matches('[type=search]')) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.target.matches('[type=search], [type=text]')) return;
     const key = e.key.toLowerCase();
     if (night) {
       nightOff();
@@ -452,6 +598,8 @@ function connect() {
     else if (key === 'm') $('motion').click();
     else if (key === 't') $('talk').click();
     else if (key === 'v') $('mic').click();
+    else if (key === 's') $('subtitles').click();
+    else if (key === '/' && voiceServer) write(true);
     // From the window, F goes on to the whole screen.
     else if (key === 'f') faceOnly(!bare || canFill && !document.fullscreenElement);
     else if (key === 'w') faceOnly(!bare, false);

@@ -76,7 +76,7 @@ export class Pager {
     this.swiped = false;
     // A finger can swipe from a search bar, unless you are typing there.
     const typing = e.pointerType === 'mouse' || e.target === document.activeElement;
-    if (!this.enabled() || e.target.closest(typing ? 'input, #exit' : 'input:not([type=search]), #exit')) return;
+    if (!this.enabled() || e.target.closest(typing ? 'input, #exit, #words' : 'input:not([type=search]), #exit, #words')) return;
     this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, time: e.timeStamp, speed: 0, target: e.target };
   }
 

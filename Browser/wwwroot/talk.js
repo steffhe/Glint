@@ -1,5 +1,6 @@
-// A spoken conversation with Gemini Live. The voice server in Server/ trades the
-// passcode for a short-lived token, then audio streams straight to Google and back.
+// A conversation with Gemini Live. The voice server in Server/ trades the passcode for a
+// short-lived token, then audio streams straight to Google and back. A written conversation
+// uses no microphone and stays silent: Gemini still speaks, and only its transcript is shown.
 const live = 'wss://generativelanguage.googleapis.com/ws/' +
   'google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=';
 const quietLimit = 180000;
@@ -27,17 +28,18 @@ function decode(text) {
 }
 
 export class Talk {
-  #server; #passcode; #onCaption; #onFeeling; #onAction; #onEnd;
+  #server; #passcode; #onWords; #onFeeling; #onAction; #onEnd;
   #context; #stream; #input; #output; #socket; #handle;
   #samples = new Float32Array(2048);
   #sources = new Set();
   #playUntil = 0;
-  #feelings = [];
+  #cues = [];  // What happens when the voice gets there.
+  #waiting = [];  // Written before the connection was ready.
+  #busy = false;  // A written message has no answer yet.
   #calls = [];
   #pending = new Set();  // Actions that Gemini waits for.
   #owed = false;  // Gemini has an answer and hasn't spoken about it yet.
   #spoke = false;
-  #caption = '';
   #fresh = true;
   #leaving = false;
   #failures = 0;
@@ -45,17 +47,39 @@ export class Talk {
   #ended = false;
   ready = false;
 
-  constructor(server, passcode, { onCaption, onFeeling, onAction, onEnd }) {
+  constructor(server, passcode, { voice = true, handle, onWords, onFeeling, onAction, onEnd }) {
+    this.voice = voice;
+    this.#handle = handle;
     this.#server = server;
     this.#passcode = passcode;
-    this.#onCaption = onCaption;
+    this.#onWords = onWords;
     this.#onFeeling = onFeeling;
     this.#onAction = onAction;
     this.#onEnd = onEnd;
   }
 
+  // Lets a later conversation remember this one.
+  get handle() { return this.#handle; }
+
+  write(text) {
+    this.#lastExchange = performance.now();
+    this.#busy = true;
+    if (this.#socket?.ready) this.#send({ realtimeInput: { text } });
+    else this.#waiting.push(text);
+  }
+
   // Call directly from a tap: Safari only starts audio created inside one.
   async start() {
+    if (!this.voice) {
+      try { await this.#open(); }
+      catch (error) {
+        this.#close();
+        throw error;
+      }
+      this.#lastExchange = performance.now();
+      this.ready = true;
+      return;
+    }
     const context = this.#context = new AudioContext();
     context.resume();
     try {
@@ -82,14 +106,14 @@ export class Talk {
     }
   }
 
-  // The loudness of both voices for this frame. A negative voice means Glint is silent.
+  // Call on every frame. Gives the loudness of both voices. A negative voice means Glint is silent.
   levels() {
-    const speaking = this.#context.currentTime < this.#playUntil;
+    const speaking = this.voice ? this.#context.currentTime < this.#playUntil : this.#busy;
     if (speaking) this.#lastExchange = performance.now();
     else if (this.#leaving && !this.#pending.size && !this.#owed) this.#reopen();
     if (performance.now() - this.#lastExchange > quietLimit) this.stop('quiet');
-    if (this.#ended) return [0, -1];
-    while (this.#feelings[0]?.at <= this.#context.currentTime) this.#onFeeling(this.#feelings.shift().feeling);
+    if (this.#ended || !this.voice) return [0, -1];
+    while (this.#cues[0]?.at <= this.#context.currentTime) this.#cues.shift().run();
     return [volume(this.#input, this.#samples), speaking ? volume(this.#output, new Float32Array(1024)) : -1];
   }
 
@@ -104,7 +128,7 @@ export class Talk {
     this.ready = false;
     this.#drop();
     for (const track of this.#stream?.getTracks() ?? []) { track.onended = null; track.stop(); }
-    if (this.#context.state !== 'closed') this.#context.close();
+    if (this.#context && this.#context.state !== 'closed') this.#context.close();
   }
 
   #drop() {
@@ -145,6 +169,7 @@ export class Talk {
         if (message.setupComplete) {
           clearTimeout(timer);
           socket.ready = true;
+          for (const text of this.#waiting.splice(0)) this.#send({ realtimeInput: { text } });
           resolve();
         } else this.#receive(message);
       };
@@ -177,8 +202,7 @@ export class Talk {
       if (actions.includes(call)) continue;
       this.#calls.push(call);
       // Speech arrives faster than it plays, so the face waits for the words it belongs to.
-      if (call.args?.feeling)
-        this.#feelings.push({ at: this.#playUntil, feeling: String(call.args.feeling) });
+      if (call.args?.feeling) this.#cue(() => this.#onFeeling(String(call.args.feeling)));
     }
     for (const id of toolCallCancellation?.ids ?? []) {
       this.#calls = this.#calls.filter(call => call.id !== id);
@@ -193,17 +217,17 @@ export class Talk {
       if (part.inlineData?.data) {
         this.#spoke = true;
         this.#owed = false;
-        this.#play(decode(part.inlineData.data));
+        if (this.voice) this.#play(decode(part.inlineData.data));
       }
     if (serverContent.outputTranscription?.text) {
-      if (this.#fresh) this.#caption = '';
+      const { text } = serverContent.outputTranscription, fresh = this.#fresh;
       this.#fresh = false;
-      this.#caption += serverContent.outputTranscription.text;
-      this.#onCaption(this.#caption.trim());
+      this.#cue(() => this.#onWords(text, fresh));
     }
     if (serverContent.turnComplete || serverContent.interrupted) {
       this.#fresh = true;
       this.#failures = 0;
+      if (!this.#pending.size && !this.#owed) this.#busy = false;
       // While an action's own answer brings the reply, a nudge here would bring a second one.
       if (!this.#pending.size && !this.#owed) this.#answerCalls();
     }
@@ -240,6 +264,11 @@ export class Talk {
     this.#spoke = false;
   }
 
+  #cue(run) {
+    if (this.voice) this.#cues.push({ at: this.#playUntil, run });
+    else run();
+  }
+
   #play(samples) {
     if (!samples.length) return;
     const context = this.#context;
@@ -259,7 +288,7 @@ export class Talk {
   #hush() {
     for (const source of this.#sources) source.stop();
     this.#sources.clear();
-    this.#feelings = [];
+    this.#cues = [];
     this.#playUntil = 0;
   }
 }
