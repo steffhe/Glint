@@ -26,7 +26,7 @@ With the motion off, it simply stands where it belongs.
 
 ### Widgets
 
-Swipe left or right on the face to go around a clock, Today, music, YouTube, shortcuts, GitHub and Glint's memory. The dots below it, where the star shows the open page, and the arrow keys do the same. Choosing an expression or starting **Talk** brings the face back.
+Swipe left or right on the face to go around a clock, Today, music, YouTube, shortcuts, GitHub, Glint's memory, and reminders and notes. The dots below it, where the star shows the open page, and the arrow keys do the same. Choosing an expression or starting **Talk** brings the face back.
 
 - **Clock** follows your device's time zone and language, and always shows 24-hour time. Swipe up for a calendar with today marked, and use its arrows to see other months. Below it are [your own events](#your-calendars). Tap a day to list what comes from then on.
 - **Timer** is above the clock. Swipe down, set the minutes and tap the drop to start or pause it. It empties as time runs out, and then Glint looks surprised and rings. Keep the page open, because a phone may not ring from a closed page or with the screen off.
@@ -36,6 +36,7 @@ Swipe left or right on the face to go around a clock, Today, music, YouTube, sho
 - **Shortcuts** holds up to six web links, saved in your browser. Hold one, or right-click it, to change or remove it.
 - **GitHub** shows [your contributions](#your-github). Swipe up for the latest builds and for open pull requests, and tap one to open it.
 - **Memory** shows [what Glint remembers](#memory) about you. Swipe up for your earlier conversations. Tap a long note to read all of it, and tap its cross twice to delete it. The last page deletes everything.
+- **Reminders and notes** is last, so it is also one swipe right from the face. Press + to add a reminder, which can repeat, or [ask Glint](#real-conversation). Tap the circle when it is done, or the text to change it. Swipe up for your notes. Both are saved in your browser, so each device has its own.
 
 ### Glint speaks up
 
@@ -44,8 +45,9 @@ Glint also tells you things by itself while the page is open:
 - **Meetings:** ten minutes before an event in [your calendars](#your-calendars), Glint opens its eyes wide. Whole days don't count.
 - **Builds:** Glint looks sad when one of [your builds](#your-github) fails. Builds that had failed before it first looked don't count.
 - **When to leave:** tap a train or another departure and say how many minutes you need to get there. Glint tells you five minutes before you have to go, and again when it is time. It follows delays and tells you if the departure is cancelled. It keeps track of one departure at a time.
+- **Reminders:** at the time you chose, and until you tap the alert. If the page was closed then, Glint tells you when you open it. The list keeps the reminder until you tick it off, with a button to hear it again in ten minutes.
 
-The star brings a line at the top that says what it is about. Tap it to open that view and put the alert away. Meetings and departures also ring one soft bell and wake Glint from night mode, while a failed build waits quietly until morning. If you are talking, writing or using a view, Glint shows only the line. The bell button at the top, or the B key, turns all of this on and off.
+The star brings a line at the top that says what it is about. Tap it to open that view and put the alert away. Meetings and departures also ring one soft bell, reminders ring two, and they wake Glint from night mode, while a failed build waits quietly until morning. If you are talking, writing or using a view, Glint shows only the line. The bell button at the top, or the B key, turns all of this on and off.
 
 Glint can't tell you anything when the page is closed, and a phone may stop it when the screen is off. After a reload, the browser may keep the bell silent until you touch the page.
 
@@ -130,11 +132,13 @@ Glint can also open its views and answer from them. For example:
 - "Good morning" or "God morgen" for a [morning brief](#morning-brief)
 - "Set a timer for ten minutes", then "add two minutes", "pause it" or "stop it"
 - "Add milk to my list" or "Kryss av melk"
+- "Remind me to call mum at four", "Minn meg på å ta ut søpla hver mandag klokka åtte" or "Remind me again in ten minutes"
+- "Note that the key is under the mat" or "Hva har jeg notert?"
 - "Did my build pass?" or "Find videos about lava lamps"
 - "Remember that I like strong coffee", "Hva husker du om meg?" or "Glem at jeg liker kaffe"
 - "Show me your face" to go back
 
-When you ask, what that view shows is sent to Gemini so that it can answer. This can include event titles, to-dos, the names of your stops, and repository and pull request titles. Nothing is sent from views you don't ask about. Music and videos are started by touch, and nothing about Spotify is sent.
+When you ask, what that view shows is sent to Gemini so that it can answer. This can include event titles, to-dos, reminders, notes, the names of your stops, and repository and pull request titles. Nothing is sent from views you don't ask about. Music and videos are started by touch, and nothing about Spotify is sent.
 
 A small Cloudflare Worker in `Server/` holds the API key. It checks your passcode and gives the page a token that can only open this one kind of voice session. Audio goes straight to Google and does not pass through the Worker.
 
@@ -149,7 +153,7 @@ Google's [terms](https://ai.google.dev/gemini-api/terms) require the paid tier f
 
 ### Morning brief
 
-Say or write "good morning" or "god morgen", and Glint opens **Today** and tells you about the weather, the rest of today's events, the next train and your to-dos. Without a train station, it uses the departures from your stop. It leaves out what you haven't set up, and it doesn't wait more than five seconds for a service that is slow. You get the brief once in a conversation, unless you ask for it again. All of this is sent to Gemini when you say good morning.
+Say or write "good morning" or "god morgen", and Glint opens **Today** and tells you about the weather, the rest of today's events, your reminders for today, the next train and your to-dos. Without a train station, it uses the departures from your stop. It leaves out what you haven't set up, and it doesn't wait more than five seconds for a service that is slow. You get the brief once in a conversation, unless you ask for it again. All of this is sent to Gemini when you say good morning.
 
 ### The free limit
 

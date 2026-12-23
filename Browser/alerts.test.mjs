@@ -98,3 +98,37 @@ test('Tries again when Glint could not react yet', () => {
 });
 
 test('Counts several failures', () => assert.equal(failures([failed('a'), failed('b')])[0].title, '2 builds failed'));
+
+test('A reminder waits for a tap, but not in front of a meeting', () => {
+  const { data, news, kept, alerts } = setup();
+  const reminder = { id: 'a', text: 'Ringe mamma', at: now };
+  data.reminders = [reminder];
+  data.events = [event(5, 'Planning')];
+  alerts.check(now);
+  assert.deepEqual([alerts.current.title, alerts.current.text], ['Reminder', 'Ringe mamma']);
+  alerts.check(now + 2 * minute);
+  assert.equal(alerts.current.kind, 'meeting');
+  data.reminders.push({ id: 'b', text: 'Vanne', at: now + 7 * minute });
+  alerts.check(now + 7 * minute);
+  assert.equal(alerts.current.text, 'Vanne');
+  alerts.check(now + 60 * minute);
+  assert.match(alerts.current.title, /^12[:.]07$/);
+  assert.equal(alerts.current.text, 'Vanne and 1 more');
+  assert.deepEqual(news, ['Reminder', 'In 3 min', 'Reminder']);
+  alerts.dismiss();
+  assert.equal(alerts.current, null);
+  const later = setup(kept);
+  later.data.reminders = [reminder, { id: 'a', text: 'Ringe mamma', at: now + 90 * minute }];
+  later.alerts.check(now + 90 * minute);
+  assert.deepEqual(later.news, ['Reminder']);
+  assert.equal(later.alerts.current.text, 'Ringe mamma');
+});
+
+test('A train you have not heard about comes before a reminder', () => {
+  const { data, news, alerts } = setup();
+  data.going = { ...train };
+  data.reminders = [{ id: 'a', text: 'Ringe mamma', at: now + 15 * minute }];
+  for (let seconds = 0; seconds < 90; seconds++) alerts.check(now + 15 * minute + seconds * 1000);
+  assert.deepEqual(news, ['Leave in 5 min', 'Reminder']);
+  assert.equal(alerts.current.kind, 'soon');
+});

@@ -5,6 +5,7 @@ const key = 'glint-told';
 const before = 10;  // How many minutes before a meeting Glint speaks up.
 const pack = 5;  // How many minutes before you have to leave.
 
+const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'short' });
 const word = minutes => minutes < 1 ? 'Now' : `In ${minutes} min`;
 
 // Events that begin at the same time share one alert. The same event is often in both calendars.
@@ -36,6 +37,22 @@ export function leaving(going, now) {
   return left <= pack * minute ? alert('soon', `Leave in ${Math.ceil(left / minute)} min`) : [];
 }
 
+// Reminders that are due wait for a tap, however long it takes. Several share one alert.
+export function reminded(reminders, now) {
+  const group = (list, late) => {
+    if (!list.length) return [];
+    const [first, ...more] = [...list].sort((a, b) => b.at - a.at);
+    const old = new Date(first.at).toDateString() !== new Date(now).toDateString();
+    return [{
+      keys: list.map(({ id, at }) => `reminder ${id} ${at}`), kind: 'reminder',
+      title: !late ? 'Reminder' : `${old ? `${weekday.format(first.at)} ` : ''}${hour.format(first.at)}`,
+      text: more.length ? `${first.text} and ${more.length} more` : first.text, ...late && { late }
+    }];
+  };
+  const fresh = ({ at }) => now - at < minute;
+  return { fresh: group(reminders.filter(fresh), false), late: group(reminders.filter(each => !fresh(each)), true) };
+}
+
 export function failures(builds) {
   const failed = builds.filter(({ state }) => state === 'failure');
   if (!failed.length) return [];
@@ -52,7 +69,7 @@ export class Alerts {
   current = null;
   noticed = new Set();  // What Glint has already reacted to.
 
-  // Reads { events, going, builds }. Builds are null until GitHub has answered.
+  // Reads { events, going, reminders, builds }. Reminders are only those that are due. Builds are null until GitHub has answered.
   constructor({ read, onChange, onNew, store = localStorage }) {
     Object.assign(this, { read, onChange, onNew, store });
     let saved;
@@ -65,11 +82,12 @@ export class Alerts {
   save() { this.store.setItem(key, JSON.stringify({ keys: [...this.told], builds: this.knowsBuilds })); }
 
   // Forgets what can't come back, and what may be said again.
-  forget(now, { going, builds }) {
+  forget(now, { going, reminders, builds }) {
     const left = going ? going.at - going.walk * minute - now : 0, size = this.told.size;
     const over = name => {
       const [kind, ...rest] = name.split(' '), id = rest.join(' ');
       if (kind === 'event') return Number(id) < now - minute;
+      if (kind === 'reminder') return !reminders.some(({ id: one, at }) => id === `${one} ${at}`);
       if (kind === 'build') return Boolean(builds) && !builds.some(({ url, state }) => url === id && state === 'failure');
       if (id !== going?.id) return true;
       // A long delay starts over. A small one doesn't repeat what you just heard.
@@ -81,15 +99,17 @@ export class Alerts {
   }
 
   check(now = Date.now()) {
-    const { events, going, builds } = this.read(now);
-    let changed = this.forget(now, { going, builds });
+    const { events, going, reminders = [], builds } = this.read(now);
+    let changed = this.forget(now, { going, reminders, builds });
     if (builds && !this.knowsBuilds) {
       this.knowsBuilds = changed = true;
       for (const { keys } of failures(builds)) keys.forEach(name => this.told.add(name));
     }
     if (changed) this.save();
     const fresh = builds?.filter(({ url }) => !this.told.has(`build ${url}`)) ?? [];
-    const next = [...leaving(going, now), ...meetings(events, now), ...failures(fresh)]
+    const due = reminded(reminders.filter(({ id, at }) => !this.told.has(`reminder ${id} ${at}`)), now), go = leaving(going, now);
+    // For its first minute, a reminder covers all but a train you haven't heard about. Later it waits for its turn.
+    const next = [...go.filter(({ keys }) => !keys.every(name => this.noticed.has(name))), ...due.fresh, ...go, ...meetings(events, now), ...due.late, ...failures(fresh)]
       .find(({ keys }) => !keys.every(name => this.told.has(name))) ?? null;
     const same = JSON.stringify(next) === JSON.stringify(this.current);
     this.current = next;

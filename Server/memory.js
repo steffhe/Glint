@@ -82,12 +82,12 @@ learned: new lasting facts about the person, from what the person said about the
 their people, pets, work, habits and plans. One short sentence each, such as "Heter Kari" or "Likes strong coffee".
 Leave it empty when there is nothing new, which is common. Never repeat a note that is there. When something has changed,
 write the new fact and put the old note's number in replaces. Do not save what Glint said, what came from a calendar, to-do list,
-timetable, weather or website, or one-off requests such as timers. Never save passwords, codes or numbers for cards and accounts.
+timetable, weather or website, or requests such as timers, reminders and notes, which are kept elsewhere. Never save passwords, codes or numbers for cards and accounts.
 Save health, religion, politics, sex life and other people's secrets only if the person asked Glint to remember it.
 Never save what the person asked Glint to forget or not to save, or what Glint says it has forgotten.
 
 talk: one short sentence about what they talked about, to pick up again later. If there is a summary so far, write one that covers both.
-Leave it empty if it was only a greeting, a test or requests such as opening a view, setting a timer or asking for the next train.
+Leave it empty if it was only a greeting, a test or requests such as opening a view, setting a timer or a reminder, writing a note or asking for the next train.
 
 Write in the language the person used, English or Norwegian bokmål. Turn words such as "tomorrow" into dates.`;
 
