@@ -1,0 +1,100 @@
+// Run with: npm test --prefix Server
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Alerts, meetings, leaving, failures } from './wwwroot/alerts.js';
+
+const minute = 60000, now = new Date(2026, 11, 23, 12, 0).getTime();
+const at = minutes => new Date(now + minutes * minute);
+const event = (minutes, title, allDay = false) => ({ start: at(minutes), title, allDay });
+const train = { id: 'L2', line: 'L2', to: 'Ski', at: now + 30 * minute, walk: 10, cancelled: false };
+const failed = (url, repo = 'Glint') => ({ url, repo, state: 'failure' });
+
+function setup(saved) {
+  const data = { events: [], going: null, builds: null }, news = [], shown = [], kept = new Map(saved);
+  const store = { getItem: name => kept.get(name) ?? null, setItem: (name, value) => kept.set(name, value) };
+  const alerts = new Alerts({ read: () => data, onChange: alert => shown.push(alert?.title), onNew: ({ title }) => { news.push(title); }, store });
+  return { data, news, shown, kept, alerts };
+}
+
+test('Speaks up ten minutes before a meeting, but not for whole days', () => {
+  assert.deepEqual(meetings([event(10.1, 'Later'), event(-1, 'Begun'), event(0, 'Christmas', true)], now), []);
+  const [alert] = meetings([event(10, 'Planning')], now);
+  assert.deepEqual([alert.title, alert.text], ['In 10 min', 'Planning']);
+  assert.equal(meetings([event(-.5, 'Planning')], now)[0].title, 'Now');
+});
+
+test('Joins what begins at the same time, once for each title', () => {
+  const found = meetings([event(9, 'Lunch'), event(5, 'Planning'), event(5, 'Planning'), event(5, 'Standup')], now);
+  assert.deepEqual(found.map(({ text }) => text), ['Planning and 1 more', 'Lunch']);
+});
+
+test('Says when to leave, and follows a delay', () => {
+  assert.deepEqual(leaving(train, now), []);
+  assert.equal(leaving(train, now + 15 * minute)[0].title, 'Leave in 5 min');
+  const [alert] = leaving(train, now + 20 * minute);
+  assert.equal(alert.title, 'Leave now');
+  assert.match(alert.text, /^L2 to Ski, 12[:.]30$/);
+  assert.deepEqual(leaving({ ...train, at: now + 45 * minute }, now + 20 * minute), []);
+  assert.deepEqual(leaving(train, now + 30 * minute), []);
+  assert.equal(leaving({ ...train, cancelled: true }, now)[0].title, 'Cancelled');
+});
+
+test('Reacts once to each stage, and again after a long delay', () => {
+  const { data, news, alerts } = setup();
+  data.going = { ...train };
+  for (let minutes = 14; minutes < 22; minutes += .5) alerts.check(now + minutes * minute);
+  assert.deepEqual(news, ['Leave in 5 min', 'Leave now']);
+  data.going = { ...train, at: train.at + minute };
+  alerts.check(now + 20.5 * minute);
+  alerts.check(now + 21.5 * minute);
+  assert.equal(news.length, 2);
+  data.going = { ...train, at: train.at + 20 * minute };
+  for (let minutes = 22; minutes < 42; minutes++) alerts.check(now + minutes * minute);
+  assert.deepEqual(news.slice(2), ['Leave in 5 min', 'Leave now']);
+});
+
+test('Leaves old failures alone and tells about new ones, also after a reload', () => {
+  const { data, news, kept, alerts } = setup();
+  data.builds = [failed('a')];
+  alerts.check(now);
+  assert.deepEqual(news, []);
+  data.builds = [failed('a'), failed('b', 'Capshots')];
+  alerts.check(now);
+  assert.deepEqual([news, alerts.current.text], [['Build failed'], 'Capshots']);
+  alerts.dismiss();
+  assert.equal(alerts.current, null);
+  const later = setup(kept);
+  later.data.builds = data.builds;
+  later.alerts.check(now);
+  assert.deepEqual(later.news, []);
+  // The same run fails once more after a new try.
+  later.data.builds = [{ ...failed('a'), state: 'running' }];
+  later.alerts.check(now);
+  later.data.builds = [failed('a')];
+  later.alerts.check(now);
+  assert.deepEqual(later.news, ['Build failed']);
+});
+
+test('Puts the train first and comes back to the rest without a new reaction', () => {
+  const { data, news, alerts } = setup();
+  data.events = [event(18, 'Planning')];
+  alerts.check(now + 12 * minute);
+  data.going = { ...train };
+  alerts.check(now + 15 * minute);
+  assert.equal(alerts.current.kind, 'soon');
+  data.going = null;
+  alerts.check(now + 15 * minute);
+  assert.equal(alerts.current.kind, 'meeting');
+  assert.deepEqual(news, ['In 6 min', 'Leave in 5 min']);
+});
+
+test('Tries again when Glint could not react yet', () => {
+  const { data, alerts } = setup();
+  let tries = 0;
+  alerts.onNew = () => ++tries > 1;
+  data.events = [event(5, 'Planning')];
+  for (let i = 0; i < 4; i++) alerts.check(now);
+  assert.equal(tries, 2);
+});
+
+test('Counts several failures', () => assert.equal(failures([failed('a'), failed('b')])[0].title, '2 builds failed'));

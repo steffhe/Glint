@@ -57,6 +57,10 @@ public sealed partial class WebApp : Application
         Motion.Follow(x, y, now);
     }
 
+    // Keeps Glint from falling asleep.
+    [JSExport]
+    public static void Stir() => Buddy.Activity(Clock.Elapsed.TotalSeconds);
+
     // A negative amplitude means the microphone is off.
     [JSExport]
     public static void Hear(double rms)
