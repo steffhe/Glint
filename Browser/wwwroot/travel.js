@@ -19,13 +19,15 @@ export async function findStops(text) {
 
 export async function departures(stop, trains) {
   const query = `{ stopPlace(id: "${stop.id}") { estimatedCalls(numberOfDepartures: 12, timeRange: 86400, includeCancelledTrips: true${trains ? ', whiteListedModes: [rail]' : ''}) {
-    expectedDepartureTime realtime cancellation destinationDisplay { frontText }
-    serviceJourney { line { publicCode transportMode } } } } }`;
+    aimedDepartureTime expectedDepartureTime realtime cancellation destinationDisplay { frontText }
+    serviceJourney { id line { publicCode transportMode } } } } }`;
   const { data } = await json(`${entur}journey-planner/v3/graphql`, {
     method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ query })
   });
   if (!data.data?.stopPlace) throw new Error(data.errors?.[0]?.message ?? 'Unknown stop');
   return data.data.stopPlace.estimatedCalls.map(call => ({
+    // The same departure keeps this name when it is delayed.
+    id: `${call.serviceJourney.id} ${call.aimedDepartureTime}`,
     at: new Date(call.expectedDepartureTime), live: call.realtime, cancelled: call.cancellation,
     to: call.destinationDisplay?.frontText ?? '', line: call.serviceJourney.line.publicCode ?? '',
     mode: call.serviceJourney.line.transportMode

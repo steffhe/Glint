@@ -1,6 +1,6 @@
 import { Talk } from './talk.js';
 import { Pager } from './pager.js';
-import { Clock } from './clock.js';
+import { Clock, hour } from './clock.js';
 import { Calendar } from './calendar.js';
 import { Timer } from './timer.js';
 import { Today } from './today.js';
@@ -9,6 +9,7 @@ import { Shortcuts } from './shortcuts.js';
 import { GitHub } from './github.js';
 import { YouTube } from './youtube.js';
 import { voice } from './voice.js';
+import { Alerts } from './alerts.js';
 
 const $ = id => document.getElementById(id);
 const choices = [...document.querySelectorAll('[data-mood]')];
@@ -16,7 +17,7 @@ const touch = $('touch');
 const exit = $('exit');
 const loading = $('loading');
 const preference = matchMedia('(prefers-reduced-motion: reduce)');
-let reduced = preference.matches, bare = false, api, frame, last, exitTimer, pager, clock, nightClock, calendar, timer, today, player, github, youtube, actions;
+let reduced = preference.matches, bare = false, api, frame, last, exitTimer, pager, clock, nightClock, calendar, timer, today, player, github, youtube, actions, alerts;
 
 function options() {
   api.Options(reduced);
@@ -37,7 +38,7 @@ const hints = [$('hint').textContent, 'Swipe up for the calendar · Down for a t
 // The line at the bottom belongs to the open page until something more urgent needs it.
 function say(message, problem) {
   const empty = pager.page === music && !player.source || pager.page === code && !github.data || pager.page === video && !youtube.videos.length;
-  $('hint').textContent = message || (pager.page === video && youtube.found?.length ? 'Hold a video to save it' : empty ? 'Swipe for more' : hints[pager.page]);
+  $('hint').textContent = message || (pager.page === todayPage && today.choosable ? 'Tap a departure to hear when to leave' : pager.page === video && youtube.found?.length ? 'Hold a video to save it' : empty ? 'Swipe for more' : hints[pager.page]);
   $('hint').classList.toggle('resting', !message);
   $('hint').classList.toggle('problem', Boolean(problem));
 }
@@ -483,16 +484,119 @@ function open(name, inside) {
   if (away) inner.jump();
 }
 
+// What Glint tells you by itself. It stays until you tap it or it is over.
+const notice = $('notice').querySelector('button');
+const around = 20000;  // How long it covers a view that isn't the face.
+let noticed = 0, touched = -Infinity, reaction, reactUntil = 0;
+
+function showNotice(alert) {
+  const hidden = notice.hidden;
+  notice.hidden = !alert || night && alert.kind === 'build' || pager.page !== 0 && performance.now() > noticed + around;
+  if (!alert) return;
+  notice.dataset.kind = alert.kind;
+  notice.querySelector('b').textContent = alert.title;
+  notice.querySelector('span').textContent = alert.text;
+  if (hidden && !notice.hidden && !reduced)
+    notice.animate([{ transform: 'translateY(-130%) scale(.5,1.3)' }, { transform: 'none' }], { duration: 650, easing: 'cubic-bezier(.3,1.5,.5,1)' });
+}
+
+// A new alert. Returns false when Glint has to try again later.
+let rung;
+function alertUp(alert) {
+  const { kind } = alert, name = alert.keys.join();
+  const sad = kind === 'build' || kind === 'cancelled';
+  // A failed build can wait until morning, and it makes no sound.
+  if (kind === 'build' && night) return false;
+  if (kind !== 'build' && rung !== name) {
+    rung = name;
+    // Glint would hear itself.
+    if (!talk?.voice && !mic) timer.ring(1);
+  }
+  if (document.hidden) return false;
+  noticed = performance.now();
+  if (youtube.playing) say(`${alert.title} · ${alert.text}`);
+  // Don't pull you away from what you are doing. The notice is enough then.
+  const busy = talk || resting || youtube.playing || performance.now() - touched < 8000
+    || document.querySelector('dialog[open]') || document.activeElement.matches('input:not([type=range])');
+  if (!busy) {
+    nightOff();
+    reaction = sad ? 'Classic' : 'Surprised';
+    reactUntil = performance.now() + (sad ? 14000 : 5000);
+    act(reaction);
+    if (sad) api.Feel('Sad');
+  }
+  showNotice(alert);
+}
+
+function checkAlerts() {
+  if (alertsOn()) alerts.check();
+  const { current } = alerts;
+  showNotice(current);
+  // Awake for as long as there is something to be on time for.
+  if (current && current.kind !== 'build' && !night) api.Stir();
+  if (!reaction) return;
+  if ($('status').textContent !== reaction || talk) reaction = null;
+  else if (performance.now() > reactUntil) {
+    if (reaction === 'Surprised') api.Select('Classic');
+    reaction = null;
+  } else if (reaction === 'Classic') api.Feel('Sad');
+}
+
+// Repeating events take a while to go through, so not on every check.
+let soon = [], soonUntil = 0;
+function upcoming(now) {
+  if (now > soonUntil) {
+    // A meeting that just began still counts.
+    soon = calendar.events.between(new Date(now - 60000), new Date(now + 15 * 60000));
+    soonUntil = now + 30000;
+  }
+  return soon;
+}
+
+const alertsOn = () => $('bell').getAttribute('aria-pressed') === 'true';
+function showAlerts(on) {
+  localStorage.setItem('glint-alerts', on ? 'on' : 'off');
+  $('bell').setAttribute('aria-pressed', String(on));
+  $('bell').title = `${on ? 'Glint speaks up by itself' : 'Glint stays quiet'} (B)`;
+  calendar.watched = github.watched = on;
+  if (!on) alerts.current = null;
+  checkAlerts();
+}
+
+// Opens what the alert is about.
+function openNotice() {
+  const { kind } = alerts.current, trains = today.going?.trains;
+  alerts.dismiss();
+  if (kind === 'meeting') {
+    calendar.today();
+    open('clock', 3);
+  } else if (kind === 'build') open('github', 1);
+  else {
+    open('today', trains ? 0 : 2);
+    if (kind !== 'soon') today.go(null);
+  }
+}
+
 function connect() {
   clock = new Clock($('time'));
   nightClock = new Clock($('night'));
   timer = new Timer($('timer'), { onDone: timeUp });
   calendar = new Calendar($('clock'), $('events'), $('stage'), {
     server: voiceServer, enabled: () => pager?.page === clockPage, onNote: note,
-    onChange: () => today?.show()
+    onChange: () => {
+      soonUntil = 0;
+      today?.show();
+    }
   });
   today = new Today($('today'), $('stage'), {
-    stopDialog: $('stops'), todoDialog: $('todo'), next: () => calendar.next(), onNote: note,
+    stopDialog: $('stops'), todoDialog: $('todo'), goDialog: $('go'), next: () => calendar.next(), onNote: note,
+    onGoing: () => {
+      const { at, walk } = today.going;
+      timer.prepare();
+      showAlerts(true);
+      say(`Glint tells you to leave at ${hour.format(at - walk * 60000)}`);
+      noted = true;
+    },
     enabled: () => pager?.page === todayPage
   });
   new Shortcuts($('shortcuts'), $('shortcut'));
@@ -535,6 +639,7 @@ function connect() {
       player.tick();
       if ($('hint').classList.contains('resting') || noted) say();
       noted = false;
+      if (alerts) showNotice(alerts.current);
     }
   });
   player = new Player($('player'), $('music'), $('stage'), {
@@ -543,6 +648,20 @@ function connect() {
     onStart: silence,
     onNote: note
   });
+  alerts = new Alerts({
+    onChange: showNotice, onNew: alertUp,
+    read: now => ({ events: upcoming(now), going: today.going, builds: github.data?.builds ?? null })
+  });
+  notice.onclick = openNotice;
+  $('bell').onclick = () => {
+    showAlerts(!alertsOn());
+    if (alertsOn()) timer.prepare();
+    say(alertsOn() ? 'Glint tells you about meetings, builds and when to leave' : 'Glint stays quiet');
+    noted = true;
+  };
+  for (const kind of ['pointerdown', 'keydown']) document.addEventListener(kind, () => touched = performance.now(), true);
+  showAlerts(localStorage.getItem('glint-alerts') !== 'off');
+  setInterval(checkAlerts, 1000);
   actions = voice({ go: open, timer, calendar, today, youtube, github });
   if (new URLSearchParams(location.search).has('state')) pager.go(music);
   player.returned();
@@ -665,6 +784,7 @@ function connect() {
     else if (key === 'f') faceOnly(!bare || canFill && !document.fullscreenElement);
     else if (key === 'w') faceOnly(!bare, false);
     else if (key === 'n') nightOn();
+    else if (key === 'b') $('bell').click();
     else if (key === 'escape') youtube.playing ? youtube.close() : writing() ? write(false) : bare ? faceOnly(false) : act('Classic');
     else return;
     e.preventDefault();

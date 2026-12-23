@@ -186,6 +186,8 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 .job span:nth-of-type(2){font-weight:600;color:var(--state)}
 .job:is([data-state=success],[data-state=approved]){--state:#b9e6a1}.job:is([data-state=failure],[data-state=changes]){--state:#ff8fb0}.job:is([data-state=running],[data-state=review]){--state:var(--gold)}
 .call{display:flex;align-items:center;gap:calc(2*var(--u));width:calc(70*var(--u));font-size:max(12px,calc(3.4*var(--u)));line-height:1.3;white-space:nowrap}
+button.call{min-height:max(30px,calc(7.4*var(--u)))!important;justify-content:flex-start;background:none;border:0;color:inherit;font-weight:500;text-align:left}
+.call[aria-pressed=true]{box-shadow:0 0 0 calc(1.2*var(--u)) #20374a;background:#20374a}
 .call b{flex:none;min-width:calc(9*var(--u));padding:calc(.5*var(--u)) calc(1.2*var(--u));border-radius:calc(2*var(--u));background:#ff8fb0;color:var(--ink);text-align:center;font-size:.9em}
 .call [data-mode=metro]{background:var(--gold)}.call [data-mode=tram]{background:var(--sky)}.call [data-mode=rail]{background:#b9e6a1}.call [data-mode=water]{background:#8fb8ff}
 .call span:nth-of-type(1){flex:1;overflow:hidden;text-overflow:ellipsis}
@@ -228,6 +230,20 @@ body:is(.writing,.leaving) #write{display:flex;width:min(680px,100%)}
 #write button{flex:none;width:48px;height:48px;padding:0}
 .writing :is(.choices,#status,#demo,#chase,#mic,#pen,#subtitles),.talking :is(#demo,#chase,#mic){display:none}
 #subtitles[aria-pressed=true]{color:var(--sky)}
+/* What Glint tells you by itself. */
+#notice{position:absolute;z-index:1;inset:8px 12px auto;display:flex;justify-content:center;pointer-events:none}
+#notice button{min-width:0;max-width:min(520px,100%);height:44px;gap:10px;padding:0 18px;border-radius:99px;font-size:16px;color:#f0f6ff;pointer-events:auto;--dot:var(--gold)}
+#notice i{flex:none;width:11px;height:11px;border-radius:50%;background:var(--dot)}
+#notice b{flex:none;color:var(--dot)}
+#notice span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#notice :is([data-kind=build],[data-kind=cancelled]){--dot:#ff8fb0}
+.bare #notice{top:max(64px,calc(env(safe-area-inset-top) + 52px))}
+@media(min-width:760px){.bare #notice{top:max(12px,env(safe-area-inset-top));padding-inline:150px}}
+.watching #notice{display:none}
+#go button{padding:0 12px;white-space:nowrap}
+#bell{padding:0;width:44px}
+#bell[aria-pressed=true] .off{display:none}
+#bell[aria-pressed=false]{color:#9caec3}
 /* Night: only a sleeping face and the time, both dim. */
 #dim{padding:0;width:44px}
 .tiles{display:grid;grid-template-columns:repeat(2,calc(33*var(--u)));justify-content:center;gap:var(--gap)}

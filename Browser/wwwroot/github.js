@@ -19,6 +19,7 @@ const make = (tag, className = '', text = '') => Object.assign(document.createEl
 // asks GitHub, because it keeps the token.
 export class GitHub {
   shown = false;
+  watched = false;  // Glint tells you when a build fails.
   data = null;
   askAt = 0;
 
@@ -37,9 +38,9 @@ export class GitHub {
 
   home() { this.pager.use(this.pager.pages, this.pager.dots, 0); }
 
-  // Ask only while you look: every two minutes, or every minute while something builds.
+  // Ask only while you look or Glint watches the builds: every two minutes, or every minute while something builds.
   look() {
-    if (!this.server || !this.shown || document.hidden || this.asking || Date.now() < this.askAt) return;
+    if (!this.server || !(this.shown || this.watched) || document.hidden || this.asking || Date.now() < this.askAt) return;
     // The passcode may be there for Talk alone, so the first time is up to you.
     const passcode = localStorage.getItem('glint-github') && localStorage.getItem('glint-passcode');
     if (passcode) this.ask(passcode);
@@ -83,7 +84,8 @@ export class GitHub {
       this.data = null;
     }
     this.draw();
-    this.onNote(problem && (problems[problem] ?? problems.server));
+    // What Glint does out of sight doesn't disturb you.
+    if (this.shown) this.onNote(problem && (problems[problem] ?? problems.server));
     return problem;
   }
 
