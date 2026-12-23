@@ -8,18 +8,19 @@ Glint animates a face and can react to your voice in the browser. With the optio
 
 ## Browser controls
 
-Tap the face to celebrate or wake Glint. Drag to guide the eyes, and swipe sideways for [widgets](#widgets). Choose an expression, play the demo or try **Chase sparkle**. **Face only** fills the screen where supported or hides the controls in the current tab. Tap to reveal the exit button, double-tap or press Escape to return. Motion starts off when your device requests reduced motion.
+Tap the face to celebrate or wake Glint. Drag to guide the eyes, and swipe sideways for [widgets](#widgets). Choose an expression, play the demo or try **Chase sparkle**. **Face only** hides the controls and fills the window, and **Full screen** fills the whole screen where the browser supports it. On a phone they are the two icons at the top right. The W and F keys do the same. Tap to reveal the exit button, double-tap or press Escape to return. Motion starts off when your device requests reduced motion.
 
 Turn on **Mic** (or press V) and talk. Glint listens while you speak, the waves beside its eyes follow your volume, and speech wakes it from sleep. The page only measures loudness. Audio is never recorded and never leaves your device. The microphone starts off and turns off when you hide the tab. With motion off, Glint still switches to listening but the waves stay still.
 
 ### Widgets
 
-Swipe left or right on the visor to go around Glint's face, a clock, Today, music, shortcuts and GitHub. The dots below the visor and the arrow keys do the same. Choosing an expression or starting **Talk** brings the face back.
+Swipe left or right on the face to go around a clock, Today, music, YouTube, shortcuts and GitHub. The dots below it and the arrow keys do the same. Choosing an expression or starting **Talk** brings the face back.
 
 - **Clock** follows your device's time zone and language, and always shows 24-hour time. Swipe up for a calendar with today marked, and use its arrows to see other months. Below it are [your own events](#your-calendars). Tap a day to list what comes from then on.
 - **Timer** is above the clock. Swipe down, set the minutes and tap the drop to start or pause it. It empties as time runs out, and then Glint looks surprised and rings. Keep the page open, because a phone may not ring from a closed page or with the screen off.
 - **Today** shows the weather, your next event and a to-do list. Tap a to-do to tick it off. The list is saved in your browser. Swipe up for departures from your stop in Norway, which you choose by tapping the weather. Swipe down for trains from another station. Its list shows only trains, so buses that replace them are left out.
 - **Music** controls [Spotify](#spotify), or plays audio files you choose from your device. The files are never uploaded, and you choose them again after a reload. Swipe down for volume, shuffle and repeat, and swipe up for your playlists or files. The up and down arrow keys work too, here and on the clock.
+- **YouTube** plays videos and playlists you save by pasting their links. Hold one to change or remove it. The list is saved in your browser. YouTube's own player opens as a plain rectangle, because [its rules](https://developers.google.com/youtube/terms/required-minimum-functionality) don't allow anything to cover it, and it may show ads. Some owners don't allow their videos outside YouTube, so there is a link to open them there. Music pauses when a video starts.
 - **Shortcuts** holds up to six web links, saved in your browser. Hold one, or right-click it, to change or remove it.
 - **GitHub** shows [your contributions](#your-github). Swipe up for the latest builds and for open pull requests, and tap one to open it.
 
@@ -101,7 +102,7 @@ Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), th
 dotnet run --project Glint.Simulator.csproj
 ```
 
-Try **Play demo** to see a 9.5-second conversation. Move the pointer over the visor to guide the eyes. Tap to celebrate, or select **Sleep** and tap to wake Glint. While idle, Glint follows a wandering sparkle and winks. Moving the pointer takes priority. After two minutes without input in Classic, Glint falls asleep.
+Try **Play demo** to see a 9.5-second conversation. Move the pointer over the face to guide the eyes. Tap to celebrate, or select **Sleep** and tap to wake Glint. While idle, Glint follows a wandering sparkle and winks. Moving the pointer takes priority. After two minutes without input in Classic, Glint falls asleep.
 
 | Action | Shortcut |
 | --- | --- |
@@ -115,13 +116,13 @@ Try **Play demo** to see a 9.5-second conversation. Move the pointer over the vi
 
 ## Design
 
-[Capshots Classic](https://github.com/steffhe/Capshots/blob/main/Assets/Scripts/Core/FaceDesigns.cs) has two solid oval eyes and no resting mouth. Glint keeps their 2:3 proportions, separation and limited gaze on a dark elliptical visor. A win turns the eyes into soft arches with a grin and four-point glints. A surprised wake-up shows wide eyes with pupils. Listening tilts the head and sends sound waves out beside the eyes, thinking narrows one eye under a rising thought, speaking opens a mouth in syllables, and sleep closes the lids with drifting z's.
+[Capshots Classic](https://github.com/steffhe/Capshots/blob/main/Assets/Scripts/Core/FaceDesigns.cs) has two solid oval eyes and no resting mouth. Glint keeps their 2:3 proportions, separation and limited gaze, and fills a dark screen without an outline. A win turns the eyes into soft arches with a grin and four-point glints. A surprised wake-up shows wide eyes with pupils. Listening tilts the head and sends sound waves out beside the eyes, thinking narrows one eye under a rising thought, speaking opens a mouth in syllables, and sleep closes the lids with drifting z's.
 
 Every movement runs on springs. Eyes and mouth are each one soft outline that morphs between expressions, stretches along fast glances and wobbles as it settles. The eye behind the glance and the mouth catch up a moment later.
 
 ## Development
 
-The simulator uses C# and Avalonia. `Companion.cs` owns the state and timing, `Expression.cs` runs the gaze and pose springs, `Face.cs` renders the visor and `Program.cs` wires up the desktop controls. The deterministic checks in `Checks.cs` run without opening a window. A nonzero exit code indicates failure.
+The simulator uses C# and Avalonia. `Companion.cs` owns the state and timing, `Expression.cs` runs the gaze and pose springs, `Face.cs` renders the face and `Program.cs` wires up the desktop controls. The deterministic checks in `Checks.cs` run without opening a window. A nonzero exit code indicates failure.
 
 ```sh
 dotnet build -c Release

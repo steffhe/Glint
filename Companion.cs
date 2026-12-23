@@ -194,7 +194,7 @@ internal sealed class Companion
         Revision++;
     }
 
-    // Mapping from the Capshots Classic face plane into a flat visor.
+    // Mapping from the Capshots Classic face plane into a flat plane.
     // Screen radii .88 and .506, centre Y -.14, features scaled by 1.1.
     public const double VisorX = 880, VisorY = 506;
     public const double EyeX = 264, EyeY = -88, RadiusX = 110, RadiusY = 165;

@@ -19,6 +19,21 @@ function address(text) {
   }
 }
 
+// Android and the mouse's right button send contextmenu. iPhone needs the timer.
+export function onHold(button, action) {
+  let hold, from;
+  const run = () => { clearTimeout(hold); action(); };
+  button.oncontextmenu = e => { e.preventDefault(); run(); };
+  button.onpointerdown = e => {
+    from = [e.clientX, e.clientY];
+    if (e.pointerType !== 'mouse') hold = setTimeout(run, 550);
+  };
+  button.onpointerup = button.onpointercancel = button.onpointerleave = () => clearTimeout(hold);
+  button.onpointermove = e => {
+    if (from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 8) clearTimeout(hold);
+  };
+}
+
 export class Shortcuts {
   constructor(root, dialog) {
     this.root = root;
@@ -53,18 +68,7 @@ export class Shortcuts {
   draw() {
     this.root.replaceChildren(...this.links.map((link, index) => {
       const button = this.tile([...link.name][0].toUpperCase(), link.name, () => window.open(link.url, '_blank', 'noopener'));
-      // Android and the mouse's right button send contextmenu. iPhone needs the timer.
-      let hold, from;
-      const edit = () => { clearTimeout(hold); if (!this.dialog.open) this.edit(index); };
-      button.oncontextmenu = e => { e.preventDefault(); edit(); };
-      button.onpointerdown = e => {
-        from = [e.clientX, e.clientY];
-        if (e.pointerType !== 'mouse') hold = setTimeout(edit, 550);
-      };
-      button.onpointerup = button.onpointercancel = button.onpointerleave = () => clearTimeout(hold);
-      button.onpointermove = e => {
-        if (from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 8) clearTimeout(hold);
-      };
+      onHold(button, () => { if (!this.dialog.open) this.edit(index); });
       return button;
     }));
     if (this.links.length < limit) this.root.append(this.tile('+', 'Add', () => this.edit(this.links.length)));

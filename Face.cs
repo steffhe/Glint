@@ -10,7 +10,6 @@ namespace Glint;
 internal sealed class Face : Control
 {
     private static readonly IBrush Glass = Brush("#0A0D14");
-    private static readonly IBrush Rim = Brush("#2A3B50");
     private static readonly IBrush Light = Brush("#A7CBE2");
     private static readonly IBrush Gold = Brush("#FFF0C2");
     private static readonly IBrush Pink = Brush("#FF8FB0");
@@ -19,7 +18,6 @@ internal sealed class Face : Control
     private static readonly Pen Wave = new(Light, 24, lineCap: PenLineCap.Round);
     private static readonly Pen Snore = new(Light, .24, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
     private static readonly Geometry Zed = Geometry.Parse("M -.5,-.6 L .5,-.6 L -.5,.6 L .5,.6");
-    private static readonly Point Origin = new(0, 0);
     private static readonly Geometry Star = Geometry.Parse(
         "M 0,-1 C .13,-.25 .21,-.15 .82,0 C .21,.15 .13,.25 0,1 " +
         "C -.13,.25 -.21,.15 -.82,0 C -.21,-.15 -.13,-.25 0,-1 Z");
@@ -29,9 +27,8 @@ internal sealed class Face : Control
     private bool wasReduced;
     private double last;
     public bool Reduced { get; set; }
-    public bool Bare { get; set; }
 
-    // Moves the features sideways to make room for a widget. At -1 or 1 they are out of view.
+    // Moves the features sideways to make room for a widget. At -1 or 1 they are off the screen.
     private double slide;
     public double Slide
     {
@@ -87,24 +84,13 @@ internal sealed class Face : Control
     {
         base.Render(dc);
         if (Bounds.Width <= 0 || Bounds.Height <= 0) return;
-        dc.FillRectangle(Bare ? Glass : Brushes.Transparent, new Rect(Bounds.Size));
-        double scale = Min(Bounds.Width / 1860, Bounds.Height / 1090);
+        dc.FillRectangle(Glass, new Rect(Bounds.Size));
+        // Room for the features and their sparkles. The rest of the screen is empty.
+        double scale = Min(Bounds.Width / 1300, Bounds.Height / 900);
         using var centered = dc.PushTransform(new Matrix(scale, 0, 0, scale, Bounds.Width / 2, Bounds.Height / 2));
-        if (!Bare)
-        {
-            dc.DrawEllipse(Rim, null, Origin, VisorX + 23, VisorY + 23);
-            dc.DrawEllipse(Glass, null, Origin, VisorX, VisorY);
-        }
-
         if (Abs(slide) >= 1) return;
-        if (slide == 0) Features(dc);
-        else
-        {
-            double span = Bare ? Bounds.Width / scale : 2 * VisorX;
-            using var inside = Bare ? dc.PushClip(new Rect(-span / 2, -Bounds.Height / scale / 2, span, Bounds.Height / scale)) : dc.PushGeometryClip(new EllipseGeometry(new Rect(-VisorX, -VisorY, 2 * VisorX, 2 * VisorY)));
-            using var moved = dc.PushTransform(Matrix.CreateTranslation(slide * span, 0));
-            Features(dc);
-        }
+        using var moved = dc.PushTransform(Matrix.CreateTranslation(slide * Bounds.Width / scale, 0));
+        Features(dc);
     }
 
     private void Features(DrawingContext dc)
