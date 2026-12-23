@@ -35,6 +35,7 @@ export class Player {
   commands = 0;
   volumeSet = 0;
   playlists = null;
+  found = null;  // The songs a search gave. They take the place of the playlists.
   listed = 0;
   files = { shuffle: false, repeat: 'off', order: [] };
 
@@ -46,8 +47,19 @@ export class Player {
       title: find('title'), link: find('link'), seek: find('seek'), time: find('time'),
       toggle: find('toggle'), nextKey: find('next'), backKey: find('back'),
       device: find('device'), volume: find('volume'), shuffleKey: find('shuffle'), repeatKey: find('repeat'),
-      now: root.querySelector('#now'), sound: root.querySelector('#sound'), levels: root.querySelector('.levels')
+      now: root.querySelector('#now'), sound: root.querySelector('#sound'), levels: root.querySelector('.levels'),
+      shelf: root.querySelector('.shelf'), find: root.querySelector('.find')
     });
+    const input = this.find.querySelector('input');
+    this.find.onsubmit = e => {
+      e.preventDefault();
+      input.blur();  // Puts a phone's keyboard away.
+      const text = input.value.trim();
+      if (text) this.search(text);
+      else this.clear();
+    };
+    input.onkeydown = e => { if (e.key === 'Escape') input.blur(); };
+    this.find.querySelector('button').onclick = () => this.clear();
     const files = find('files');
     find('choose').onclick = () => files.click();
     find('connect').onclick = find('change').onclick = () => this.setup();
@@ -89,7 +101,7 @@ export class Player {
     };
     // Volume above the song, and playlists or files below it.
     this.pager = new Pager(stage, {
-      axis: 'y', size: () => root.clientHeight, pages: [this.now], dots: [document.createElement('i')],
+      axis: 'y', screen: this.shelf, size: () => this.shelf.clientHeight, pages: [this.now], dots: [document.createElement('i')],
       enabled: () => this.shown
     });
     if (this.spotify.connected) this.source = 'spotify';
@@ -138,6 +150,7 @@ export class Player {
   use(source) {
     if (source !== 'files') this.audio.pause();
     this.source = source;
+    this.found = this.turn = null;
     this.nextPoll = this.listed = 0;
     this.arrange();
     this.onNote();
@@ -261,18 +274,20 @@ export class Player {
   // Lines up the pages above and below the song.
   arrange() {
     this.root.querySelectorAll('.list').forEach(list => list.remove());
-    const lists = this.source === 'spotify' ? this.playlistPages()
+    const lists = this.source === 'spotify' ? this.found ? this.foundPages() : this.playlistPages()
       : this.source === 'files' ? this.pagesOf(this.tracks.slice(0, longest).map((file, index) => ({
         name: file.name.replace(/\.[^.]+$/, ''), action: () => { this.open(index); this.home(true); }
       }))) : [];
-    this.levels.before(...lists);
-    // The playlists can arrive while you are already looking at their page.
-    const page = this.pager.pages.length > 1 ? Math.min(this.pager.page, lists.length + 1) : 1;
+    this.shelf.append(...lists);
+    this.find.hidden = this.source !== 'spotify';
+    this.find.querySelector('button').hidden = !this.found;
     this.sound.hidden = !this.source;
     const pages = this.source ? [this.sound, this.now, ...lists] : [this.now];
     const dots = pages.map(() => document.createElement('i'));
     this.levels.replaceChildren(...this.source ? dots : []);
-    this.pager.use(pages, dots, this.source ? page : 0);
+    // A list can arrive while you are already looking at its page, or on the way there.
+    if (this.source && this.pager.pages.length > 1) this.pager.swap(pages, dots);
+    else this.pager.use(pages, dots, this.source ? 1 : 0);
   }
 
   playlistPages() {
@@ -283,10 +298,49 @@ export class Player {
     return this.pagesOf(this.playlists.map(list => ({ name: list.name, action: () => this.start(list) })));
   }
 
-  pagesOf(items) {
+  foundPages() {
+    if (this.turn) return [this.listPage('Searching…')];
+    if (!this.found.length) return [this.listPage('Nothing found')];
+    return this.pagesOf(this.found.map(song => ({ name: song.name, detail: song.artist, action: () => this.pick(song) })), 'Songs');
+  }
+
+  async search(text) {
+    const turn = this.turn = {};
+    this.found = [];
+    this.query = text;
+    this.arrange();
+    this.pager.go(this.pager.pages.indexOf(this.now) + 1);
+    try {
+      const found = await this.spotify.search(text);
+      if (turn !== this.turn) return;
+      this.found = found;
+      this.onNote();
+    } catch (error) {
+      if (turn !== this.turn) return;
+      this.found = null;
+      this.report(error);
+    }
+    this.turn = null;
+    if (this.source === 'spotify') this.arrange();
+  }
+
+  clear() {
+    this.find.querySelector('input').value = '';
+    this.turn = this.found = null;
+    this.home(true);
+    this.arrange();
+  }
+
+  pick(song) {
+    this.onStart();
+    this.home(true);
+    this.command('song', null, song);
+  }
+
+  pagesOf(items, title = this.source === 'spotify' ? 'Shuffle a playlist' : 'Your files') {
     const pages = [];
     for (let i = 0; i < items.length; i += perPage)
-      pages.push(this.listPage(this.source === 'spotify' ? 'Shuffle a playlist' : 'Your files', ...items.slice(i, i + perPage)));
+      pages.push(this.listPage(title, ...items.slice(i, i + perPage)));
     return pages;
   }
 
@@ -298,14 +352,20 @@ export class Player {
     if (this.source === 'spotify') {
       const link = this.link.cloneNode(true);
       link.removeAttribute('data-player');
-      link.href = 'https://open.spotify.com/collection/playlists';
+      link.href = this.found ? `https://open.spotify.com/search/${encodeURIComponent(this.query)}` : 'https://open.spotify.com/collection/playlists';
       heading.append(link);
     }
     heading.append(title);
-    const buttons = items.map(({ name, action }) => {
+    const buttons = items.map(({ name, detail, action }) => {
       const button = document.createElement('button'), label = document.createElement('span');
       label.textContent = button.title = name;
       button.append(label);
+      if (detail) {
+        const more = document.createElement('small');
+        more.textContent = detail;
+        button.title += ` · ${detail}`;
+        button.append(more);
+      }
       button.onclick = action;
       return button;
     });
@@ -403,7 +463,7 @@ export class Player {
   report(error) {
     console.warn('Spotify', error.code ?? error);
     if (!this.spotify.connected && this.source === 'spotify') {
-      this.track = this.playlists = null;
+      this.track = this.playlists = this.found = this.turn = null;
       this.source = this.tracks.length ? 'files' : null;
       this.arrange();
     }
