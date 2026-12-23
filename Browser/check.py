@@ -11,7 +11,7 @@ import time
 import wave
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
-from playwright.sync_api import sync_playwright, expect
+from playwright.sync_api import sync_playwright, expect, TimeoutError as Late
 
 base = os.getenv("GLINT_URL", "http://127.0.0.1:8028/Glint/")
 Path("screens").mkdir(exist_ok=True)
@@ -202,6 +202,7 @@ class FakeSpotify:
 
     def __init__(self, page):
         self.calls, self.tokens, self.track, self.playing, self.fail = [], 0, 1, True, None
+        self.asked = None
         self.shuffle, self.repeat, self.volume, self.started = False, "off", 40, None
         self.scope = "user-read-playback-state user-modify-playback-state"
         page.route("https://accounts.spotify.com/authorize?**", self.authorize)
@@ -300,7 +301,13 @@ def spotify(page, name, press):
     press("#music [value=connect]")
     expect(page.locator("#music")).to_be_visible()
     page.locator("#music [name=app]").fill(fake.app)
-    press("#music [value=connect]")
+    try:
+        press("#music [value=connect]")
+    except Late:
+        # This tap leaves the page, and on GitHub it sometimes never reports back. It counts only if the login was opened.
+        print(name, "tap on Connect Spotify never reported back, login opened:", bool(fake.asked), "at", page.url)
+        if not fake.asked:
+            raise
     expect(title).to_have_text("Spotify song 1", timeout=60000)
     assert page.url == base, page.url
     expect(page.locator('#pages [aria-label="Music"]')).to_have_attribute("aria-current", "true")
