@@ -79,29 +79,35 @@
             <div class="levels" aria-hidden="true"></div>
           </section>
           <section class="widget" id="player" aria-label="Music">
-            <div class="panel" id="sound" role="group" aria-label="Volume and order">
-              <p data-player="device"></p>
-              <div class="volume"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path d="M17 9q2.5 3 0 6M20 6.5q4 5.5 0 11"/></svg><input class="line" data-player="volume" type="range" min="0" max="1" step=".01" value="1" aria-label="Volume"></div>
-              <div class="keys">
-                <button data-player="shuffle" aria-label="Shuffle"><svg viewBox="0 0 24 24"><path d="M3 7h3c6 0 6 10 12 10h3M3 17h3c2.5 0 4-1.7 5-3.5M13.5 10C14.5 8.3 16 7 18 7h3M18.5 4.5L21 7l-2.5 2.5M18.5 14.5L21 17l-2.5 2.5"/></svg></button>
-                <button data-player="repeat" aria-label="Repeat"><svg viewBox="0 0 24 24"><path d="M4 11V9a3 3 0 0 1 3-3h13M17 3l3 3-3 3M20 13v2a3 3 0 0 1-3 3H4M7 21l-3-3 3-3"/></svg><b hidden>1</b></button>
+            <form class="find" role="search">
+              <label><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></svg><input type="search" enterkeyhint="search" maxlength="100" autocomplete="off" placeholder="Search Spotify" aria-label="Search Spotify"></label>
+              <button type="button" aria-label="Clear the search">Clear</button>
+            </form>
+            <div class="shelf">
+              <div class="panel" id="sound" role="group" aria-label="Volume and order">
+                <p data-player="device"></p>
+                <div class="volume"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path d="M17 9q2.5 3 0 6M20 6.5q4 5.5 0 11"/></svg><input class="line" data-player="volume" type="range" min="0" max="1" step=".01" value="1" aria-label="Volume"></div>
+                <div class="keys">
+                  <button data-player="shuffle" aria-label="Shuffle"><svg viewBox="0 0 24 24"><path d="M3 7h3c6 0 6 10 12 10h3M3 17h3c2.5 0 4-1.7 5-3.5M13.5 10C14.5 8.3 16 7 18 7h3M18.5 4.5L21 7l-2.5 2.5M18.5 14.5L21 17l-2.5 2.5"/></svg></button>
+                  <button data-player="repeat" aria-label="Repeat"><svg viewBox="0 0 24 24"><path d="M4 11V9a3 3 0 0 1 3-3h13M17 3l3 3-3 3M20 13v2a3 3 0 0 1-3 3H4M7 21l-3-3 3-3"/></svg><b hidden>1</b></button>
+                </div>
               </div>
-            </div>
-            <div class="panel" id="now">
-              <p>What should we listen to?</p>
-              <div class="sources">
-                <button data-player="connect" class="primary">Connect Spotify</button>
-                <button data-player="choose">Choose files</button>
-              </div>
-              <div class="track">
-                <a data-player="link" target="_blank" rel="noopener" draggable="false" aria-label="Open in Spotify"><svg><use href="#spotify"/></svg></a>
-                <button data-player="change" title="Change what plays"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"/></svg><span data-player="title"></span></button>
-              </div>
-              <div class="seek"><input class="line" data-player="seek" type="range" min="0" max="1" step="any" value="0" aria-label="Position"><span data-player="time"></span></div>
-              <div class="keys">
-                <button data-player="back" aria-label="Previous song"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M19 5v14L8 12zM5 5v14"/></svg></button>
-                <button data-player="toggle" class="primary"><svg viewBox="0 0 24 24"><path fill="currentColor"/></svg></button>
-                <button data-player="next" aria-label="Next song"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M5 5v14l11-7zM19 5v14"/></svg></button>
+              <div class="panel" id="now">
+                <p>What should we listen to?</p>
+                <div class="sources">
+                  <button data-player="connect" class="primary">Connect Spotify</button>
+                  <button data-player="choose">Choose files</button>
+                </div>
+                <div class="track">
+                  <a data-player="link" target="_blank" rel="noopener" draggable="false" aria-label="Open in Spotify"><svg><use href="#spotify"/></svg></a>
+                  <button data-player="change" title="Change what plays"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"/></svg><span data-player="title"></span></button>
+                </div>
+                <div class="seek"><input class="line" data-player="seek" type="range" min="0" max="1" step="any" value="0" aria-label="Position"><span data-player="time"></span></div>
+                <div class="keys">
+                  <button data-player="back" aria-label="Previous song"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M19 5v14L8 12zM5 5v14"/></svg></button>
+                  <button data-player="toggle" class="primary"><svg viewBox="0 0 24 24"><path fill="currentColor"/></svg></button>
+                  <button data-player="next" aria-label="Next song"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M5 5v14l11-7zM19 5v14"/></svg></button>
+                </div>
               </div>
             </div>
             <div class="levels" aria-hidden="true"></div>
