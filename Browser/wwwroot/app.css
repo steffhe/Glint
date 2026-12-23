@@ -36,21 +36,34 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 .widget>:not(.panel),.panel>*{translate:calc(var(--x)*var(--trail,0)*var(--u)) calc(var(--y,0)*var(--trail,0)*var(--u))}
 :is(.widget,.panel)>:nth-child(2){--trail:14}
 :is(.widget,.panel)>:nth-child(n+3){--trail:28}
-#player>*,.panel>:first-child{--trail:0}
+:is(#clock,#player)>*,.panel>:first-child{--trail:0}
 #now>.track{--trail:0}
 #now>.seek{--trail:14}
 #shortcuts>*{--trail:0}
 #shortcuts>:nth-child(n+4){--trail:16}
 .widget p{margin:0;max-width:calc(66*var(--u));overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:max(14px,calc(4.4*var(--u)));color:#d5e3f6}
 .widget button{padding:0;touch-action:pan-y}
-#clock svg{width:calc(62*var(--u));height:auto;overflow:visible;stroke:#a7cbe2;stroke-width:13}
-#clock circle{fill:var(--gold);stroke:none}
-#clock p{color:var(--gold)}
-#player,#player button,#player a{touch-action:none}
+#time{gap:calc(2.5*var(--u))}
+#time svg{width:calc(62*var(--u));height:auto;overflow:visible;stroke:#a7cbe2;stroke-width:13}
+#time circle{fill:var(--gold);stroke:none}
+#time p{color:var(--gold)}
+/* Every day is placed by its column and row, so a new month moves the numbers instead of replacing them. */
+#calendar{--column-size:calc(7.4*var(--u));--row-size:calc(5.6*var(--u));gap:calc(.8*var(--u))}
+#calendar h3{margin:0;font-size:max(13px,calc(3.8*var(--u)));line-height:1.2;color:var(--gold)}
+.week{display:grid;grid-template-columns:repeat(7,var(--column-size));text-align:center;font-size:max(10px,calc(2.6*var(--u)));line-height:1.4;color:#9caec3}
+.month{position:relative;width:calc(7*var(--column-size));height:calc(var(--rows)*var(--row-size))}
+.month>*{position:absolute;inset:0 auto auto 0;display:grid;place-items:center;width:var(--column-size);height:var(--row-size);translate:calc(var(--column)*var(--column-size)) calc(var(--row)*var(--row-size));font-size:max(11px,calc(3.5*var(--u)));line-height:1;font-variant-numeric:tabular-nums}
+.month b::before{content:"";width:calc(5.6*var(--u));height:calc(5.6*var(--u));border-radius:50%;background:var(--gold)}
+.month [aria-current]{color:var(--ink);font-weight:700}
+#calendar button{position:absolute;top:50%;left:calc(14.4*var(--u));width:max(44px,calc(9*var(--u)));height:max(44px,calc(9*var(--u)));border-radius:50%;transform:translate(-50%,-50%)}
+#calendar button:last-child{left:calc(85.6*var(--u))}
+.bare #calendar button{left:calc(50% - 35.6*var(--u))}
+.bare #calendar button:last-child{left:calc(50% + 35.6*var(--u))}
+:is(#clock,#player),:is(#clock,#player) :is(button,a){touch-action:none}
 .panel{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:max(4px,calc(2*var(--u)));transform:translateY(calc(var(--y)*100%))}
 #player:not([data-source=""]) #now>:is(p,.sources),#player[data-source=""] #now>:is(.track,.seek,.keys){display:none}
-#levels{position:absolute;right:calc(3.5*var(--u));top:50%;transform:translateY(-50%);display:grid;gap:5px;justify-items:center;translate:none}
-#levels i{--near:0;width:6px;height:calc(6px + 10px*var(--near));border-radius:6px;background:color-mix(in srgb,var(--sky) calc(100%*var(--near)),#3a4d66)}
+.levels{position:absolute;right:calc(3.5*var(--u));top:50%;transform:translateY(-50%);display:grid;gap:5px;justify-items:center;translate:none}
+.levels i{--near:0;width:6px;height:calc(6px + 10px*var(--near));border-radius:6px;background:color-mix(in srgb,var(--sky) calc(100%*var(--near)),#3a4d66)}
 .volume{display:flex;align-items:center;gap:10px;width:calc(66*var(--u))}
 .volume svg{flex:none;width:24px;height:24px;color:#9caec3}
 .keys b{position:absolute;font-size:9px}
@@ -60,7 +73,6 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 .list h3 svg{width:22px;height:22px}
 .list div{display:grid;grid-template-columns:repeat(2,calc(33*var(--u)));gap:max(6px,calc(1.8*var(--u)))}
 .list div button{height:max(44px,calc(11*var(--u)));min-width:0;padding:0 8px;border-radius:calc(5*var(--u));font-size:max(12px,calc(2.7*var(--u)));line-height:1.15}
-.list div span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
 .list .single{grid-template-columns:calc(40*var(--u))}
 .keys button{position:relative}
 .sources,.track{display:flex;align-items:center;justify-content:center;gap:8px}
@@ -95,11 +107,13 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 .line:disabled::-moz-range-thumb{visibility:hidden}
 .line:focus-visible{outline:3px solid var(--gold);border-radius:12px}
 #shortcuts{display:grid;align-items:stretch;grid-template-columns:repeat(3,calc(20*var(--u)));grid-auto-rows:calc(18*var(--u));place-content:center;gap:calc(2.4*var(--u))}
-#shortcuts button{min-height:0;flex-direction:column;gap:calc(.8*var(--u));border-radius:calc(5*var(--u));font-size:max(11px,calc(2.7*var(--u)));overflow:hidden}
+#shortcuts button{min-height:0;flex-direction:column;gap:calc(.8*var(--u));border-radius:calc(5*var(--u));font-size:max(11px,calc(2.7*var(--u)));line-height:1.15;overflow:hidden}
+#shortcuts span,.list div span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+#shortcuts span{max-width:100%;padding:0 calc(1.2*var(--u))}
 #shortcuts b{display:grid;place-items:center;width:calc(8.4*var(--u));height:calc(8.4*var(--u));border-radius:50%;background:var(--tint,#a7cbe2);color:var(--ink);font-size:calc(5*var(--u));line-height:1}
 #shortcuts button:nth-child(3n+2){--tint:var(--gold)}
 #shortcuts button:nth-child(3n){--tint:#ff8fb0}
-@media(prefers-reduced-motion:no-preference){.widget button{transition:scale .45s cubic-bezier(.3,2.4,.5,1)}.widget button:active{scale:1.06 .9}}
+@media(prefers-reduced-motion:no-preference){.month{transition:height .6s cubic-bezier(.3,1.5,.5,1)}.month>*{transition:translate .6s cubic-bezier(.3,1.5,.5,1) calc(var(--day,0)*6ms),scale .45s cubic-bezier(.3,1.7,.5,1)}.widget button{transition:scale .45s cubic-bezier(.3,2.4,.5,1)}.widget button:active{scale:1.06 .9}}
 #pages{display:flex;justify-content:center}
 #pages button{--near:0;min-height:0;width:44px;height:24px;padding:0;background:none;border:0}
 #pages button::before{content:"";width:calc(9px + 19px*var(--near));height:9px;border-radius:9px;background:color-mix(in srgb,var(--sky) calc(100%*var(--near)),#3a4d66)}

@@ -75,7 +75,7 @@ export class Shortcuts {
     const icon = document.createElement('b'), label = document.createElement('span');
     icon.textContent = letter;
     icon.setAttribute('aria-hidden', 'true');
-    label.textContent = name;
+    label.textContent = button.title = name;
     button.append(icon, label);
     button.onclick = action;
     return button;

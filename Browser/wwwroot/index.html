@@ -33,9 +33,19 @@
         <div id="visor" aria-hidden="true"></div>
         <button id="touch" aria-label="Tap to celebrate or wake Glint" disabled></button>
         <div id="widgets">
-          <section class="widget" id="clock" role="img" aria-label="Clock">
-            <svg viewBox="0 0 344 114" aria-hidden="true"><circle cx="172" cy="42" r="8"/><circle cx="172" cy="78" r="8"/></svg>
-            <p></p>
+          <section class="widget" id="clock" aria-label="Clock">
+            <div class="panel" id="time" role="img" aria-label="Clock">
+              <svg viewBox="0 0 344 114" aria-hidden="true"><circle cx="172" cy="42" r="8"/><circle cx="172" cy="78" r="8"/></svg>
+              <p></p>
+            </div>
+            <div class="panel" id="calendar" role="group" aria-label="Calendar">
+              <h3 aria-live="polite"></h3>
+              <div class="week" aria-hidden="true"></div>
+              <div class="month"><b></b></div>
+              <button aria-label="Previous month"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+              <button aria-label="Next month"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+            </div>
+            <div class="levels" aria-hidden="true"><i></i><i></i></div>
           </section>
           <section class="widget" id="player" aria-label="Music">
             <div class="panel" id="sound" role="group" aria-label="Volume and order">
@@ -63,7 +73,7 @@
                 <button data-player="next" aria-label="Next song"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M5 5v14l11-7zM19 5v14"/></svg></button>
               </div>
             </div>
-            <div id="levels" aria-hidden="true"></div>
+            <div class="levels" aria-hidden="true"></div>
             <input data-player="files" type="file" accept="audio/*" multiple hidden>
           </section>
           <section class="widget" id="shortcuts" aria-label="Shortcuts"></section>
@@ -115,7 +125,7 @@
   <dialog id="shortcut" aria-labelledby="shortcut-title">
     <form method="dialog">
       <h2 id="shortcut-title">Add shortcut</h2>
-      <label>Name <input name="name" maxlength="14" pattern=".*\S.*" autocomplete="off" required></label>
+      <label>Name <input name="name" maxlength="60" pattern=".*\S.*" autocomplete="off" required></label>
       <label>Web address <input name="url" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="vg.no" required></label>
       <div class="actions">
         <button type="submit" value="save" class="primary">Save</button>

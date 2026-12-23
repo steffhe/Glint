@@ -298,10 +298,10 @@ def swipe(page, direction, touch, vertical=False):
         page.mouse.up()
 
 
-def level(page, index):
-    """Waits until a page above or below the song has settled."""
-    page.wait_for_function("""i => +document.querySelectorAll('#levels i')[i]?.style.getPropertyValue('--near') === 1
-        && !document.getElementById('screen').style.scale""", arg=index)
+def level(page, index, widget="player"):
+    """Waits until a page above or below the song or the clock has settled."""
+    page.wait_for_function("""([i, widget]) => +document.querySelectorAll(`#${widget} .levels i`)[i]?.style.getPropertyValue('--near') === 1
+        && !document.getElementById('screen').style.scale""", arg=[index, widget])
 
 
 def widgets(page, name, press):
@@ -317,9 +317,34 @@ def widgets(page, name, press):
     swipe(page, -1, touch)
     at(1)
     expect(page.locator("#status")).to_have_text(mood)  # A swipe is not a tap.
-    expect(page.locator("#clock")).to_have_attribute("aria-label", re.compile(r"\d.*\d"))
-    assert page.locator("#clock path").count() == 4
+    expect(page.locator("#time")).to_have_attribute("aria-label", re.compile(r"\d.*\d"))
+    assert page.locator("#time path").count() == 4
     page.screenshot(path=f"screens/{name}-clock.png")
+
+    # Below the clock: a month with today marked. Every month's days stand under the right weekday.
+    swipe(page, -1, touch, vertical=True)
+    level(page, 1, "clock")
+    at(1)
+    page.wait_for_timeout(900)
+    assert page.evaluate("+document.querySelector('.month [aria-current]').textContent === new Date().getDate()")
+    page.screenshot(path=f"screens/{name}-calendar.png")
+    title = page.locator("#calendar h3").text_content()
+    for _ in range(14):
+        press('[aria-label="Next month"]')
+        assert page.evaluate("""() => {
+            const days = [...document.querySelectorAll('.month span')].filter(day => day.style.scale !== '0');
+            const column = day => +days[day - 1].style.getPropertyValue('--column');
+            const start = new Date(Date.parse('1 ' + document.querySelector('#calendar h3').textContent));
+            const count = new Date(start.getFullYear(), start.getMonth() + 1, 0).getDate();
+            return days.length === count && column(1) === start.getDay() && column(count) === (start.getDay() + count - 1) % 7;
+        }"""), page.locator("#calendar h3").text_content()
+    expect(page.locator(".month [aria-current]")).to_have_count(0)
+    press('[aria-label="Previous month"]')
+    page.keyboard.press("ArrowUp")
+    level(page, 0, "clock")
+    swipe(page, -1, touch, vertical=True)
+    level(page, 1, "clock")
+    expect(page.locator("#calendar h3")).to_have_text(title)
 
     swipe(page, -1, touch)
     at(2)
@@ -367,13 +392,14 @@ def widgets(page, name, press):
     assert page.evaluate("opened.length") == 0
     press("#shortcuts button:last-child")
     form = page.locator("#shortcut")
-    form.locator("[name=name]").fill("VG")
+    form.locator("[name=name]").fill("Verdens Gang, nyheter hele dagen")
     form.locator("[name=url]").fill("javascript:alert(1)")
     press("#shortcut [value=save]")
     expect(form).to_be_visible()
     form.locator("[name=url]").fill("vg.no")
     press("#shortcut [value=save]")
-    expect(tiles.last).to_contain_text("VG")
+    expect(tiles.last).to_contain_text("Verdens Gang, nyheter hele dagen")
+    page.screenshot(path=f"screens/{name}-long-name.png")
     press("#shortcuts button:last-child")
     assert page.evaluate("opened") == ["https://vg.no/"]
     tiles.last.click(button="right")

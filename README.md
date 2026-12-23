@@ -16,8 +16,8 @@ Turn on **Mic** (or press V) and talk. Glint listens while you speak, the waves 
 
 Swipe left or right on the visor to go around Glint's face, a clock, music and shortcuts. The dots below the visor and the arrow keys do the same. Choosing an expression or starting **Talk** brings the face back.
 
-- **Clock** follows your device's time zone, language and 12 or 24-hour setting.
-- **Music** controls [Spotify](#spotify), or plays audio files you choose from your device. The files are never uploaded, and you choose them again after a reload. Swipe down for volume, shuffle and repeat, and swipe up for your playlists or files. The up and down arrow keys work too.
+- **Clock** follows your device's time zone, language and 12 or 24-hour setting. Swipe up for a calendar with today marked, and use its arrows to see other months.
+- **Music** controls [Spotify](#spotify), or plays audio files you choose from your device. The files are never uploaded, and you choose them again after a reload. Swipe down for volume, shuffle and repeat, and swipe up for your playlists or files. The up and down arrow keys work too, here and on the clock.
 - **Shortcuts** holds up to six web links, saved in your browser. Hold one, or right-click it, to change or remove it.
 
 ### Spotify
