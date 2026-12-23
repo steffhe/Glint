@@ -132,3 +132,22 @@ test('A train you have not heard about comes before a reminder', () => {
   assert.deepEqual(news, ['Leave in 5 min', 'Reminder']);
   assert.equal(alerts.current.kind, 'soon');
 });
+
+test('While you focus, reminders and builds wait, but a train does not', () => {
+  const { data, news, alerts } = setup();
+  Object.assign(data, { quiet: true, builds: [] });
+  alerts.check(now);
+  Object.assign(data, { builds: [failed('one')], reminders: [{ id: 'a', text: 'Vanne', at: now }] });
+  alerts.check(now);
+  assert.equal(alerts.current, null);
+  data.going = { ...train, at: now + 12 * minute };
+  alerts.check(now);
+  assert.equal(alerts.current.kind, 'soon');
+  alerts.dismiss();
+  data.quiet = false;
+  alerts.check(now);
+  assert.equal(alerts.current.kind, 'reminder');
+  alerts.dismiss();
+  assert.equal(alerts.current.kind, 'build');
+  assert.equal(news.length, 3);
+});

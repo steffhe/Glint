@@ -51,11 +51,9 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 .widget>:not(.panel),.panel>*{translate:calc(var(--x)*var(--trail,0)*var(--u)) calc(var(--y,0)*var(--trail,0)*var(--u))}
 :is(.widget,.panel)>:nth-child(2){--trail:14}
 :is(.widget,.panel)>:nth-child(n+3){--trail:28}
-:is(#clock,#today,#player,#youtube,#github,#memory,#notes,#chess)>*,.panel>:first-child{--trail:0}
+:is(#clock,#today,#player,#youtube,#github,#memory,#notes,#chess,#keypad)>*,.panel>:first-child{--trail:0}
 #now>.track{--trail:0}
 #now>.seek{--trail:14}
-#shortcuts>*{--trail:0}
-#shortcuts>:nth-child(n+4){--trail:16}
 .widget p{margin:0;max-width:calc(66*var(--u));overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:max(14px,calc(4.4*var(--u)));color:#d5e3f6}
 .widget button{padding:0;touch-action:pan-y}
 #time{gap:calc(2.5*var(--u))}
@@ -86,7 +84,7 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 .event span:nth-child(2){flex:none;width:max(88px,calc(24*var(--u)));color:#9caec3;font-variant-numeric:tabular-nums}
 #calendar button{position:absolute;top:50%;left:calc(50% - 35.6*var(--u));width:max(44px,calc(9*var(--u)));height:max(44px,calc(9*var(--u)));border-radius:50%;transform:translate(-50%,-50%)}
 #calendar button:last-child{left:calc(50% + 35.6*var(--u))}
-:is(#clock,#player,#youtube,#github,#memory,#notes,#chess),:is(#clock,#player,#youtube,#github,#memory,#notes,#chess) :is(button,a,[type=search]){touch-action:none}
+:is(#clock,#player,#youtube,#github,#memory,#notes,#chess,#keypad),:is(#clock,#player,#youtube,#github,#memory,#notes,#chess,#keypad) :is(button,a,[type=search]){touch-action:none}
 .panel{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:max(4px,calc(2*var(--u)));transform:translateY(calc(var(--y)*100%))}
 #player:not([data-source=""]) #now>:is(p,.sources),#player[data-source=""] #now>:is(.track,.seek,.keys){display:none}
 .levels{position:absolute;right:max(4px,calc(50% - 46.5*var(--u)));top:50%;transform:translateY(-50%);display:grid;gap:5px;justify-items:center;translate:none}
@@ -363,13 +361,40 @@ body:is(.writing,.leaving) #write{display:flex;width:min(680px,100%)}
 .night #stage{filter:brightness(.42)}
 .night #visor{transform:translateY(-12%) scale(.74)}
 .night footer{display:none!important}
-#shortcuts{display:grid;align-items:stretch;grid-template-columns:repeat(3,calc(20*var(--u)));grid-auto-rows:calc(18*var(--u));place-content:center;gap:calc(2.4*var(--u))}
-#shortcuts button{min-height:0;flex-direction:column;gap:calc(.8*var(--u));border-radius:calc(5*var(--u));font-size:max(11px,calc(2.7*var(--u)));line-height:1.15;overflow:hidden}
-#shortcuts span,.list div span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
-#shortcuts span{max-width:100%;padding:0 calc(1.2*var(--u))}
-#shortcuts b{display:grid;place-items:center;width:calc(8.4*var(--u));height:calc(8.4*var(--u));border-radius:50%;background:var(--tint,#a7cbe2);color:var(--ink);font-size:calc(5*var(--u));line-height:1}
-#shortcuts button:nth-child(3n+2){--tint:var(--gold)}
-#shortcuts button:nth-child(3n){--tint:#ff8fb0}
+/* The keypad: nine keys, as large as fits. A key is up to one and a half times as wide as it is tall. */
+#keypad{--gap:max(6px,min(1.6cqw,1.8cqh));--tall:min(29cqw,(100cqh - var(--words) - 40px - 3*var(--gap))/3,180px);--wide:min(29cqw,1.5*var(--tall))}
+#keypad .panel{gap:var(--gap)}
+#keypad h3{margin:0;font-size:clamp(20px,calc(.2*var(--tall)),30px);line-height:1.2;color:var(--gold)}
+#keypad .levels{right:max(4px,calc(50% - 1.5*var(--wide) - var(--gap) - 24px))}
+.pad{display:grid;grid-template-columns:repeat(3,var(--wide));grid-auto-rows:var(--tall);gap:var(--gap)}
+.key{--state:#d5e3f6;position:relative;min-width:0;min-height:0;flex-direction:column;gap:calc(.05*var(--tall));overflow:hidden;border-radius:calc(.24*var(--tall));color:#f0f6ff}
+.key .face{position:relative;display:grid;place-items:center;height:calc(.42*var(--tall));color:var(--state)}
+.key .face svg{width:calc(.4*var(--tall));height:calc(.4*var(--tall))}
+.key .solid path{fill:currentColor}
+.key .face b{font-size:min(calc(.36*var(--tall)),calc(1.6*var(--wide)/var(--chars)));line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.key .letter{display:grid;place-items:center;width:calc(.42*var(--tall));height:calc(.42*var(--tall));border-radius:50%;background:#a7cbe2;color:var(--ink);font-size:calc(.25*var(--tall))!important}
+.key:nth-child(3n+2) .letter{background:var(--gold)}.key:nth-child(3n) .letter{background:#ff8fb0}
+.key .name{position:relative;max-width:100%;padding:0 calc(.07*var(--tall));display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;font-size:clamp(11px,calc(.125*var(--tall)),19px);line-height:1.15}
+.key .name:empty{display:none}
+.key.off .face{color:#7f93ab}.key.off .name{color:#acb7c8}
+.key.empty{background:none;border:2px dashed #2a3b50}
+.key.empty .face{color:#5c7390}
+.key[aria-pressed=true]{background:#20374a;--state:var(--sky)}
+.key[data-state=live]{--state:var(--sky)}
+.key[data-state=success]{--state:#b9e6a1}.key[data-state=failure]{--state:#ff8fb0;background:#432338}.key:is([data-state=running],[data-state=review]){--state:var(--gold)}
+.key:is([data-state=success],[data-state=failure],[data-state=running]) svg{stroke-width:3.2}
+/* The liquid in a key shows how much time is left, or that something is still going. */
+.fill{--level:0;position:absolute;inset:0;translate:0 calc(104% - 104%*var(--level));color:#356a8f}
+.fill svg{position:absolute;inset:0 auto auto 0;width:200%;height:106%;stroke:none;fill:currentColor}
+.key.wet{--state:#f0f6ff}.key.wet[data-state=running]{--state:var(--gold)}
+[data-state=running] .fill{color:#4b4028}
+@container (max-height:290px){.key .name{-webkit-line-clamp:1;overflow-wrap:normal}}
+@media(prefers-reduced-motion:no-preference){.key path{transition:d .5s cubic-bezier(.3,1.6,.5,1)}.fill{transition:translate .6s cubic-bezier(.3,1.3,.5,1)}}
+@keyframes flow{to{translate:-50%}}
+@keyframes breathe{50%{scale:.82}}
+body:not(.still) .wet .fill svg{animation:flow 3.4s linear infinite}
+body:not(.still) .key[data-state=running] .face svg{animation:breathe 1.5s ease-in-out infinite}
+.still :is(.key path,.fill){transition:none}
 @keyframes wobble{50%{scale:.84 .74;rotate:14deg}}
 @keyframes drift{50%{translate:3%}}
 @keyframes fall{from{translate:0 -30%;scale:0}25%{scale:1}80%{scale:1}to{translate:0 170%;scale:0}}
@@ -421,6 +446,7 @@ dialog label{display:grid;gap:6px;font-size:14px}
 dialog :is(input,select,textarea){font:inherit;padding:11px 12px;border:1px solid #ffffff2e;border-radius:12px;background:#0c121c;color:inherit}
 #new-game .record{margin:8px 0 14px}
 dialog .switch{display:flex;align-items:center;gap:10px;min-height:44px}dialog .switch input{width:22px;height:22px;accent-color:var(--sky)}
+#key select{width:min(316px,calc(100vw - 78px))}
 #new-game select{width:min(280px,calc(100vw - 78px))}
 dialog :is(label,.credit)+label{margin-top:12px}
 dialog .actions{margin-top:18px}

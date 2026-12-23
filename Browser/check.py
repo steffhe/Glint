@@ -398,6 +398,22 @@ def spotify(page, name, press):
     press("#player .find button")
     expect(songs).to_have_count(6)
     expect(find).to_have_value("")
+    # The same from the keypad. An empty playlist key asks which one first.
+    press('#pages [aria-label="Keys"]')
+    page.wait_for_timeout(1200)
+    keys = page.locator('[aria-label="Everyday keys"] .key')
+    expect(keys.nth(6)).to_have_text("Pause")
+    press('[aria-label="Everyday keys"] .key:nth-child(9)')
+    page.locator("#key [name=list]").select_option("Focus")
+    press("#key [value=save]")
+    expect(keys.nth(8)).to_have_text("Focus")
+    press('[aria-label="Everyday keys"] .key:nth-child(9)')
+    page.wait_for_timeout(700)
+    assert fake.started["context_uri"] == "spotify:playlist:1", fake.started
+    press('[aria-label="Everyday keys"] .key:nth-child(7)')
+    expect(keys.nth(6)).to_have_text("Play")
+    page.wait_for_timeout(700)
+    assert not fake.playing
     press("#talk")
     expect(page.locator("#talk")).to_have_text("End talk")
     page.wait_for_timeout(500)
@@ -492,6 +508,94 @@ class FakeTravel:
             time=(start + timedelta(hours=hour)).strftime("%Y-%m-%dT%H:%M:%SZ"),
             data=dict(instant=dict(details=dict(air_temperature=2.4 - hour)),
                       next_1_hours=dict(summary=dict(symbol_code="lightrainshowers_day")))) for hour in range(30)])))
+
+
+def fits(page, label):
+    """All nine keys are on the stage, none covers another, and no name is wider than its key."""
+    problem = page.evaluate("""label => { const stage = document.getElementById('stage').getBoundingClientRect();
+        const keys = [...document.querySelectorAll(`[aria-label="${label}"] .key`)], boxes = keys.map(key => key.getBoundingClientRect());
+        if (boxes.length !== 9) return 'count';
+        for (const [i, a] of boxes.entries()) {
+            if (a.top < stage.top || a.bottom > stage.bottom || a.left < 0 || a.right > innerWidth || a.width < 44 || a.height < 38) return `key ${i}`;
+            if (boxes.some((b, j) => j > i && a.right > b.left + 1 && b.right > a.left + 1 && a.bottom > b.top + 1 && b.bottom > a.top + 1)) return `${i} overlaps`;
+            for (const part of keys[i].querySelectorAll('.face > *, .name')) {
+                const box = part.getBoundingClientRect();
+                if (box.width && (box.left < a.left - 1 || box.right > a.right + 1 || box.top < a.top - 1 || box.bottom > a.bottom + 1)) return `${i} ${part.textContent}`;
+            }
+        } }""", label)
+    assert not problem, problem
+
+
+def keypad(page, name, press, touch, at):
+    """The everyday keys, and your own links on the last layout. The developer keys wait for GitHub."""
+    everyday, links = page.locator('[aria-label="Everyday keys"] .key'), page.locator('[aria-label="Links keys"] .key')
+    key = lambda number, layout="Everyday": f'[aria-label="{layout} keys"] .key:nth-child({number})'
+    page.evaluate("() => { window.opened = []; window.open = url => { opened.push(url); }; }")
+    expect(everyday.nth(3)).to_contain_text("L2 Ski")
+    expect(everyday.nth(4)).to_contain_text("Rain")
+    expect(everyday.nth(5)).to_contain_text("Julaften")
+    page.wait_for_timeout(500)
+    fits(page, "Everyday keys")
+    page.screenshot(path=f"screens/{name}-keys-everyday.png")
+    # Focus runs on the timer, and starts with the night clock.
+    before = page.locator("#timer .drop span").text_content()
+    everyday.nth(1).click(button="right")
+    expect(page.locator("#key [name=url]")).to_be_hidden()
+    page.locator("#key [name=minutes]").fill("30")
+    page.wait_for_timeout(700)
+    page.screenshot(path=f"screens/{name}-key-dialog.png")
+    press("#key [value=save]")
+    expect(everyday.nth(1)).to_have_text("Focus 30 min")
+    press(key(2))
+    expect(page.locator("#night")).to_be_visible()
+    press("#touch")
+    expect(page.locator("#night")).to_be_hidden()
+    press('#pages [aria-label="Keys"]')
+    at(5)
+    expect(everyday.nth(1)).to_have_attribute("aria-pressed", "true")
+    expect(everyday.nth(1)).to_contain_text("29:")
+    expect(everyday.nth(0)).to_have_text("Timer")
+    page.wait_for_timeout(700)
+    page.screenshot(path=f"screens/{name}-keys-focus.png")
+    press(key(2))
+    expect(everyday.nth(1)).to_have_text("Focus 30 min")
+    expect(page.locator("#timer .drop span")).to_have_text(before)
+    # A key that needs something else opens it.
+    press(key(4))
+    at(2)
+    level(page, 0, "today")
+    press('#pages [aria-label="Keys"]')
+    at(5)
+
+    for index in (1, 2):
+        swipe(page, -1, touch, vertical=True)
+        level(page, index, "keypad")
+    # Starting a swipe on a key must not press it.
+    swipe(page, 1, touch)
+    at(4)
+    swipe(page, -1, touch)
+    at(5)
+    assert page.evaluate("opened.length") == 0
+    for _ in range(2):
+        page.keyboard.press("ArrowDown")
+    level(page, 2, "keypad")
+    press(key(6, "Links"))
+    form = page.locator("#key")
+    form.locator("[name=name]").fill("Verdens Gang, nyheter hele dagen")
+    form.locator("[name=url]").fill("javascript:alert(1)")
+    press("#key [value=save]")
+    expect(form).to_be_visible()
+    form.locator("[name=url]").fill("vg.no")
+    press("#key [value=save]")
+    expect(links.nth(5)).to_contain_text("Verdens Gang, nyheter hele dagen")
+    page.wait_for_timeout(500)
+    fits(page, "Links keys")
+    page.screenshot(path=f"screens/{name}-keys-links.png")
+    press(key(6, "Links"))
+    assert page.evaluate("opened") == ["https://vg.no/"]
+    links.nth(5).click(button="right")
+    press("#key [value=remove]")
+    expect(links.nth(5)).to_have_attribute("aria-label", "Add a key")
 
 
 def views(page, name, press, touch, at):
@@ -965,31 +1069,7 @@ def widgets(page, name, press, gemini):
     at(4)
     swipe(page, -1, touch)
     at(5)
-    tiles = page.locator("#shortcuts button")
-    expect(tiles).to_have_count(6)
-    page.screenshot(path=f"screens/{name}-shortcuts.png")
-    # Starting a swipe on a shortcut must not open it.
-    page.evaluate("() => { window.opened = []; window.open = url => { opened.push(url); }; }")
-    swipe(page, 1, touch)
-    at(4)
-    swipe(page, -1, touch)
-    at(5)
-    assert page.evaluate("opened.length") == 0
-    press("#shortcuts button:last-child")
-    form = page.locator("#shortcut")
-    form.locator("[name=name]").fill("Verdens Gang, nyheter hele dagen")
-    form.locator("[name=url]").fill("javascript:alert(1)")
-    press("#shortcut [value=save]")
-    expect(form).to_be_visible()
-    form.locator("[name=url]").fill("vg.no")
-    press("#shortcut [value=save]")
-    expect(tiles.last).to_contain_text("Verdens Gang, nyheter hele dagen")
-    page.screenshot(path=f"screens/{name}-long-name.png")
-    press("#shortcuts button:last-child")
-    assert page.evaluate("opened") == ["https://vg.no/"]
-    tiles.last.click(button="right")
-    press("#shortcut [value=remove]")
-    expect(tiles.last).to_contain_text("Add")
+    keypad(page, name, press, touch, at)
 
     swipe(page, -1, touch)
     at(6)
@@ -1007,6 +1087,28 @@ def widgets(page, name, press, gemini):
         level(page, index, "github")
         expect(page.locator(f'[aria-label="{title}"] .job')).to_have_count(count)
         page.screenshot(path=f"screens/{name}-{title.split()[0].lower()}.png")
+
+    # The developer keys know the same.
+    press('#pages [aria-label="Keys"]')
+    at(5)
+    swipe(page, -1, touch, vertical=True)
+    level(page, 1, "keypad")
+    keys = page.locator('[aria-label="Developer keys"] .key')
+    expect(keys.nth(0)).to_have_attribute("data-state", "running")
+    expect(keys.nth(1)).to_have_attribute("aria-label", "Capshots, failed, Tune the HUD spacing on small screens")
+    expect(keys.nth(3)).to_have_text("1To review")
+    expect(keys.nth(5)).to_have_text("0Contributions")
+    fits(page, "Developer keys")
+    page.wait_for_timeout(700)
+    page.screenshot(path=f"screens/{name}-keys-developer.png")
+    press('[aria-label="Developer keys"] .key:nth-child(2)')
+    assert page.evaluate("opened.at(-1)") == "https://github.com/steffhe/Capshots/failure"
+    keys.nth(2).click(button="right")
+    page.locator("#key [name=which]").select_option("Glint")
+    press("#key [value=save]")
+    expect(keys.nth(2)).to_contain_text("Glint")
+    swipe(page, -1, touch)
+    at(6)
 
     # What Glint remembers, with the conversations below. Each note takes two taps to delete.
     day = 86400000

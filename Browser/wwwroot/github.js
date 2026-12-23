@@ -20,6 +20,7 @@ const make = (tag, className = '', text = '') => Object.assign(document.createEl
 // asks GitHub, because it keeps the token.
 export class GitHub {
   shown = false;
+  glanced = false;  // A key shows some of it.
   watched = false;  // Glint tells you when a build fails.
   data = null;
   askAt = 0;
@@ -37,11 +38,13 @@ export class GitHub {
     setInterval(() => this.look(), 1000);
   }
 
+  get linked() { return Boolean(localStorage.getItem('glint-github') && localStorage.getItem('glint-passcode')); }
+
   home() { this.pager.use(this.pager.pages, this.pager.dots, 0); }
 
   // Ask only while you look or Glint watches the builds: every two minutes, or every minute while something builds.
   look() {
-    if (!this.server || !(this.shown || this.watched) || document.hidden || this.asking || Date.now() < this.askAt) return;
+    if (!this.server || !(this.shown || this.glanced || this.watched) || document.hidden || this.asking || Date.now() < this.askAt) return;
     // The passcode may be there for Talk alone, so the first time is up to you.
     const passcode = localStorage.getItem('glint-github') && localStorage.getItem('glint-passcode');
     if (passcode) this.ask(passcode);
@@ -88,7 +91,7 @@ export class GitHub {
     this.draw();
     if (fresh && this.data) grow(this.root.querySelectorAll('.panel:not([inert]) > *'));
     // What Glint does out of sight doesn't disturb you.
-    if (this.shown) this.onNote(problem && (problems[problem] ?? problems.server));
+    if (this.shown || this.glanced) this.onNote(problem && (problems[problem] ?? problems.server));
     return problem;
   }
 
@@ -117,7 +120,7 @@ export class GitHub {
 
   start() {
     if (!this.server) return this.panel('GitHub needs the voice server');
-    if (this.asking || localStorage.getItem('glint-github') && localStorage.getItem('glint-passcode'))
+    if (this.asking || this.linked)
       return this.panel('Asking GitHub…');
     const button = make('button', 'primary', 'Connect GitHub');
     button.onclick = () => this.connect();

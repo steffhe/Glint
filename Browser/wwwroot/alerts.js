@@ -69,7 +69,7 @@ export class Alerts {
   current = null;
   noticed = new Set();  // What Glint has already reacted to.
 
-  // Reads { events, going, reminders, builds }. Reminders are only those that are due. Builds are null until GitHub has answered.
+  // Reads { events, going, reminders, builds, quiet }. While it is quiet, reminders and builds wait. Reminders are only those that are due. Builds are null until GitHub has answered.
   constructor({ read, onChange, onNew, store = localStorage }) {
     Object.assign(this, { read, onChange, onNew, store });
     let saved;
@@ -99,15 +99,15 @@ export class Alerts {
   }
 
   check(now = Date.now()) {
-    const { events, going, reminders = [], builds } = this.read(now);
+    const { events, going, reminders = [], builds, quiet } = this.read(now);
     let changed = this.forget(now, { going, reminders, builds });
     if (builds && !this.knowsBuilds) {
       this.knowsBuilds = changed = true;
       for (const { keys } of failures(builds)) keys.forEach(name => this.told.add(name));
     }
     if (changed) this.save();
-    const fresh = builds?.filter(({ url }) => !this.told.has(`build ${url}`)) ?? [];
-    const due = reminded(reminders.filter(({ id, at }) => !this.told.has(`reminder ${id} ${at}`)), now), go = leaving(going, now);
+    const fresh = quiet ? [] : builds?.filter(({ url }) => !this.told.has(`build ${url}`)) ?? [];
+    const due = reminded(quiet ? [] : reminders.filter(({ id, at }) => !this.told.has(`reminder ${id} ${at}`)), now), go = leaving(going, now);
     // For its first minute, a reminder covers all but a train you haven't heard about. Later it waits for its turn.
     const next = [...go.filter(({ keys }) => !keys.every(name => this.noticed.has(name))), ...due.fresh, ...go, ...meetings(events, now), ...due.late, ...failures(fresh)]
       .find(({ keys }) => !keys.every(name => this.told.has(name))) ?? null;

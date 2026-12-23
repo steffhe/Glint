@@ -87,9 +87,9 @@ export class Timer {
     this.show();
   }
 
-  reset() {
+  reset(length = this.length) {
     this.end = null;
-    this.left = this.length;
+    this.length = this.left = length;
     this.show();
   }
 

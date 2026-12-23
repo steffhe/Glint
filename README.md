@@ -26,14 +26,14 @@ With the motion off, it simply stands where it belongs.
 
 ### Widgets
 
-Swipe left or right on the face to go around a clock, Today, music, YouTube, shortcuts, GitHub, Glint's memory, reminders and notes, and chess. The dots below it, where the star shows the open page, and the arrow keys do the same. Choosing an expression or starting **Talk** brings the face back.
+Swipe left or right on the face to go around a clock, Today, music, YouTube, keys, GitHub, Glint's memory, reminders and notes, and chess. The dots below it, where the star shows the open page, and the arrow keys do the same. Choosing an expression or starting **Talk** brings the face back.
 
 - **Clock** follows your device's time zone and language, and always shows 24-hour time. Swipe up for a calendar with today marked, and use its arrows to see other months. Below it are [your own events](#your-calendars). Tap a day to list what comes from then on.
 - **Timer** is above the clock. Swipe down, set the minutes and tap the drop to start or pause it. It empties as time runs out, and then Glint looks surprised and rings. Keep the page open, because a phone may not ring from a closed page or with the screen off.
 - **Today** shows the weather, your next event and a to-do list. Tap a to-do to tick it off. The list is saved in your browser and [shared with your other devices](#your-devices). Swipe up for departures from your stop in Norway, which you choose by tapping the weather. Swipe down for trains from another station. Its list shows only trains, so buses that replace them are left out.
 - **Music** controls [Spotify](#spotify), or plays audio files you choose from your device. The files are never uploaded, and you choose them again after a reload. Swipe down for volume, shuffle and repeat, and swipe up for your playlists or files. The up and down arrow keys work too, here and on the clock.
 - **YouTube** finds videos when you [add a key](#youtube-search), and plays videos and playlists you save by pasting their links. Hold a result to save it, or a saved one to change or remove it. The list is saved in your browser. YouTube's own player opens in a plain screen, because [its rules](https://developers.google.com/youtube/terms/required-minimum-functionality) don't allow anything to cover it, and it may show ads. Some owners don't allow their videos outside YouTube, so there is a link to open them there. Music pauses when a video starts.
-- **Shortcuts** holds up to six web links, saved in your browser. Hold one, or right-click it, to change or remove it.
+- **Keys** is a [keypad](#keys) with nine keys on each layout. Swipe up for the next layout.
 - **GitHub** shows [your contributions](#your-github). Swipe up for the latest builds and for open pull requests, and tap one to open it.
 - **Memory** shows [what Glint remembers](#memory) about you. Swipe up for your earlier conversations. Tap a long note to read all of it, and tap its cross twice to delete it. The last page deletes everything.
 - **Reminders and notes** keeps what Glint should remember for you. Press + to add a reminder, which can repeat, or [ask Glint](#real-conversation). Tap the circle when it is done, or the text to change it. Swipe up for your notes. Both are saved in your browser and [shared with your other devices](#your-devices).
@@ -47,6 +47,20 @@ Tap Glint for a hint, and the star hops between a good move's piece and its squa
 
 Glint plays by itself on your device, without a chess service or an account, so it also works offline once the page has loaded. The rules and its way of thinking are in `chess.js`, which runs in a worker (`thinker.js`), and the board is in `game.js`. `sound.js` makes the sounds. In a conversation you can ask how the game is going, but moves are made by touch only.
 
+### Keys
+
+The keypad has three layouts, and you swipe up or down between them:
+
+- **Everyday:** the timer, Focus, night mode, your next train, the weather, your next event, and play, next song and a playlist for [Spotify](#spotify).
+- **Developer:** your three newest builds, pull requests waiting for your review, your own pull requests, today's contributions, Focus, alerts and a link to GitHub. It uses [your GitHub](#your-github).
+- **Links:** websites. The shortcuts you had before the keypad are here.
+
+Hold a key, or right-click it, to choose something else for it or to remove it. Tap an empty one to fill it. A build key can follow the newest builds or always the same repository. Your keys are saved in your browser. A key that needs a station, a calendar or GitHub helps you connect it when you tap it.
+
+**Focus** starts the timer, 25 minutes unless you change the key, and turns on night mode. Reminders and failed builds wait until it is over, but meetings and the departure you asked for still come through. Tap the key again to end it early. Your own timer length comes back afterwards.
+
+What the keys show is only kept up to date while you look at them. `keys.js` lists the layouts and everything a key can do, `keypad.js` draws them and `focus.js` keeps track of Focus.
+
 ### Your devices
 
 Reminders, notes, to-dos, the chess game and your chess record are the same on every device where you have entered the passcode for [Talk](#real-conversation) or the Memory page. There is nothing to turn on:
@@ -56,7 +70,7 @@ Reminders, notes, to-dos, the chess game and your chess record are the same on e
 - Without a connection each device works as usual and catches up later. If you changed the same thing on two devices, the change that arrived first counts, but a note is kept in both versions.
 - A reminder goes off on every device where Glint is open. Ticking it off on one takes it away on all of them, and closing the alert only counts for that device.
 
-They are kept in the storage of your own Worker, like the [memory](#memory), and are deleted there when you delete them. Without the passcode nothing leaves your browser. Shortcuts, saved videos, your stops and the timer stay on each device. `sync.js` compares the browser's storage with what the devices last agreed on, and `Server/shared.js` keeps the shared copy.
+They are kept in the storage of your own Worker, like the [memory](#memory), and are deleted there when you delete them. Without the passcode nothing leaves your browser. Keys, saved videos, your stops and the timer stay on each device. `sync.js` compares the browser's storage with what the devices last agreed on, and `Server/shared.js` keeps the shared copy.
 
 ### Glint speaks up
 

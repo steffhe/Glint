@@ -1,5 +1,5 @@
 import { Pager } from './pager.js';
-import { onHold } from './shortcuts.js';
+import { onHold } from './keypad.js';
 import { anchor, grow } from './liquid.js';
 
 const key = 'glint-youtube', perPage = 4, limit = 40;

@@ -125,7 +125,7 @@
             <div class="shelf"></div>
             <div class="levels" aria-hidden="true"></div>
           </section>
-          <section class="widget" id="shortcuts" aria-label="Shortcuts"></section>
+          <section class="widget" id="keypad" aria-label="Keys"><div class="levels" aria-hidden="true"></div></section>
           <section class="widget" id="github" aria-label="GitHub"><div class="levels" aria-hidden="true"></div></section>
           <section class="widget" id="memory" aria-label="Memory"><div class="levels" aria-hidden="true"></div></section>
           <section class="widget" id="notes" aria-label="Reminders and notes"><div class="levels" aria-hidden="true"></div></section>
@@ -170,7 +170,7 @@
         <button aria-label="Today" disabled></button>
         <button aria-label="Music" disabled></button>
         <button aria-label="YouTube" disabled></button>
-        <button aria-label="Shortcuts" disabled></button>
+        <button aria-label="Keys" disabled></button>
         <button aria-label="GitHub" disabled></button>
         <button aria-label="Memory" disabled></button>
         <button aria-label="Reminders and notes" disabled></button>
@@ -366,11 +366,15 @@
       </div>
     </form>
   </dialog>
-  <dialog id="shortcut" aria-labelledby="shortcut-title">
+  <dialog id="key" aria-labelledby="key-title">
     <form method="dialog">
-      <h2 id="shortcut-title">Add shortcut</h2>
-      <label>Name <input name="name" maxlength="60" pattern=".*\S.*" autocomplete="off" required></label>
-      <label>Web address <input name="url" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="vg.no" required></label>
+      <h2 id="key-title">Change key</h2>
+      <label>What should it do? <select name="kind"></select></label>
+      <label data-for="link">Name <input name="name" maxlength="60" pattern=".*\S.*" autocomplete="off" required></label>
+      <label data-for="link">Web address <input name="url" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="vg.no" required></label>
+      <label data-for="focus">Minutes <input name="minutes" type="number" inputmode="numeric" min="1" max="180" step="1" required></label>
+      <label data-for="build">Which build? <select name="which"></select></label>
+      <label data-for="playlist">Which playlist? <select name="list"></select></label>
       <div class="actions">
         <button type="submit" value="save" class="primary">Save</button>
         <button type="submit" value="remove" formnovalidate>Remove</button>
