@@ -107,6 +107,7 @@
             <input data-player="files" type="file" accept="audio/*" multiple hidden>
           </section>
           <section class="widget" id="shortcuts" aria-label="Shortcuts"></section>
+          <section class="widget" id="github" aria-label="GitHub"><div class="levels" aria-hidden="true"></div></section>
         </div>
       </div>
       <div id="night" role="img" hidden><svg viewBox="0 0 344 114" aria-hidden="true"><circle cx="172" cy="42" r="8"/><circle cx="172" cy="78" r="8"/></svg><p hidden></p></div>
@@ -124,6 +125,7 @@
         <button aria-label="Today" disabled></button>
         <button aria-label="Music" disabled></button>
         <button aria-label="Shortcuts" disabled></button>
+        <button aria-label="GitHub" disabled></button>
       </nav>
       <output id="status" aria-live="polite">Starting</output>
       <div class="choices" role="group" aria-label="Expressions">
@@ -168,6 +170,22 @@
       <div class="actions">
         <button type="submit" value="cancel" formnovalidate>Cancel</button>
         <button type="submit" value="show" class="primary">Show my events</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="connect-github" aria-labelledby="github-title">
+    <form method="dialog">
+      <h2 id="github-title">Your GitHub</h2>
+      <p>Your Cloudflare Worker keeps a read-only GitHub token, and only the passcode opens it.</p>
+      <ol>
+        <li>Create a <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">fine-grained token</a> for <b>All repositories</b>, or the ones you want.</li>
+        <li>Under the repository permissions, add <b>Actions</b> and <b>Pull requests</b>, both <b>read-only</b>.</li>
+        <li>In <a href="https://dash.cloudflare.com/" target="_blank" rel="noopener">Cloudflare</a>, open <b>glint-voice</b>, then <b>Settings</b>. Under <b>Variables and Secrets</b>, add it as a secret named <code>GITHUB_TOKEN</code>.</li>
+      </ol>
+      <label>Passcode <input name="passcode" type="password" autocomplete="current-password" required></label>
+      <div class="actions">
+        <button type="submit" value="cancel" formnovalidate>Cancel</button>
+        <button type="submit" value="show" class="primary">Show my work</button>
       </div>
     </form>
   </dialog>

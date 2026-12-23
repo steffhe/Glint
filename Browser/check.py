@@ -35,6 +35,7 @@ class FakeGemini:
         page.route(re.compile(r"/Glint/(\?.*)?$"), self.page)
         page.route("https://voice.test/", self.token)
         page.route("https://voice.test/events", self.events)
+        page.route("https://voice.test/github", self.github)
         self.linked = False
         page.route_web_socket(lambda url: url.startswith("wss://generativelanguage.googleapis.com/"), self.connect)
 
@@ -73,6 +74,22 @@ class FakeGemini:
                   ] if ask["calendar"] == "google" else [event(4, f"DTSTART:{day(1)}T120000", "Planning")]
         route.fulfill(headers=cors, content_type="text/calendar; charset=utf-8", body="\r\n".join(
             ["BEGIN:VCALENDAR", "VERSION:2.0", *events, "END:VCALENDAR"]))
+
+    def github(self, route):
+        cors = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Content-Type"}
+        if route.request.method == "OPTIONS":
+            return route.fulfill(status=204, headers=cors)
+        assert json.loads(route.request.post_data)["passcode"] == "sparkle"
+        # The last three days have contributions, the one before has none, and today has none yet.
+        counts = [i * 7 % 5 for i in range(360)] + [0, 3, 1, 6, 0]
+        item = lambda repo, title, state: dict(repo=repo, title=title, state=state, url="https://github.com/steffhe/Glint")
+        route.fulfill(headers=cors, json=dict(
+            login="steffhe",
+            days=[dict(date=(date.today() - timedelta(len(counts) - 1 - i)).isoformat(), count=count, level=min(count, 4))
+                  for i, count in enumerate(counts)],
+            builds=[item("Glint", "Set all text in Barlow", "running"), item("Capshots", "Tune the HUD spacing on small screens", "failure"),
+                    item("a-repository-with-a-long-name", "Update", "success")],
+            pulls=[item("Capshots", "Add a replay camera", "review"), item("Glint", "Set all text in Barlow", "open")]))
 
     def connect(self, socket):
         assert "BidiGenerateContentConstrained?access_token=auth_tokens%2Ftest" in socket.url
@@ -345,14 +362,16 @@ class FakeTravel:
                 properties=dict(id="NSR:StopPlace:58366", names=dict(default="Jernbanetorget", display="Jernbanetorget, Oslo")),
                 geometry=dict(coordinates=[10.75123, 59.91187]))]))
         self.asked.append(json.loads(request.post_data)["query"])
+        trains = "whiteListedModes: [rail]" in self.asked[-1]
         call = lambda minutes, line, mode, to, **more: dict(
             expectedDepartureTime=(datetime.now(timezone.utc) + timedelta(minutes=minutes, seconds=20)).isoformat(),
             realtime=True, cancellation=False, destinationDisplay=dict(frontText=to),
             serviceJourney=dict(line=dict(publicCode=line, transportMode=mode))) | more
-        route.fulfill(headers=self.cors, json=dict(data=dict(stopPlace=dict(estimatedCalls=[
+        route.fulfill(headers=self.cors, json=dict(data=dict(stopPlace=dict(estimatedCalls=[call for call in [
             call(0, "5", "metro", "Ringen via Majorstuen"), call(4, "17", "tram", "Grefsen"),
             call(6, "31", "bus", "Tonsenhagen", cancellation=True), call(95, "L2", "rail", "Ski", realtime=False),
-            call(100, "B1", "water", "Nesoddtangen")]))))
+            call(100, "B1", "water", "Nesoddtangen")]
+            if not trains or call["serviceJourney"]["line"]["transportMode"] == "rail"]))))
 
     def weather(self, route):
         assert route.request.url.endswith("?lat=59.91&lon=10.75"), route.request.url
@@ -410,6 +429,21 @@ def views(page, name, press, touch, at):
     expect(page.locator(".upcoming")).to_contain_text("Julaften")
     page.wait_for_timeout(500)
     page.screenshot(path=f"screens/{name}-today-start.png")
+    # Trains have a station of their own, above Today.
+    swipe(page, 1, touch, vertical=True)
+    level(page, 0, "today")
+    press("[aria-label=Trains] .stop")
+    expect(page.locator("#stops h2")).to_have_text("Your train station")
+    page.locator("#stops input").press_sequentially("jernb")
+    press(".results button")
+    trains = page.locator("[aria-label=Trains] .call")
+    expect(trains).to_have_count(1)
+    expect(trains).to_contain_text("L2Ski")
+    page.wait_for_timeout(400)
+    page.screenshot(path=f"screens/{name}-trains.png")
+    swipe(page, -1, touch, vertical=True)
+    level(page, 1, "today")
+    expect(page.locator(".sky")).to_contain_text("Choose your stop")
     press(".sky")
     page.locator("#stops input").press_sequentially("jernb")
     page.wait_for_selector(".results button")
@@ -427,13 +461,13 @@ def views(page, name, press, touch, at):
     expect(page.locator(".todos")).to_contain_text("Pakke", timeout=5000)
     expect(page.locator(".todos")).not_to_contain_text("Ringe Ola")
     swipe(page, -1, touch, vertical=True)
-    level(page, 1, "today")
-    calls = page.locator(".call")
+    level(page, 2, "today")
+    calls = page.locator("[aria-label=Departures] .call")
     expect(calls).to_have_count(5)
     expect(calls.nth(0)).to_have_text("5Ringen via MajorstuenNow")
     expect(calls.nth(1)).to_have_text("17Grefsen4 min")
     expect(calls.nth(2)).to_contain_text("Cancelled")
-    assert '"NSR:StopPlace:58366"' in travel.asked[0]
+    assert '"NSR:StopPlace:58366"' in travel.asked[-1] and "rail" not in travel.asked[-1]
     page.wait_for_timeout(400)
     page.screenshot(path=f"screens/{name}-departures.png")
 
@@ -573,13 +607,30 @@ def widgets(page, name, press, gemini):
     press("#shortcut [value=remove]")
     expect(tiles.last).to_contain_text("Add")
 
+    swipe(page, -1, touch)
+    at(5)
+    press("#github button")
+    page.screenshot(path=f"screens/{name}-github-setup.png")
+    press("#connect-github .primary")
+    facts = page.locator(".facts span")
+    expect(facts).to_have_count(3)
+    expect(facts.nth(0)).to_have_text("0 today")
+    expect(facts.nth(1)).to_have_text("3 days in a row")
+    page.wait_for_timeout(400)
+    page.screenshot(path=f"screens/{name}-github.png")
+    for index, (title, count) in enumerate([("Builds", 3), ("Pull requests", 2)], 1):
+        swipe(page, -1, touch, vertical=True)
+        level(page, index, "github")
+        expect(page.locator(f'[aria-label="{title}"] .job')).to_have_count(count)
+        page.screenshot(path=f"screens/{name}-{title.split()[0].lower()}.png")
+
     # The last widget leads back to the face, from both sides.
     swipe(page, -1, touch)
     at(0)
     swipe(page, 1, touch)
-    at(4)
+    at(5)
     page.keyboard.press("ArrowLeft")
-    at(3)
+    at(4)
     press('[data-mood="Happy"]')
     at(0)
     assert page.evaluate("document.documentElement.scrollHeight <= innerHeight + 1")

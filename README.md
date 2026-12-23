@@ -14,13 +14,14 @@ Turn on **Mic** (or press V) and talk. Glint listens while you speak, the waves 
 
 ### Widgets
 
-Swipe left or right on the visor to go around Glint's face, a clock, Today, music and shortcuts. The dots below the visor and the arrow keys do the same. Choosing an expression or starting **Talk** brings the face back.
+Swipe left or right on the visor to go around Glint's face, a clock, Today, music, shortcuts and GitHub. The dots below the visor and the arrow keys do the same. Choosing an expression or starting **Talk** brings the face back.
 
 - **Clock** follows your device's time zone, language and 12 or 24-hour setting. Swipe up for a calendar with today marked, and use its arrows to see other months. Below it are [your own events](#your-calendars). Tap a day to list what comes from then on.
 - **Timer** is above the clock. Swipe down, set the minutes and tap the drop to start or pause it. It empties as time runs out, and then Glint looks surprised and rings. Keep the page open, because a phone may not ring from a closed page or with the screen off.
-- **Today** shows the weather, your next event and a to-do list. Tap a to-do to tick it off. The list is saved in your browser. Swipe up for departures from your stop in Norway, which you choose by tapping the weather.
+- **Today** shows the weather, your next event and a to-do list. Tap a to-do to tick it off. The list is saved in your browser. Swipe up for departures from your stop in Norway, which you choose by tapping the weather. Swipe down for trains from another station. Its list shows only trains, so buses that replace them are left out.
 - **Music** controls [Spotify](#spotify), or plays audio files you choose from your device. The files are never uploaded, and you choose them again after a reload. Swipe down for volume, shuffle and repeat, and swipe up for your playlists or files. The up and down arrow keys work too, here and on the clock.
 - **Shortcuts** holds up to six web links, saved in your browser. Hold one, or right-click it, to change or remove it.
+- **GitHub** shows [your contributions](#your-github). Swipe up for the latest builds and for open pull requests, and tap one to open it.
 
 ### Spotify
 
@@ -48,6 +49,16 @@ The calendar can show events from Google and Outlook, through the private link e
 4. In Glint, swipe up twice from the clock and press **Connect calendars**.
 
 Anyone with such a link can read that calendar, so never put it in the code. Both services can replace a link that got out. The Worker passes the events to your browser and stores nothing. Glint reads them only while the calendar is open, at most every ten minutes, and never shares them with **Talk**. [ical.js](https://github.com/kewisch/ical.js) reads the files (MPL 2.0).
+
+### Your GitHub
+
+The Worker you set up for [Talk](#real-conversation) can also keep a read-only GitHub token, which the same passcode opens:
+
+1. Create a [fine-grained token](https://github.com/settings/personal-access-tokens/new) for all your repositories or the ones you want. Under the repository permissions, add **Actions** and **Pull requests**, both read-only.
+2. In the Worker's **Settings**, under **Variables and Secrets**, add it as a secret named `GITHUB_TOKEN`.
+3. In Glint, swipe right from the face and press **Connect GitHub**.
+
+A build is the newest commit with GitHub Actions runs in each of the six repositories you pushed to last. Requests for your review come before your own pull requests. A fine-grained token covers one account or organization, and a company may have to approve it. Glint asks every two minutes while you look, or every minute while something builds. The Worker stores nothing and can't change anything on GitHub with this token.
 
 The text is set in [Barlow](https://github.com/jpt/barlow) (SIL Open Font License): Condensed Bold for headings, SemiBold for values and times, Medium for the interface and Regular for descriptions. It is part of the site in `Browser/wwwroot/fonts`. The clock's digits are drawn as lines, so they can bend into each other.
 

@@ -17,8 +17,8 @@ export async function findStops(text) {
   }));
 }
 
-export async function departures(stop) {
-  const query = `{ stopPlace(id: "${stop.id}") { estimatedCalls(numberOfDepartures: 12, timeRange: 86400) {
+export async function departures(stop, trains) {
+  const query = `{ stopPlace(id: "${stop.id}") { estimatedCalls(numberOfDepartures: 12, timeRange: 86400, includeCancelledTrips: true${trains ? ', whiteListedModes: [rail]' : ''}) {
     expectedDepartureTime realtime cancellation destinationDisplay { frontText }
     serviceJourney { line { publicCode transportMode } } } } }`;
   const { data } = await json(`${entur}journey-planner/v3/graphql`, {

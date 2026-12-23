@@ -12,7 +12,7 @@ const env = {
 async function ask(body, { origin = site, method = 'POST', path = '', use = env, google = () => Response.json({ name: 'auth_tokens/abc' }) } = {}) {
   const calls = [];
   const original = globalThis.fetch;
-  globalThis.fetch = async (url, options) => { calls.push({ url, ...options }); return google(); };
+  globalThis.fetch = async (url, options) => { calls.push({ url, ...options }); return google(url); };
   try {
     const response = await worker.fetch(new Request(`https://voice.example/${path}`, {
       method, headers: { Origin: origin }, body: method === 'POST' ? JSON.stringify(body) : undefined,
@@ -102,6 +102,49 @@ test('a calendar needs the passcode, and its link stays secret', async t => {
     assert.equal(response.status, 502);
     assert.equal(text, '{"error":"calendar"}');
   }
+});
+
+test('GitHub needs the passcode, and shows builds and pull requests', async t => {
+  t.mock.method(console, 'error', () => {});
+  const use = { ...env, GEMINI_API_KEY: '', GITHUB_TOKEN: ' hidden-token\n' };
+  const run = (workflow_id, head_sha, status, conclusion) => ({
+    workflow_id, head_sha, status, conclusion, display_title: 'Fix it', html_url: `https://github.com/me/a/${workflow_id}`, created_at: '2026-12-23T07:00:00Z',
+  });
+  const runs = {
+    a: [run(1, 'new', 'completed', 'success'), run(2, 'new', 'completed', 'failure'), run(3, 'old', 'in_progress', null)],
+    b: [run(1, 'new', 'completed', 'success'), run(1, 'new', 'completed', 'failure'), run(2, 'new', 'queued', null)],
+    c: [],
+  };
+  const pull = (title, more) => ({ title, url: 'https://github.com/me/a/pull/1', isDraft: false, reviewDecision: null, repository: { name: 'a' }, ...more });
+  const data = {
+    viewer: {
+      login: 'me', repositories: { nodes: ['me/a', 'me/b', 'me/c', 'me/refused'].map(nameWithOwner => ({ nameWithOwner })) },
+      contributionsCollection: { contributionCalendar: { weeks: [{ contributionDays: [{ date: '2026-12-23', contributionCount: 5, contributionLevel: 'FOURTH_QUARTILE' }] }] } },
+    },
+    reviews: { nodes: [pull('Theirs'), {}, null] }, mine: { nodes: [pull('Ours', { reviewDecision: 'APPROVED' }), pull('Later', { isDraft: true })] },
+  };
+  const google = url => {
+    if (url.endsWith('/graphql')) return Response.json({ data });
+    const found = runs[/me\/(\w+)\//.exec(url)[1]];
+    return found ? Response.json({ workflow_runs: found }) : new Response('', { status: 403 });
+  };
+  const { response, text, calls } = await ask({ passcode: 'sparkle' }, { path: 'github', use, google });
+  assert.equal(response.status, 200);
+  assert.equal(calls[0].headers.Authorization, 'Bearer hidden-token');
+  assert.ok(calls.every(({ url }) => url.startsWith('https://api.github.com/')));
+  assert.doesNotMatch(text, /hidden-token/);
+  const answer = JSON.parse(text);
+  assert.deepEqual(answer.days, [{ date: '2026-12-23', count: 5, level: 4 }]);
+  assert.deepEqual(answer.builds.map(({ repo, state }) => [repo, state]), [['a', 'failure'], ['b', 'running']]);
+  assert.equal(answer.builds[0].url, 'https://github.com/me/a/2');
+  assert.deepEqual(answer.pulls.map(({ title, state }) => [title, state]), [['Theirs', 'review'], ['Ours', 'approved'], ['Later', 'draft']]);
+
+  const guessed = await ask({ passcode: 'wrong' }, { path: 'github', use, google });
+  assert.equal(guessed.response.status, 401);
+  assert.equal(guessed.calls.length, 0);
+  assert.equal((await ask({ passcode: 'sparkle' }, { path: 'github', google })).text, '{"error":"missing"}');
+  const refused = await ask({ passcode: 'sparkle' }, { path: 'github', use, google: () => new Response('hidden-token', { status: 401 }) });
+  assert.equal(refused.text, '{"error":"github"}');
 });
 
 test('browsers may ask first', async () => {

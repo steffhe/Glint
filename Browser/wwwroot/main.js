@@ -6,6 +6,7 @@ import { Timer } from './timer.js';
 import { Today } from './today.js';
 import { Player } from './player.js';
 import { Shortcuts } from './shortcuts.js';
+import { GitHub } from './github.js';
 
 const $ = id => document.getElementById(id);
 const choices = [...document.querySelectorAll('[data-mood]')];
@@ -13,11 +14,11 @@ const touch = $('touch');
 const exit = $('exit');
 const loading = $('loading');
 const preference = matchMedia('(prefers-reduced-motion: reduce)');
-let reduced = preference.matches, bare = false, api, frame, last, exitTimer, pager, clock, nightClock, calendar, timer, today, player;
+let reduced = preference.matches, bare = false, api, frame, last, exitTimer, pager, clock, nightClock, calendar, timer, today, player, github;
 
 function options() {
   api.Options(reduced, bare);
-  for (const each of [pager, calendar.pager, today.pager, player.pager]) {
+  for (const each of [pager, calendar.pager, today.pager, player.pager, github.pager]) {
     each.reduced = reduced;
     if (reduced) each.jump();
   }
@@ -29,11 +30,12 @@ function options() {
 // The microphone feeds a volume meter in this tab. Audio is never recorded or sent.
 let mic;
 const samples = new Float32Array(2048);
-const hints = [$('hint').textContent, 'Swipe up for the calendar · Down for a timer', 'Swipe up for departures', 'Swipe up for a list · Down for volume', 'Hold a shortcut to change it'];
+const hints = [$('hint').textContent, 'Swipe up for the calendar · Down for a timer', 'Swipe up for departures · Down for trains', 'Swipe up for a list · Down for volume', 'Hold a shortcut to change it', 'Swipe up for builds and pull requests'];
 
 // The line at the bottom belongs to the open page until something more urgent needs it.
 function say(message, problem) {
-  $('hint').textContent = message || (pager.page === music && !player.source ? 'Swipe for more' : hints[pager.page]);
+  const empty = pager.page === music && !player.source || pager.page === code && !github.data;
+  $('hint').textContent = message || (empty ? 'Swipe for more' : hints[pager.page]);
   $('hint').classList.toggle('resting', !message);
   $('hint').classList.toggle('problem', Boolean(problem));
 }
@@ -183,6 +185,7 @@ function animate(time) {
   player.pager.step(dt);
   calendar.step(dt);
   today.pager.step(dt);
+  github.pager.step(dt);
   timer.step(dt, reduced);
   if (night) nightClock.step(dt, true);
   if (pager.pages[clockPage].style.visibility !== 'hidden') clock.step(dt, reduced);
@@ -271,7 +274,7 @@ function timeUp() {
   noted = true;
 }
 
-const clockPage = 1, todayPage = 2, music = 3;
+const clockPage = 1, todayPage = 2, music = 3, code = 5;
 
 // A widget's problem stays until it is solved or you leave the page.
 let noted = false;
@@ -294,11 +297,14 @@ function connect() {
     enabled: () => pager?.page === todayPage
   });
   new Shortcuts($('shortcuts'), $('shortcut'));
+  github = new GitHub($('github'), $('connect-github'), $('stage'), {
+    server: voiceServer, enabled: () => pager?.page === code, onNote: note
+  });
   const dots = [...$('pages').children];
   dots.forEach((dot, index) => dot.onclick = () => pager.go(index));
   pager = new Pager($('stage'), {
     loop: true, enabled: () => !night, size: () => $('screen').clientWidth,
-    pages: [touch, $('clock'), $('today'), $('player'), $('shortcuts')], dots,
+    pages: [touch, $('clock'), $('today'), $('player'), $('shortcuts'), $('github')], dots,
     // The face is drawn on a canvas, which slides its own contents.
     onPlace: (index, offset) => index === 0 && (api.Slide(offset), true),
     onPage: page => {
@@ -309,7 +315,10 @@ function connect() {
       if (player.shown && $('player').style.visibility === 'hidden') player.home();
       if (page === clockPage && $('clock').style.visibility === 'hidden') calendar.home();
       if (page === todayPage && $('today').style.visibility === 'hidden') today.home();
+      github.shown = page === code;
+      if (github.shown && $('github').style.visibility === 'hidden') github.home();
       today.look();
+      github.look();
       player.tick();
       if ($('hint').classList.contains('resting') || noted) say();
       noted = false;
@@ -391,7 +400,7 @@ function connect() {
       e.preventDefault();
       return;
     }
-    const inner = { [clockPage]: calendar.pager, [todayPage]: today.pager, [music]: player.pager };
+    const inner = { [clockPage]: calendar.pager, [todayPage]: today.pager, [music]: player.pager, [code]: github.pager };
     if (/^[1-6]$/.test(key)) choices[Number(key) - 1].click();
     else if (key === 'arrowleft' || key === 'arrowright') {
       if (e.target.matches('input')) return;
