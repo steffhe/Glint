@@ -14,6 +14,8 @@ const strokes = [
 const points = 48;
 const svg = 'http://www.w3.org/2000/svg';
 
+export const hour = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+
 export class Clock {
   constructor(root) {
     this.root = root;
@@ -34,9 +36,7 @@ export class Clock {
     });
     this.dots = root.querySelectorAll('circle');
     this.date = root.querySelector('p');
-    this.format = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
     this.day = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
-    this.twelve = this.format.resolvedOptions().hour12;
   }
 
   step(dt, reduced) {
@@ -44,14 +44,13 @@ export class Clock {
     const minute = Math.floor(now / 60000);
     if (minute !== this.minute) {
       this.minute = minute;
-      const hour = this.twelve ? now.getHours() % 12 || 12 : now.getHours();
-      const text = String(hour).padStart(2, '0') + String(now.getMinutes()).padStart(2, '0');
+      const text = String(now.getHours()).padStart(2, '0') + String(now.getMinutes()).padStart(2, '0');
       this.digits.forEach((digit, index) => {
         digit.to = this.shapes[text[index]];
         digit.moving = true;
       });
       this.date.textContent = this.day.format(now);
-      this.root.setAttribute('aria-label', `${this.format.format(now)}, ${this.date.textContent}`);
+      this.root.setAttribute('aria-label', `${hour.format(now)}, ${this.date.textContent}`);
     }
     for (const digit of this.digits) if (digit.moving) this.bend(digit, dt, reduced);
     const beat = reduced ? 0 : Math.sin(now.getMilliseconds() / 1000 * 2 * Math.PI);

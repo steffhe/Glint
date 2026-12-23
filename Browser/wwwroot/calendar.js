@@ -1,5 +1,6 @@
 import { Pager } from './pager.js';
 import { Events } from './events.js';
+import { hour } from './clock.js';
 
 const perPage = 4;
 const longest = 12;
@@ -39,7 +40,6 @@ export class Calendar {
     this.long = format({ weekday: 'long', day: 'numeric', month: 'long' });
     this.short = format({ day: 'numeric', month: 'short' });
     this.weekday = format({ weekday: 'short' });
-    this.hour = format({ hour: 'numeric', minute: '2-digit' });
     const letter = format({ weekday: 'narrow' });
     this.panel.querySelector('.week').append(...Array.from({ length: 7 }, (_, index) => {
       const day = document.createElement('span');
@@ -164,9 +164,9 @@ export class Calendar {
     const date = midnight(event.start < this.day ? this.day : event.start);
     const timed = !event.allDay && event.start >= this.day, isToday = date.getTime() === today.getTime();
     const near = date >= today && date < midnight(today, 7);
-    when.textContent = isToday ? timed ? this.hour.format(event.start) : 'Today'
+    when.textContent = isToday ? timed ? hour.format(event.start) : 'Today'
       : !near ? this.short.format(date)
-      : timed ? `${this.weekday.format(date)} ${this.hour.format(event.start)}` : this.weekday.format(date);
+      : timed ? `${this.weekday.format(date)} ${hour.format(event.start)}` : this.weekday.format(date);
     title.textContent = row.title = event.title;
     row.append(dot, when, title);
     return row;

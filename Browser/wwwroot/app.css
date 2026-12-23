@@ -169,7 +169,7 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 .todos [aria-pressed=true]{color:#9caec3;text-decoration:line-through}
 .todos span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
 .board{gap:max(4px,calc(1.4*var(--u)))}
-.board .stop{min-height:0;height:max(28px,calc(7*var(--u)));max-width:calc(50*var(--u));background:none;border:0;color:var(--gold);font-size:max(16px,calc(4.8*var(--u)));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.board .stop{min-height:0;height:max(28px,calc(7*var(--u)));max-width:calc(62*var(--u));background:none;border:0;color:var(--gold);font-size:max(16px,calc(4.8*var(--u)));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .grid{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,calc(3*var(--u)));grid-auto-columns:calc(3*var(--u));gap:calc(.7*var(--u))}
 .grid i{border-radius:calc(1*var(--u));background:#1b2636}
 .grid [data-level="1"]{background:#2c5069}.grid [data-level="2"]{background:#42799b}.grid [data-level="3"]{background:#73b0d4}.grid [data-level="4"]{background:var(--sky)}

@@ -358,8 +358,9 @@ class FakeTravel:
             return route.fulfill(status=204, headers=self.cors)
         assert request.headers["et-client-name"] == "glint-companion"
         if "autocomplete" in request.url:
+            number, stop = (59872, "Oslo S") if "q=oslo" in request.url else (58366, "Jernbanetorget")
             return route.fulfill(headers=self.cors, json=dict(features=[dict(
-                properties=dict(id="NSR:StopPlace:58366", names=dict(default="Jernbanetorget", display="Jernbanetorget, Oslo")),
+                properties=dict(id=f"NSR:StopPlace:{number}", names=dict(default=stop, display=f"{stop}, Oslo")),
                 geometry=dict(coordinates=[10.75123, 59.91187]))]))
         self.asked.append(json.loads(request.post_data)["query"])
         trains = "whiteListedModes: [rail]" in self.asked[-1]
@@ -434,11 +435,11 @@ def views(page, name, press, touch, at):
     level(page, 0, "today")
     press("[aria-label=Trains] .stop")
     expect(page.locator("#stops h2")).to_have_text("Your train station")
-    page.locator("#stops input").press_sequentially("jernb")
+    page.locator("#stops input").press_sequentially("oslo")
     press(".results button")
     trains = page.locator("[aria-label=Trains] .call")
     expect(trains).to_have_count(1)
-    expect(trains).to_contain_text("L2Ski")
+    expect(trains).to_have_text(re.compile(r"^L2Ski\d\d:\d\d$"))
     page.wait_for_timeout(400)
     page.screenshot(path=f"screens/{name}-trains.png")
     swipe(page, -1, touch, vertical=True)
@@ -470,6 +471,22 @@ def views(page, name, press, touch, at):
     assert '"NSR:StopPlace:58366"' in travel.asked[-1] and "rail" not in travel.asked[-1]
     page.wait_for_timeout(400)
     page.screenshot(path=f"screens/{name}-departures.png")
+    # Choosing either station leaves the other alone. Both pages with departures follow the same stop.
+    title = page.locator("[aria-label=Trains] .stop")
+    expect(title).to_have_text("Trains · Oslo S")
+    expect(page.locator("[aria-label=Departures] .stop")).to_have_text(["Departures · Jernbanetorget"] * 2)
+    press(".board:not([inert]) .stop")
+    page.locator("#stops input").press_sequentially("oslo")
+    press(".results button >> text=Oslo S")
+    expect(page.locator("[aria-label=Departures] .stop").first).to_have_text("Departures · Oslo S")
+    page.keyboard.press("ArrowUp")
+    page.keyboard.press("ArrowUp")
+    level(page, 0, "today")
+    press("[aria-label=Trains] .stop")
+    page.locator("#stops input").press_sequentially("jernb")
+    press(".results button >> text=Jernbanetorget")
+    expect(title).to_have_text("Trains · Jernbanetorget")
+    expect(page.locator("[aria-label=Departures] .stop").first).to_have_text("Departures · Oslo S")
 
 
 def widgets(page, name, press, gemini):
@@ -485,7 +502,7 @@ def widgets(page, name, press, gemini):
     swipe(page, -1, touch)
     at(1)
     expect(page.locator("#status")).to_have_text(mood)  # A swipe is not a tap.
-    expect(page.locator("#time")).to_have_attribute("aria-label", re.compile(r"\d.*\d"))
+    expect(page.locator("#time")).to_have_attribute("aria-label", re.compile(r"^\d\d:\d\d, "))
     assert page.locator("#time path").count() == 4
     page.screenshot(path=f"screens/{name}-clock.png")
 
@@ -528,8 +545,9 @@ def widgets(page, name, press, gemini):
     rows = page.locator(".agenda .event")
     expect(rows).to_have_count(8)
     expect(rows.nth(0)).to_contain_text("TodayJulaften")
-    expect(rows.nth(1)).to_contain_text("Tannlege")
+    expect(rows.nth(1)).to_have_text(re.compile("10:00Tannlege$"))
     expect(rows.nth(2)).to_contain_text("Planning")
+    expect(rows.nth(3)).to_have_text(re.compile("18:00Trening$"))
     page.wait_for_timeout(700)
     page.screenshot(path=f"screens/{name}-events.png")
     swipe(page, -1, touch, vertical=True)
