@@ -611,6 +611,7 @@ with sync_playwright() as pw:
             assert not page.locator("#retry").is_visible(), "Glint failed to start"
             expect(page.locator("#visor canvas").first).to_be_visible()
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            assert page.evaluate("document.fonts.ready.then(() => [500, 600, 700].every(weight => document.fonts.check(`${weight} 16px Barlow`)) && [...document.fonts].some(font => font.status === 'loaded'))")
             assert page.evaluate("document.documentElement.scrollHeight <= innerHeight + 1")
             press("#motion")
             expect(page.locator("#chase")).to_be_disabled()
