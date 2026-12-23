@@ -9,7 +9,7 @@ ALLOWED_ORIGINS = "https://steffhe.github.io"
 # gemini-4-live is the voice model with a free tier.
 MODEL = "gemini-4-live"
 
-# GEMINI_API_KEY and PASSCODE are secrets. Never write them in this file.
+# GEMINI_API_KEY, PASSCODE, GOOGLE_CALENDAR and OUTLOOK_CALENDAR are secrets. Never write them in this file.
 
 [[ratelimits]]
 name = "ATTEMPTS"

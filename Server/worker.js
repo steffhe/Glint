@@ -1,5 +1,6 @@
 // Trades a passcode for a short-lived Gemini Live token, so the API key never
 // reaches the browser. Audio goes straight from the page to Google, not through here.
+// The same passcode opens the calendars, whose private links stay here too.
 
 const persona = `You are Glint, a small desk companion with an expressive animated face.
 You are warm, curious and a little playful. You are talking out loud, so answer in one to
@@ -46,14 +47,20 @@ export default {
       return new Response(null, { status: 204, headers });
     }
     if (request.method !== 'POST') return reply(405, { error: 'method' });
-    if (!env.GEMINI_API_KEY || !env.PASSCODE) return reply(503, { error: 'setup' });
+    if (!env.PASSCODE) return reply(503, { error: 'setup' });
 
     const address = request.headers.get('CF-Connecting-IP') ?? 'unknown';
     if (!(await env.ATTEMPTS.limit({ key: address })).success) return reply(429, { error: 'attempts' });
 
-    const { passcode, handle } = await request.json().catch(() => null) ?? {};
+    const { passcode, handle, calendar } = await request.json().catch(() => null) ?? {};
     if (typeof passcode !== 'string' || !(await same(passcode, env.PASSCODE)))
       return reply(401, { error: 'passcode' });
+
+    if (new URL(request.url).pathname === '/events') {
+      const link = calendar === 'google' ? env.GOOGLE_CALENDAR : calendar === 'outlook' && env.OUTLOOK_CALENDAR;
+      return link ? events(link, headers, reply) : reply(404, { error: 'missing' });
+    }
+    if (!env.GEMINI_API_KEY) return reply(503, { error: 'setup' });
 
     // A setup without a field mask is locked: the page can't change it.
     const response = await fetch('https://generativelanguage.googleapis.com/v1beta/auth_tokens', {
@@ -72,6 +79,18 @@ export default {
     return reply(200, { token: (await response.json()).name, model: env.MODEL });
   },
 };
+
+// Passes the calendar on unread. Nothing is stored, and the link itself is never shown.
+async function events(link, headers, reply) {
+  try {
+    const response = await fetch(link.trim().replace(/^webcal:/i, 'https:'), { headers: { Accept: 'text/calendar' } });
+    if (response.ok) return new Response(response.body, { headers: { ...headers, 'Content-Type': 'text/calendar; charset=utf-8' } });
+    console.error('A calendar answered', response.status);
+  } catch {
+    console.error('A calendar link could not be opened');
+  }
+  return reply(502, { error: 'calendar' });
+}
 
 function setup(model, handle) {
   return {

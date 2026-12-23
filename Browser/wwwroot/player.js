@@ -46,7 +46,7 @@ export class Player {
       title: find('title'), link: find('link'), seek: find('seek'), time: find('time'),
       toggle: find('toggle'), nextKey: find('next'), backKey: find('back'),
       device: find('device'), volume: find('volume'), shuffleKey: find('shuffle'), repeatKey: find('repeat'),
-      now: root.querySelector('#now'), sound: root.querySelector('#sound'), levels: root.querySelector('#levels')
+      now: root.querySelector('#now'), sound: root.querySelector('#sound'), levels: root.querySelector('.levels')
     });
     const files = find('files');
     find('choose').onclick = () => files.click();

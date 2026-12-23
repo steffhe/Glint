@@ -2,5 +2,5 @@
   "name": "glint-voice",
   "private": true,
   "type": "module",
-  "scripts": { "test": "node --test worker.test.mjs" }
+  "scripts": { "test": "node --test worker.test.mjs ../Browser/events.test.mjs" }
 }

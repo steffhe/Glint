@@ -1,6 +1,9 @@
 import { Talk } from './talk.js';
 import { Pager } from './pager.js';
 import { Clock } from './clock.js';
+import { Calendar } from './calendar.js';
+import { Timer } from './timer.js';
+import { Today } from './today.js';
 import { Player } from './player.js';
 import { Shortcuts } from './shortcuts.js';
 
@@ -10,11 +13,11 @@ const touch = $('touch');
 const exit = $('exit');
 const loading = $('loading');
 const preference = matchMedia('(prefers-reduced-motion: reduce)');
-let reduced = preference.matches, bare = false, api, frame, last, exitTimer, pager, clock, player;
+let reduced = preference.matches, bare = false, api, frame, last, exitTimer, pager, clock, nightClock, calendar, timer, today, player;
 
 function options() {
   api.Options(reduced, bare);
-  for (const each of [pager, player.pager]) {
+  for (const each of [pager, calendar.pager, today.pager, player.pager]) {
     each.reduced = reduced;
     if (reduced) each.jump();
   }
@@ -26,11 +29,11 @@ function options() {
 // The microphone feeds a volume meter in this tab. Audio is never recorded or sent.
 let mic;
 const samples = new Float32Array(2048);
-const hints = [$('hint').textContent, 'Swipe for more', 'Swipe up for a list · Down for volume', 'Hold a shortcut to change it'];
+const hints = [$('hint').textContent, 'Swipe up for the calendar · Down for a timer', 'Swipe up for departures', 'Swipe up for a list · Down for volume', 'Hold a shortcut to change it'];
 
 // The line at the bottom belongs to the open page until something more urgent needs it.
 function say(message, problem) {
-  $('hint').textContent = message || hints[pager.page === music && !player.source ? 1 : pager.page];
+  $('hint').textContent = message || (pager.page === music && !player.source ? 'Swipe for more' : hints[pager.page]);
   $('hint').classList.toggle('resting', !message);
   $('hint').classList.toggle('problem', Boolean(problem));
 }
@@ -178,7 +181,11 @@ function animate(time) {
   last = time;
   pager.step(dt);
   player.pager.step(dt);
-  if (pager.pages[1].style.visibility !== 'hidden') clock.step(dt, reduced);
+  calendar.step(dt);
+  today.pager.step(dt);
+  timer.step(dt, reduced);
+  if (night) nightClock.step(dt, true);
+  if (pager.pages[clockPage].style.visibility !== 'hidden') clock.step(dt, reduced);
   // Follow the display's refresh rate. Static, reduced-motion poses need less work.
   if (frame == null || !reduced || time - frame >= 90) {
     frame = time;
@@ -194,7 +201,7 @@ function act(command) {
 }
 
 function revealExit() {
-  if (!bare) return;
+  if (!bare || night) return;
   exit.hidden = false;
   clearTimeout(exitTimer);
   exitTimer = setTimeout(() => {
@@ -203,6 +210,7 @@ function revealExit() {
 }
 
 function faceOnly(enabled) {
+  if (!enabled && night) return nightOff();
   bare = enabled;
   document.body.classList.toggle('bare', bare);
   exit.hidden = !bare;
@@ -218,37 +226,100 @@ function faceOnly(enabled) {
   update();
 }
 
-const music = 2;
+// Glint sleeps beside a dim clock until you tap the screen.
+let night = false, awake;
+function nightOn() {
+  if (night) return;
+  talk?.stop();
+  if (mic) micOff();
+  act('Sleeping');
+  faceOnly(true);
+  night = true;
+  document.body.classList.add('night');
+  $('night').hidden = false;
+  $('exit').hidden = true;
+  stayAwake();
+}
+
+// Keeps the screen on, where the browser allows it.
+async function stayAwake() {
+  try {
+    const lock = await navigator.wakeLock?.request('screen');
+    if (night) awake = lock;
+    else lock?.release();
+  } catch { /* It may refuse, for example to save power. */ }
+}
+
+function nightOff() {
+  if (!night) return;
+  night = false;
+  awake?.release();
+  awake = null;
+  document.body.classList.remove('night');
+  $('night').hidden = true;
+  faceOnly(false);
+  act('tap');
+}
+
+function timeUp() {
+  nightOff();
+  if (!talk) {
+    act('Surprised');
+    setTimeout(() => { if ($('status').textContent === 'Surprised') act('tap'); }, 3500);
+  }
+  say('Time’s up!');
+  noted = true;
+}
+
+const clockPage = 1, todayPage = 2, music = 3;
+
+// A widget's problem stays until it is solved or you leave the page.
+let noted = false;
+function note(problem) {
+  if (talk || (!problem && !noted && !$('hint').classList.contains('resting'))) return;
+  noted = Boolean(problem);
+  say(problem, problem);
+}
 
 function connect() {
-  clock = new Clock($('clock'));
+  clock = new Clock($('time'));
+  nightClock = new Clock($('night'));
+  timer = new Timer($('timer'), { onDone: timeUp });
+  calendar = new Calendar($('clock'), $('events'), $('stage'), {
+    server: voiceServer, enabled: () => pager?.page === clockPage, onNote: note,
+    onChange: () => today?.show()
+  });
+  today = new Today($('today'), $('stage'), {
+    stopDialog: $('stops'), todoDialog: $('todo'), next: () => calendar.next(), onNote: note,
+    enabled: () => pager?.page === todayPage
+  });
   new Shortcuts($('shortcuts'), $('shortcut'));
   const dots = [...$('pages').children];
   dots.forEach((dot, index) => dot.onclick = () => pager.go(index));
   pager = new Pager($('stage'), {
-    loop: true, size: () => $('screen').clientWidth,
-    pages: [touch, $('clock'), $('player'), $('shortcuts')], dots,
+    loop: true, enabled: () => !night, size: () => $('screen').clientWidth,
+    pages: [touch, $('clock'), $('today'), $('player'), $('shortcuts')], dots,
     // The face is drawn on a canvas, which slides its own contents.
     onPlace: (index, offset) => index === 0 && (api.Slide(offset), true),
     onPage: page => {
       player.shown = page === music;
+      calendar.shown = page === clockPage;
+      calendar.wanted = today.shown = page === todayPage;
       // Come back to the song, unless it is still sliding away.
       if (player.shown && $('player').style.visibility === 'hidden') player.home();
+      if (page === clockPage && $('clock').style.visibility === 'hidden') calendar.home();
+      if (page === todayPage && $('today').style.visibility === 'hidden') today.home();
+      today.look();
       player.tick();
       if ($('hint').classList.contains('resting') || noted) say();
       noted = false;
     }
   });
-  let noted = false;
   player = new Player($('player'), $('music'), $('stage'), {
     app: document.querySelector('meta[name=glint-spotify]').content,
     // Music and Glint's voice must not play at the same time.
     onStart: () => talk?.stop(),
-    onNote: problem => {
-      if (talk || (!problem && !noted && !$('hint').classList.contains('resting'))) return;
-      noted = Boolean(problem);
-      say(problem, problem);
-    }
+    onNote: note
   });
   if (new URLSearchParams(location.search).has('state')) pager.go(music);
   player.returned();
@@ -268,18 +339,21 @@ function connect() {
     if (e.submitter?.value !== 'cancel') talkOn($('passcode').value);
   };
   document.addEventListener('visibilitychange', () => { if (document.hidden && talk?.ready) talk.stop(); });
+  // The browser lets the screen sleep again when you leave the tab.
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && night) stayAwake(); });
   $('full').onclick = () => faceOnly(true);
+  $('dim').onclick = nightOn;
   exit.onclick = () => faceOnly(false);
   document.addEventListener('fullscreenchange', () => {
     if (!document.fullscreenElement && bare) faceOnly(false);
   });
 
-  let down, dragged = false, lastTap = -1000;
+  let down, dragged = false, woken = false, lastTap = -1000;
   touch.onpointerdown = e => {
     if (!e.isPrimary || e.button !== 0) return;
     touch.setPointerCapture(e.pointerId);
     down = { x: e.clientX, y: e.clientY };
-    dragged = false;
+    dragged = woken = false;
   };
   touch.onpointermove = e => {
     if (!e.isPrimary) return;
@@ -292,13 +366,19 @@ function connect() {
   touch.onpointercancel = () => { down = null; dragged = false; api.Select('release'); };
   touch.onpointerup = e => {
     if (!e.isPrimary) return;
+    // Chrome now and then sends no click after a swipe, and waking up must always work.
+    if (night && down && !dragged) {
+      nightOff();
+      woken = true;
+    }
     down = null;
     if (e.pointerType !== 'mouse') api.Select('release');
   };
   touch.onclick = e => {
-    if (dragged && e.detail !== 0) return;
+    if ((dragged || woken) && e.detail !== 0) return;
     const now = performance.now();
-    if (bare && now - lastTap < 350) faceOnly(false);
+    if (night) nightOff();
+    else if (bare && now - lastTap < 350) faceOnly(false);
     else act('tap');
     lastTap = now;
   };
@@ -306,14 +386,21 @@ function connect() {
     if (document.querySelector('dialog[open]')) return;
     if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
     const key = e.key.toLowerCase();
+    if (night) {
+      nightOff();
+      e.preventDefault();
+      return;
+    }
+    const inner = { [clockPage]: calendar.pager, [todayPage]: today.pager, [music]: player.pager };
     if (/^[1-6]$/.test(key)) choices[Number(key) - 1].click();
     else if (key === 'arrowleft' || key === 'arrowright') {
       if (e.target.matches('input')) return;
       pager.turn(pager.target + (key === 'arrowleft' ? -1 : 1));
     }
-    else if ((key === 'arrowup' || key === 'arrowdown') && pager.page === music) {
+    else if ((key === 'arrowup' || key === 'arrowdown') && inner[pager.page]) {
       if (e.target.matches('input')) return;
-      player.pager.turn(player.pager.target + (key === 'arrowup' ? -1 : 1));
+      const { target } = inner[pager.page];
+      inner[pager.page].turn(target + (key === 'arrowup' ? -1 : 1));
     }
     else if (key === 'd') $('demo').click();
     else if (key === 'c') $('chase').click();
@@ -321,6 +408,7 @@ function connect() {
     else if (key === 't') $('talk').click();
     else if (key === 'v') $('mic').click();
     else if (key === 'f') faceOnly(!bare);
+    else if (key === 'n') nightOn();
     else if (key === 'escape') bare ? faceOnly(false) : act('Classic');
     else return;
     e.preventDefault();

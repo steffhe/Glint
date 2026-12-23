@@ -9,12 +9,12 @@ const env = {
   ATTEMPTS: { limit: async () => ({ success: true }) },
 };
 
-async function ask(body, { origin = site, method = 'POST', use = env, google = () => Response.json({ name: 'auth_tokens/abc' }) } = {}) {
+async function ask(body, { origin = site, method = 'POST', path = '', use = env, google = () => Response.json({ name: 'auth_tokens/abc' }) } = {}) {
   const calls = [];
   const original = globalThis.fetch;
   globalThis.fetch = async (url, options) => { calls.push({ url, ...options }); return google(); };
   try {
-    const response = await worker.fetch(new Request('https://voice.example/', {
+    const response = await worker.fetch(new Request(`https://voice.example/${path}`, {
       method, headers: { Origin: origin }, body: method === 'POST' ? JSON.stringify(body) : undefined,
     }), use);
     return { response, calls, text: await response.text() };
@@ -73,6 +73,35 @@ test('Google errors never leak details', async t => {
   assert.equal(failed.text, '{"error":"gemini"}');
   const limited = await ask({ passcode: 'sparkle' }, { google: () => new Response('', { status: 429 }) });
   assert.equal(limited.text, '{"error":"quota"}');
+});
+
+test('a calendar needs the passcode, and its link stays secret', async t => {
+  t.mock.method(console, 'error', () => {});
+  const link = 'https://calendar.example/private-abc/basic.ics';
+  const use = { ...env, GEMINI_API_KEY: '', GOOGLE_CALENDAR: ` ${link}\n`, OUTLOOK_CALENDAR: 'webcal://outlook.example/x.ics' };
+  const google = () => new Response('BEGIN:VCALENDAR', { headers: { 'X-Private': link } });
+  const get = (body, options) => ask(body, { path: 'events', use, google, ...options });
+
+  const opened = await get({ passcode: 'sparkle', calendar: 'google' });
+  assert.equal(opened.text, 'BEGIN:VCALENDAR');
+  assert.equal(opened.calls[0].url, link);
+  assert.equal(opened.response.headers.get('Cache-Control'), 'no-store');
+  assert.equal(opened.response.headers.get('X-Private'), null);
+  assert.equal((await get({ passcode: 'sparkle', calendar: 'outlook' })).calls[0].url, 'https://outlook.example/x.ics');
+
+  const guessed = await get({ passcode: 'wrong', calendar: 'google' });
+  assert.equal(guessed.response.status, 401);
+  assert.equal(guessed.calls.length, 0);
+  for (const calendar of ['constructor', 'https://evil.example', undefined]) {
+    const { response, calls } = await get({ passcode: 'sparkle', calendar });
+    assert.equal(response.status, 404);
+    assert.equal(calls.length, 0);
+  }
+  for (const broken of [() => new Response(link, { status: 404 }), () => { throw new Error(link); }]) {
+    const { response, text } = await get({ passcode: 'sparkle', calendar: 'google' }, { google: broken });
+    assert.equal(response.status, 502);
+    assert.equal(text, '{"error":"calendar"}');
+  }
 });
 
 test('browsers may ask first', async () => {

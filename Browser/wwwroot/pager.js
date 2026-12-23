@@ -36,6 +36,13 @@ export class Pager {
     this.jump();
   }
 
+  // Changes the pages without disturbing a swipe or a slide.
+  swap(pages, dots) {
+    Object.assign(this, { pages, dots, target: Math.min(this.target, pages.length - 1) });
+    this.settle();
+    this.draw();
+  }
+
   offset(index, from) {
     const count = this.pages.length;
     return this.loop ? wrap(index - from + count / 2, count) - count / 2 : index - from;
