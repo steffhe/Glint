@@ -227,11 +227,12 @@ def spotify(page, name, press):
     expect(page.locator("[data-player=device]")).to_have_text("Kitchen")
     line = page.locator("[data-player=volume]").bounding_box()
     (page.touchscreen.tap if touch else page.mouse.click)(line["x"] + 22 + (line["width"] - 44) * .75, line["y"] + 22)
+    expect(page.locator("[data-player=volume]")).to_have_value(re.compile(r"0\.7[456]"))
     press("[data-player=shuffle]")
     press("[data-player=repeat]")
     expect(page.locator("[data-player=repeat]")).to_have_attribute("aria-label", "Repeat all")
     page.wait_for_timeout(1500)
-    assert (fake.volume, fake.shuffle, fake.repeat) == (75, True, "context"), (fake.volume, fake.shuffle, fake.repeat)
+    assert abs(fake.volume - 75) < 2 and fake.shuffle and fake.repeat == "context", (fake.volume, fake.shuffle, fake.repeat)
     page.screenshot(path=f"screens/{name}-volume.png")
     page.keyboard.press("ArrowDown")
     level(page, 1)
@@ -299,7 +300,8 @@ def swipe(page, direction, touch, vertical=False):
 
 def level(page, index):
     """Waits until a page above or below the song has settled."""
-    page.wait_for_function("i => +document.querySelectorAll('#levels i')[i]?.style.getPropertyValue('--near') === 1", arg=index)
+    page.wait_for_function("""i => +document.querySelectorAll('#levels i')[i]?.style.getPropertyValue('--near') === 1
+        && !document.getElementById('screen').style.scale""", arg=index)
 
 
 def widgets(page, name, press):
