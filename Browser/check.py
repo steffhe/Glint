@@ -865,18 +865,23 @@ def by_voice(page, name, press, gemini):
     assert "problem" in call("delete_everything")
     assert call("open_view", view="music") == dict(note="The music is controlled by touch only.")
     at(3)
-    # A feeling beside a question waits for the reply, because answering it earlier brings a second one.
+    # A feeling beside a question is answered together with it, or Gemini may wait for it in silence.
     gemini.send(toolCall=dict(functionCalls=[dict(id="mood", name="show_feeling", args=dict(feeling="happy")),
                                              dict(id="both", name="open_view", args=dict(view="face"))]))
     at(0)
+    page.wait_for_timeout(300)
+    assert [answer["id"] for answer in gemini.answers][-2:] == ["both", "mood"] and gemini.answers[-1]["scheduling"] == "SILENT", gemini.answers[-2:]
+    # A turn with nothing but a feeling asks Gemini to go on.
+    gemini.send(toolCall=dict(functionCalls=[dict(id="alone", name="show_feeling", args=dict(feeling="happy"))]))
     gemini.send(serverContent=dict(turnComplete=True))
     page.wait_for_timeout(300)
-    assert [answer["id"] for answer in gemini.answers][-1] == "both", gemini.answers[-2:]
+    assert gemini.answers[-1]["id"] == "alone" and gemini.answers[-1]["scheduling"] == "WHEN_IDLE", gemini.answers[-2:]
     sound = dict(inlineData=dict(mimeType="audio/pcm;rate=24000", data=base64.b64encode(bytes(4800)).decode()))
+    gemini.send(toolCall=dict(functionCalls=[dict(id="spoken", name="show_feeling", args=dict(feeling="happy"))]))
     gemini.send(serverContent=dict(modelTurn=dict(parts=[sound])))
     gemini.send(serverContent=dict(turnComplete=True))
     page.wait_for_timeout(300)
-    assert gemini.answers[-1]["id"] == "mood" and gemini.answers[-1]["scheduling"] == "SILENT", gemini.answers[-2:]
+    assert gemini.answers[-1]["id"] == "spoken" and gemini.answers[-1]["scheduling"] == "SILENT", gemini.answers[-2:]
     # A video would talk to Glint, so playing one ends the conversation.
     call("find_videos", search="lava lamps")
     page.wait_for_timeout(1200)
@@ -945,6 +950,25 @@ def in_writing(page, name, press, gemini):
     expect(lines.last).to_have_text("Neste tog går snart.")
     expect(page.locator("#status")).to_have_text("Speaking")
     expect(page.locator("#status")).to_have_text("Classic", timeout=3000)
+    # Gemini may open a view and then end its turn without a word. Glint asks again, once.
+    box.fill("Når går neste tog?")
+    page.keyboard.press("Enter")
+    gemini.send(toolCall=dict(functionCalls=[dict(id="quiet", name="open_view", args=dict(view="trains"))]))
+    page.wait_for_timeout(1000)
+    assert gemini.answers[-1]["id"] == "quiet", gemini.answers[-1]
+    gemini.send(serverContent=dict(turnComplete=True))
+    page.wait_for_timeout(1500)
+    assert gemini.written[-1] == "Når går neste tog?", gemini.written
+    page.wait_for_timeout(1500)
+    assert gemini.written[-1].startswith("(A note from the page"), gemini.written
+    expect(lines.last).to_have_text("Når går neste tog?")
+    asked = len(gemini.written)
+    gemini.send(serverContent=dict(modelTurn=dict(parts=[dict(inlineData=dict(mimeType="audio/pcm;rate=24000", data=base64.b64encode(tone).decode()))]),
+                                   outputTranscription=dict(text="Neste tog går klokka 10.42.")))
+    gemini.send(serverContent=dict(turnComplete=True))
+    expect(lines.last).to_have_text("Neste tog går klokka 10.42.")
+    page.wait_for_timeout(6500)
+    assert len(gemini.written) == asked, gemini.written
     assert page.evaluate("microphones") == 0
     press("#aloud")
     if name == "landscape":
