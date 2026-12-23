@@ -14,9 +14,11 @@ Turn on **Mic** (or press V) and talk. Glint listens while you speak, the waves 
 
 ### Widgets
 
-Swipe left or right on the visor to go around Glint's face, a clock, music and shortcuts. The dots below the visor and the arrow keys do the same. Choosing an expression or starting **Talk** brings the face back.
+Swipe left or right on the visor to go around Glint's face, a clock, Today, music and shortcuts. The dots below the visor and the arrow keys do the same. Choosing an expression or starting **Talk** brings the face back.
 
 - **Clock** follows your device's time zone, language and 12 or 24-hour setting. Swipe up for a calendar with today marked, and use its arrows to see other months. Below it are [your own events](#your-calendars). Tap a day to list what comes from then on.
+- **Timer** is above the clock. Swipe down, set the minutes and tap the drop to start or pause it. It empties as time runs out, and then Glint looks surprised and rings. Keep the page open, because a phone may not ring from a closed page or with the screen off.
+- **Today** shows the weather, your next event and a to-do list. Tap a to-do to tick it off. The list is saved in your browser. Swipe up for departures from your stop in Norway, which you choose by tapping the weather.
 - **Music** controls [Spotify](#spotify), or plays audio files you choose from your device. The files are never uploaded, and you choose them again after a reload. Swipe down for volume, shuffle and repeat, and swipe up for your playlists or files. The up and down arrow keys work too, here and on the clock.
 - **Shortcuts** holds up to six web links, saved in your browser. Hold one, or right-click it, to change or remove it.
 
@@ -31,6 +33,10 @@ The music widget shows what your Spotify account is playing and can play, pause,
 The Client ID is not a secret. Put it in the `glint-spotify` tag in `index.html` to skip step 3's pasting on every device. The app is limited to you and up to five people you add in the dashboard. Spotify asks you to log in again after 180 days.
 
 Your login is stored only in your browser and is sent only to Spotify. Glint asks what is playing only while the widget is in view, looks for new playlists at most every ten minutes, and asks once before **Talk** so it can pause the music. To disconnect, tap the song title and press **Disconnect Spotify**, which deletes the login. [Spotify's policy](https://developer.spotify.com/policy) doesn't allow voice control or AI assistants to control it, so **Talk** has no access to the music beyond pausing it.
+
+**Night mode**, the moon at the top, shows a dim clock with Glint asleep. It keeps the screen on where the browser allows it. Tap anywhere to wake Glint.
+
+Departures come from [Entur](https://developer.entur.no/) ([NLOD](https://data.norge.no/nlod/en/2.0)) and the weather from [MET Norway](https://api.met.no/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Your browser asks both directly, only while you look at them. The weather is for the stop's position rounded to about a kilometre.
 
 ### Your calendars
 

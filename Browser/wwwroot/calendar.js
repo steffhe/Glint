@@ -13,17 +13,18 @@ const problems = {
 };
 const midnight = (date, days = 0) => new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
 
-// A month below the clock, and your events below that. The numbers stay the same from month to month
+// A timer above the clock, a month below it, and your events below that. The numbers stay the same from month to month
 // and glide to their new places.
 export class Calendar {
   shown = false;
-  last = 0;  // The page you came from.
+  wanted = false;  // Another page shows the next event.
+  last = 1;  // The page you came from.
   state = 'off';  // Then 'asking' and 'ready'.
 
   // Without a server there are no events, only the month.
-  constructor(root, dialog, stage, { server, enabled, onNote }) {
-    Object.assign(this, { root, dialog, server, onNote, levels: root.querySelector('.levels') });
-    this.time = root.querySelector('#time');
+  constructor(root, dialog, stage, { server, enabled, onNote, onChange }) {
+    Object.assign(this, { root, dialog, server, onNote, onChange, levels: root.querySelector('.levels') });
+    this.above = [root.querySelector('#timer'), root.querySelector('#time')];
     this.panel = root.querySelector('#calendar');
     this.title = this.panel.querySelector('h3');
     this.month = this.panel.querySelector('.month');
@@ -55,7 +56,7 @@ export class Calendar {
       day.style.setProperty('--day', index);
       if (server) day.onclick = () => {
         this.pick(new Date(this.start.getFullYear(), this.start.getMonth(), index + 1));
-        this.pager.go(2);
+        this.pager.go(3);
       };
       return day;
     });
@@ -67,21 +68,22 @@ export class Calendar {
       if (e.submitter?.value !== 'cancel') this.ask(dialog.querySelector('[name=passcode]').value, true);
     };
     this.pager = new Pager(stage, {
-      axis: 'y', size: () => root.clientHeight, enabled, pages: [this.time], dots: [document.createElement('i')],
+      axis: 'y', size: () => root.clientHeight, enabled, pages: this.above, dots: this.above.map(() => document.createElement('i')),
       onPage: page => {
-        if (page === 1 && !this.last) this.today();
+        if (page === 2 && this.last < 2) this.today();
         this.last = page;
         this.look();
       }
     });
     this.today();
+    this.home();
     setInterval(() => this.look(), 1000);
   }
 
   // Back to the time, without a slide.
   home() {
-    this.last = 0;
-    this.pager.use(this.pager.pages, this.pager.dots, 0);
+    this.last = 1;
+    this.pager.use(this.pager.pages, this.pager.dots, 1);
   }
 
   today() {
@@ -136,7 +138,7 @@ export class Calendar {
       : [this.state === 'asking' ? this.list('Finding your events…') : this.list('Your own events', this.connectKey())];
     this.root.querySelectorAll('.agenda').forEach(page => page.remove());
     this.levels.before(...pages);
-    const all = [this.time, this.panel, ...pages], dots = all.map(() => document.createElement('i'));
+    const all = [...this.above, this.panel, ...pages], dots = all.map(() => document.createElement('i'));
     this.levels.replaceChildren(...dots);
     this.pager.swap(all, dots);
   }
@@ -173,11 +175,21 @@ export class Calendar {
   connectKey() {
     const button = document.createElement('button');
     button.textContent = 'Connect calendars';
-    button.onclick = () => {
-      this.dialog.querySelector('[name=passcode]').value = localStorage.getItem('glint-passcode') ?? '';
-      this.dialog.showModal();
-    };
+    button.onclick = () => this.connect();
     return button;
+  }
+
+  connect() {
+    this.dialog.querySelector('[name=passcode]').value = localStorage.getItem('glint-passcode') ?? '';
+    this.dialog.showModal();
+  }
+
+  // The next event for the Today page. Something at a set time today goes before a whole day.
+  next() {
+    if (!this.server || this.state === 'asking') return {};
+    if (this.state === 'off') return { connect: () => this.connect() };
+    const now = new Date(), events = this.events.between(now, midnight(now, ahead));
+    return { event: events.find(({ allDay, start }) => !allDay && start < midnight(now, 1)) ?? events[0] };
   }
 
   list(title, ...rows) {
@@ -190,9 +202,9 @@ export class Calendar {
     return page;
   }
 
-  // Fetch only while the month or the list is open, and at most every ten minutes.
+  // Fetch only while events can be seen, and at most every ten minutes.
   look() {
-    if (!this.server || !this.shown || document.hidden || !this.pager.page || this.asking || !this.events.stale) return;
+    if (!this.server || !(this.wanted || this.shown && this.pager.page > 1) || document.hidden || this.asking || !this.events.stale) return;
     const passcode = localStorage.getItem('glint-passcode');
     if (passcode) this.ask(passcode);
   }
@@ -212,6 +224,7 @@ export class Calendar {
     this.state = found ? 'ready' : 'off';
     this.dot();
     this.pick(this.day);
+    this.onChange();
     if (problem) this.onNote(problems[problem.code] ?? problems.server);
     else this.onNote(byHand && !found ? 'Cloudflare has no calendar links yet.' : undefined);
   }
@@ -219,6 +232,6 @@ export class Calendar {
   step(dt) {
     this.pager.step(dt);
     // A new day begins while you look.
-    if (this.pager.page && new Date().toDateString() !== this.date) this.today();
+    if (this.pager.page > 1 && new Date().toDateString() !== this.date) this.today();
   }
 }

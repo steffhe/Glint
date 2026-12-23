@@ -1,6 +1,6 @@
 """Smoke-test the published site under the same project subpath as GitHub Pages."""
 import base64
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 import hashlib
 import json
 import math
@@ -326,6 +326,118 @@ def level(page, index, widget="player"):
         && !document.getElementById('screen').style.scale""", arg=[index, widget])
 
 
+class FakeTravel:
+    """Stands in for Entur and MET Norway."""
+
+    def __init__(self, page):
+        self.cors = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*"}
+        self.asked = []
+        page.route("https://api.entur.io/**", self.entur)
+        page.route("https://api.met.no/**", self.weather)
+
+    def entur(self, route):
+        request = route.request
+        if request.method == "OPTIONS":
+            return route.fulfill(status=204, headers=self.cors)
+        assert request.headers["et-client-name"] == "glint-companion"
+        if "autocomplete" in request.url:
+            return route.fulfill(headers=self.cors, json=dict(features=[dict(
+                properties=dict(id="NSR:StopPlace:58366", names=dict(default="Jernbanetorget", display="Jernbanetorget, Oslo")),
+                geometry=dict(coordinates=[10.75123, 59.91187]))]))
+        self.asked.append(json.loads(request.post_data)["query"])
+        call = lambda minutes, line, mode, to, **more: dict(
+            expectedDepartureTime=(datetime.now(timezone.utc) + timedelta(minutes=minutes, seconds=20)).isoformat(),
+            realtime=True, cancellation=False, destinationDisplay=dict(frontText=to),
+            serviceJourney=dict(line=dict(publicCode=line, transportMode=mode))) | more
+        route.fulfill(headers=self.cors, json=dict(data=dict(stopPlace=dict(estimatedCalls=[
+            call(0, "5", "metro", "Ringen via Majorstuen"), call(4, "17", "tram", "Grefsen"),
+            call(6, "31", "bus", "Tonsenhagen", cancellation=True), call(95, "L2", "rail", "Ski", realtime=False),
+            call(100, "B1", "water", "Nesoddtangen")]))))
+
+    def weather(self, route):
+        assert route.request.url.endswith("?lat=59.91&lon=10.75"), route.request.url
+        start = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
+        route.fulfill(headers=self.cors, json=dict(properties=dict(timeseries=[dict(
+            time=(start + timedelta(hours=hour)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            data=dict(instant=dict(details=dict(air_temperature=2.4 - hour)),
+                      next_1_hours=dict(summary=dict(symbol_code="lightrainshowers_day")))) for hour in range(30)])))
+
+
+def views(page, name, press, touch, at):
+    """The timer above the clock, Today with its departures, and night mode."""
+    travel = FakeTravel(page)
+    for _ in range(3):
+        page.keyboard.press("ArrowUp")
+    level(page, 0, "clock")
+    drop, text = page.locator("#timer .drop"), page.locator("#timer .drop span")
+    expect(text).to_have_text("5:00")
+    press('[aria-label="Longer"]')
+    expect(text).to_have_text("6:00")
+    for _ in range(9):
+        press('[aria-label="Shorter"]')
+    expect(text).to_have_text("1:00")
+    press("#timer .drop")
+    expect(text).to_have_text("0:58", timeout=4000)
+    press('[aria-label="One more minute"]')
+    expect(text).to_have_text(re.compile("1:5"))
+    press("#timer .drop")
+    expect(drop).to_have_attribute("aria-label", "Start timer")
+    page.wait_for_timeout(600)
+    page.screenshot(path=f"screens/{name}-timer.png")
+    press("#timer .drop")
+    # Nearly a minute later, wherever you are, Glint tells you.
+    page.evaluate("() => { const now = Date.now; Date.now = () => now() + 119000; }")
+    expect(page.locator("#status")).to_have_text("Surprised")
+    expect(page.locator("#hint")).to_have_text("Time’s up!")
+    at(0)
+    expect(page.locator("#status")).to_have_text("Happy", timeout=6000)
+    page.evaluate("() => { const now = Date.now; Date.now = () => now() - 119000; }")
+
+    press("#dim")
+    expect(page.locator("#night")).to_be_visible()
+    expect(page.locator("header")).to_be_hidden()
+    page.wait_for_timeout(1300)
+    page.screenshot(path=f"screens/{name}-night.png")
+    swipe(page, -1, touch)
+    at(0)
+    if page.locator("#night").is_visible():
+        press("#touch")
+    expect(page.locator("#night")).to_be_hidden()
+    expect(page.locator("header")).to_be_visible()
+
+    press('#pages [aria-label="Today"]')
+    at(2)
+    expect(page.locator(".upcoming")).to_contain_text("Julaften")
+    page.wait_for_timeout(500)
+    page.screenshot(path=f"screens/{name}-today-start.png")
+    press(".sky")
+    page.locator("#stops input").press_sequentially("jernb")
+    page.wait_for_selector(".results button")
+    page.screenshot(path=f"screens/{name}-stop.png")
+    press(".results button")
+    expect(page.locator(".sky")).to_contain_text("2°Rain")
+    for item in ("Kjøpe julegaver til mamma og pappa", "Ringe Ola", "Vanne plantene", "Pakke"):
+        press(".todos .add")
+        page.locator("#todo input").fill(item)
+        press("#todo .primary")
+    expect(page.locator(".todos .add")).to_contain_text("1 more")
+    press(".todos button >> text=Ringe Ola")
+    page.wait_for_timeout(300)
+    page.screenshot(path=f"screens/{name}-today.png")
+    expect(page.locator(".todos")).to_contain_text("Pakke", timeout=5000)
+    expect(page.locator(".todos")).not_to_contain_text("Ringe Ola")
+    swipe(page, -1, touch, vertical=True)
+    level(page, 1, "today")
+    calls = page.locator(".call")
+    expect(calls).to_have_count(5)
+    expect(calls.nth(0)).to_have_text("5Ringen via MajorstuenNow")
+    expect(calls.nth(1)).to_have_text("17Grefsen4 min")
+    expect(calls.nth(2)).to_contain_text("Cancelled")
+    assert '"NSR:StopPlace:58366"' in travel.asked[0]
+    page.wait_for_timeout(400)
+    page.screenshot(path=f"screens/{name}-departures.png")
+
+
 def widgets(page, name, press, gemini):
     touch = name != "desktop"
     dots = page.locator("#pages button")
@@ -345,7 +457,7 @@ def widgets(page, name, press, gemini):
 
     # Below the clock: a month with today marked. Every month's days stand under the right weekday.
     swipe(page, -1, touch, vertical=True)
-    level(page, 1, "clock")
+    level(page, 2, "clock")
     at(1)
     page.wait_for_timeout(900)
     assert page.evaluate("+document.querySelector('.month [aria-current]').textContent === new Date().getDate()")
@@ -363,14 +475,14 @@ def widgets(page, name, press, gemini):
     expect(page.locator(".month [aria-current]")).to_have_count(0)
     press('[aria-label="Previous month"]')
     page.keyboard.press("ArrowUp")
-    level(page, 0, "clock")
-    swipe(page, -1, touch, vertical=True)
     level(page, 1, "clock")
+    swipe(page, -1, touch, vertical=True)
+    level(page, 2, "clock")
     expect(page.locator("#calendar h3")).to_have_text(title)
 
     # Below the month: events, once the calendars are connected.
     swipe(page, -1, touch, vertical=True)
-    level(page, 2, "clock")
+    level(page, 3, "clock")
     press(".agenda button")
     page.screenshot(path=f"screens/{name}-calendars-setup.png")
     page.locator("#events [name=passcode]").fill("sparkle")
@@ -387,20 +499,22 @@ def widgets(page, name, press, gemini):
     page.wait_for_timeout(700)
     page.screenshot(path=f"screens/{name}-events.png")
     swipe(page, -1, touch, vertical=True)
-    level(page, 3, "clock")
+    level(page, 4, "clock")
     for _ in range(2):
         page.keyboard.press("ArrowUp")
-    level(page, 1, "clock")
+    level(page, 2, "clock")
     assert page.evaluate("document.querySelector('.month [aria-current]').dataset.busy") == "google"
     page.wait_for_timeout(700)
     page.screenshot(path=f"screens/{name}-busy.png")
     today = page.locator(".month [aria-current]")
     today.tap() if touch else today.click()
-    level(page, 2, "clock")
+    level(page, 3, "clock")
     page.wait_for_timeout(100)
 
+    views(page, name, press, touch, at)
+
     swipe(page, -1, touch)
-    at(2)
+    at(3)
     page.locator("[data-player=files]").set_input_files([
         dict(name=title, mimeType="audio/wav", buffer=voice.read_bytes()) for title in ("Song 10.wav", "Song 2.wav")])
     toggle = page.locator("[data-player=toggle]")
@@ -432,16 +546,16 @@ def widgets(page, name, press, gemini):
     press("[data-player=toggle]")
 
     swipe(page, -1, touch)
-    at(3)
+    at(4)
     tiles = page.locator("#shortcuts button")
     expect(tiles).to_have_count(6)
     page.screenshot(path=f"screens/{name}-shortcuts.png")
     # Starting a swipe on a shortcut must not open it.
     page.evaluate("() => { window.opened = []; window.open = url => { opened.push(url); }; }")
     swipe(page, 1, touch)
-    at(2)
-    swipe(page, -1, touch)
     at(3)
+    swipe(page, -1, touch)
+    at(4)
     assert page.evaluate("opened.length") == 0
     press("#shortcuts button:last-child")
     form = page.locator("#shortcut")
@@ -463,9 +577,9 @@ def widgets(page, name, press, gemini):
     swipe(page, -1, touch)
     at(0)
     swipe(page, 1, touch)
-    at(3)
+    at(4)
     page.keyboard.press("ArrowLeft")
-    at(2)
+    at(3)
     press('[data-mood="Happy"]')
     at(0)
     assert page.evaluate("document.documentElement.scrollHeight <= innerHeight + 1")

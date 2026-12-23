@@ -36,7 +36,7 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 .widget>:not(.panel),.panel>*{translate:calc(var(--x)*var(--trail,0)*var(--u)) calc(var(--y,0)*var(--trail,0)*var(--u))}
 :is(.widget,.panel)>:nth-child(2){--trail:14}
 :is(.widget,.panel)>:nth-child(n+3){--trail:28}
-:is(#clock,#player)>*,.panel>:first-child{--trail:0}
+:is(#clock,#today,#player)>*,.panel>:first-child{--trail:0}
 #now>.track{--trail:0}
 #now>.seek{--trail:14}
 #shortcuts>*{--trail:0}
@@ -120,6 +120,60 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 .line:disabled::-webkit-slider-thumb{visibility:hidden}
 .line:disabled::-moz-range-thumb{visibility:hidden}
 .line:focus-visible{outline:3px solid var(--gold);border-radius:12px}
+/* The timer. Its liquid is drawn in timer.js. */
+.dial{display:flex;align-items:center;gap:calc(5*var(--u))}
+#timer button{width:max(44px,calc(9*var(--u)));height:max(44px,calc(9*var(--u)));border-radius:50%}
+#timer .drop{position:relative;width:calc(36*var(--u));height:calc(36*var(--u));background:none;border:0}
+#timer .drop svg{position:absolute;inset:0;width:100%;height:100%;stroke:none;overflow:visible}
+.drop .outline{fill:#1b2636}
+.drop .liquid{fill:#356a8f}
+.drop span{position:relative;color:#f0f6ff;font-size:calc(9.5*var(--u));font-weight:700;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+#timer p{color:var(--gold);line-height:1.2}
+/* Today */
+#today,#today button{touch-action:none}
+#overview{gap:calc(1.2*var(--u))}
+#overview button{min-height:0}
+.sky{gap:calc(1.6*var(--u));height:calc(12*var(--u));background:none;border:0;border-radius:calc(4*var(--u))}
+.sky svg{width:calc(14*var(--u));height:calc(11.2*var(--u));stroke:none;overflow:visible}
+.sky span:nth-of-type(1){font-size:calc(8*var(--u));font-weight:700;letter-spacing:-.04em;color:#f0f6ff}
+.sky span:nth-of-type(1):empty{display:none}
+.sky span:nth-of-type(2){max-width:calc(30*var(--u));text-align:left;white-space:pre-line;font-size:max(10px,calc(2.7*var(--u)));line-height:1.25;color:#9caec3}
+.sky svg>*{display:none;transform-box:fill-box;transform-origin:center}
+[data-parts~=sun] .sun,[data-parts~=moon] .moon,[data-parts~=cloud] .cloud,[data-parts~=rain] .rain,[data-parts~=snow] .snow,[data-parts~=thunder] .thunder{display:block}
+.sun,.moon,.thunder{fill:var(--gold)}.cloud{fill:#a7cbe2}.rain{fill:#5fa8d8}.snow{fill:#f0f6ff}
+[data-parts~=cloud] :is(.sun,.moon){scale:.8;translate:18% -14%}
+.upcoming.event{width:calc(64*var(--u));height:max(24px,calc(6*var(--u)));justify-content:center;background:none;border:0;color:#f0f6ff;font-weight:500;opacity:1}
+.upcoming.event span:nth-of-type(1){width:auto}
+.upcoming :is(i:not([class]),i[class=""],span:empty){display:none}
+.todos{display:grid;grid-template-columns:repeat(2,calc(31*var(--u)));gap:calc(1.4*var(--u))}
+.todos button{height:max(36px,calc(10*var(--u)));justify-content:flex-start;gap:calc(1.6*var(--u));padding:0 calc(2.4*var(--u))!important;border-radius:calc(4.4*var(--u));font-size:max(11px,calc(2.8*var(--u)));line-height:1.15;text-align:left}
+.todos .add{justify-content:center;color:var(--sky)}
+.todos .add:only-child{grid-column:1/-1;justify-self:center;width:calc(40*var(--u))}
+.todos i{flex:none;width:calc(3.6*var(--u));height:calc(3.6*var(--u));border:calc(.6*var(--u)) solid #9caec3;border-radius:50%}
+.todos [aria-pressed=true] i{border-color:var(--gold);background:var(--gold)}
+.todos [aria-pressed=true]{color:#9caec3;text-decoration:line-through}
+.todos span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.board{gap:max(4px,calc(1.4*var(--u)))}
+.board .stop{min-height:0;height:max(28px,calc(7*var(--u)));max-width:calc(50*var(--u));background:none;border:0;color:var(--gold);font-size:max(13px,calc(3.8*var(--u)));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.call{display:flex;align-items:center;gap:calc(2*var(--u));width:calc(70*var(--u));font-size:max(12px,calc(3.4*var(--u)));line-height:1.3;white-space:nowrap}
+.call b{flex:none;min-width:calc(9*var(--u));padding:calc(.5*var(--u)) calc(1.2*var(--u));border-radius:calc(2*var(--u));background:#ff8fb0;color:var(--ink);text-align:center;font-size:.9em}
+.call [data-mode=metro]{background:var(--gold)}.call [data-mode=tram]{background:var(--sky)}.call [data-mode=rail]{background:#b9e6a1}.call [data-mode=water]{background:#8fb8ff}
+.call span:nth-of-type(1){flex:1;overflow:hidden;text-overflow:ellipsis}
+.call span:nth-of-type(2){color:#9caec3;font-variant-numeric:tabular-nums}
+.call .live{color:var(--sky)!important}
+.cancelled span:nth-of-type(1){text-decoration:line-through;color:#9caec3}
+.cancelled span:nth-of-type(2){color:#ff8fb0!important}
+.results{display:grid;gap:6px;margin-top:10px}
+.results button{justify-content:flex-start;text-align:left}
+.credit{margin:14px 0 0;font-size:12px}
+/* Night: only a sleeping face and the time, both dim. */
+#dim{padding:0;width:44px}
+#night{pointer-events:none;position:absolute;inset:auto 0 max(9%,calc(50% - 37vw));display:grid;place-items:center}
+#night svg{width:min(44vw,56vh);height:auto;overflow:visible;stroke:#a7cbe2;stroke-width:13}
+#night circle{fill:#a7cbe2;stroke:none}
+.night #stage{filter:brightness(.42)}
+.night #visor{transform:translateY(-12%) scale(.74)}
+.night footer{display:none!important}
 #shortcuts{display:grid;align-items:stretch;grid-template-columns:repeat(3,calc(20*var(--u)));grid-auto-rows:calc(18*var(--u));place-content:center;gap:calc(2.4*var(--u))}
 #shortcuts button{min-height:0;flex-direction:column;gap:calc(.8*var(--u));border-radius:calc(5*var(--u));font-size:max(11px,calc(2.7*var(--u)));line-height:1.15;overflow:hidden}
 #shortcuts span,.list div span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
@@ -127,7 +181,11 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 #shortcuts b{display:grid;place-items:center;width:calc(8.4*var(--u));height:calc(8.4*var(--u));border-radius:50%;background:var(--tint,#a7cbe2);color:var(--ink);font-size:calc(5*var(--u));line-height:1}
 #shortcuts button:nth-child(3n+2){--tint:var(--gold)}
 #shortcuts button:nth-child(3n){--tint:#ff8fb0}
-@media(prefers-reduced-motion:no-preference){.month i{transition:scale .45s cubic-bezier(.3,2.4,.5,1),translate .45s cubic-bezier(.3,1.7,.5,1)}.month{transition:height .6s cubic-bezier(.3,1.5,.5,1)}.month>*{transition:translate .6s cubic-bezier(.3,1.5,.5,1) calc(var(--day,0)*6ms),scale .45s cubic-bezier(.3,1.7,.5,1)}.widget button{transition:scale .45s cubic-bezier(.3,2.4,.5,1)}.widget button:active{scale:1.06 .9}}
+@keyframes wobble{50%{scale:.84 .74;rotate:14deg}}
+@keyframes drift{50%{translate:3%}}
+@keyframes fall{from{translate:0 -30%;scale:0}25%{scale:1}80%{scale:1}to{translate:0 170%;scale:0}}
+@media(prefers-reduced-motion:no-preference){.sun{animation:wobble 5s ease-in-out infinite}.cloud{animation:drift 6s ease-in-out infinite}:is(.rain,.snow)>*{transform-box:fill-box;transform-origin:center;animation:fall 1.3s ease-in infinite}.snow>*{animation-duration:2.6s;animation-timing-function:linear}:is(.rain,.snow)>:nth-child(2){animation-delay:-.5s}:is(.rain,.snow)>:nth-child(3){animation-delay:-.9s}
+#visor{transition:transform .9s cubic-bezier(.3,1.4,.5,1)}.todos i{transition:background .2s}.month i{transition:scale .45s cubic-bezier(.3,2.4,.5,1),translate .45s cubic-bezier(.3,1.7,.5,1)}.month{transition:height .6s cubic-bezier(.3,1.5,.5,1)}.month>*{transition:translate .6s cubic-bezier(.3,1.5,.5,1) calc(var(--day,0)*6ms),scale .45s cubic-bezier(.3,1.7,.5,1)}.widget button{transition:scale .45s cubic-bezier(.3,2.4,.5,1)}.widget button:active{scale:1.06 .9}}
 #pages{display:flex;justify-content:center}
 #pages button{--near:0;min-height:0;width:44px;height:24px;padding:0;background:none;border:0}
 #pages button::before{content:"";width:calc(9px + 19px*var(--near));height:9px;border-radius:9px;background:color-mix(in srgb,var(--sky) calc(100%*var(--near)),#3a4d66)}
@@ -160,6 +218,8 @@ dialog .stack button{flex:none;max-width:none}
 .hint.problem{color:var(--gold)}
 #mic[aria-pressed=true]{color:var(--sky);background:#20374a;border-color:#89d5ff9c}
 body.bare,body.bare main{background:var(--ink);overflow:hidden}
+/* The same black as the dimmed face. */
+body.night,body.night main{background:#040508}
 .bare main{min-height:0;max-width:none;display:block;padding:0}
 .bare header,.bare footer>:not(#pages){display:none}
 .bare footer{position:absolute;inset:auto 0 max(10px,env(safe-area-inset-bottom));max-width:none}

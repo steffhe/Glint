@@ -26,6 +26,7 @@
     <header>
       <h1><svg><use href="#star"/></svg>Glint</h1>
       <button id="motion" aria-pressed="true" disabled>Motion <span>on</span></button>
+      <button id="dim" title="Night mode (N)" aria-label="Night mode" disabled><svg viewBox="0 0 24 24"><path fill="currentColor" d="M20 14.5A8.5 8.5 0 1 1 9.5 4A7 7 0 0 0 20 14.5Z"/></svg></button>
       <button id="full" title="Face only (F)" disabled><svg><use href="#open"/></svg>Face only</button>
     </header>
     <section id="stage" aria-label="Glint">
@@ -34,6 +35,14 @@
         <button id="touch" aria-label="Tap to celebrate or wake Glint" disabled></button>
         <div id="widgets">
           <section class="widget" id="clock" aria-label="Clock">
+            <div class="panel" id="timer" role="group" aria-label="Timer">
+              <div class="dial">
+                <button><svg viewBox="0 0 24 24"><path/></svg></button>
+                <button class="drop"><svg viewBox="0 0 100 100"><path class="outline"/><clipPath id="drop-clip"><path class="outline"/></clipPath><path class="liquid" clip-path="url(#drop-clip)"/></svg><span role="timer"></span></button>
+                <button><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+              </div>
+              <p></p>
+            </div>
             <div class="panel" id="time" role="img" aria-label="Clock">
               <svg viewBox="0 0 344 114" aria-hidden="true"><circle cx="172" cy="42" r="8"/><circle cx="172" cy="78" r="8"/></svg>
               <p></p>
@@ -44,6 +53,24 @@
               <div class="month"><b></b></div>
               <button aria-label="Previous month"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
               <button aria-label="Next month"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+            </div>
+            <div class="levels" aria-hidden="true"></div>
+          </section>
+          <section class="widget" id="today" aria-label="Today">
+            <div class="panel" id="overview" role="group" aria-label="Today">
+              <button class="sky">
+                <svg viewBox="0 0 100 80" aria-hidden="true">
+                  <g class="sun"><path d="M50 4L56 15H44ZM82.5 20L76 31 68 23ZM17.5 20L32 23 24 31ZM94 46L83 52V40ZM6 46L17 40V52Z"/><circle cx="50" cy="42" r="22"/></g>
+                  <path class="moon" d="M60 10A27 27 0 1 0 78 50A24 24 0 0 1 60 10Z"/>
+                  <path class="cloud" d="M30 66A14 14 0 0 1 30 38A21 21 0 0 1 70 34A16 16 0 0 1 74 66Z"/>
+                  <g class="rain"><path d="M34 60q5 8 0 11q-5-3 0-11z"/><path d="M51 60q5 8 0 11q-5-3 0-11z"/><path d="M68 60q5 8 0 11q-5-3 0-11z"/></g>
+                  <g class="snow"><circle cx="34" cy="66" r="3.6"/><circle cx="51" cy="66" r="3.6"/><circle cx="68" cy="66" r="3.6"/></g>
+                  <path class="thunder" d="M54 44L40 64H50L46 79L64 57H53L60 44Z"/>
+                </svg>
+                <span></span><span></span>
+              </button>
+              <button class="upcoming event"><i></i><span></span><span></span></button>
+              <div class="todos"></div>
             </div>
             <div class="levels" aria-hidden="true"></div>
           </section>
@@ -79,6 +106,7 @@
           <section class="widget" id="shortcuts" aria-label="Shortcuts"></section>
         </div>
       </div>
+      <div id="night" role="img" hidden><svg viewBox="0 0 344 114" aria-hidden="true"><circle cx="172" cy="42" r="8"/><circle cx="172" cy="78" r="8"/></svg><p hidden></p></div>
       <div id="loading" role="status">
         <svg><use href="#star"/></svg>
         <span>Waking Glint…</span>
@@ -90,6 +118,7 @@
       <nav id="pages" aria-label="Widgets">
         <button aria-label="Glint" disabled></button>
         <button aria-label="Clock" disabled></button>
+        <button aria-label="Today" disabled></button>
         <button aria-label="Music" disabled></button>
         <button aria-label="Shortcuts" disabled></button>
       </nav>
@@ -136,6 +165,25 @@
       <div class="actions">
         <button type="submit" value="cancel" formnovalidate>Cancel</button>
         <button type="submit" value="show" class="primary">Show my events</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="stops" aria-labelledby="stops-title">
+    <form method="dialog">
+      <h2 id="stops-title">Your stop</h2>
+      <label>Search for a stop in Norway <input autocomplete="off" spellcheck="false" placeholder="Nationaltheatret"></label>
+      <div class="results" aria-live="polite"></div>
+      <p class="credit">Departures from <a href="https://entur.no/" target="_blank" rel="noopener">Entur</a> (<a href="https://data.norge.no/nlod/en/2.0" target="_blank" rel="noopener">NLOD</a>). Weather near the stop from <a href="https://www.met.no/en" target="_blank" rel="noopener">MET Norway</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>), rounded.</p>
+      <div class="actions"><button type="submit" value="cancel">Cancel</button></div>
+    </form>
+  </dialog>
+  <dialog id="todo" aria-labelledby="todo-title">
+    <form method="dialog">
+      <h2 id="todo-title">Add to-do</h2>
+      <label>What do you need to do? <input maxlength="80" autocomplete="off"></label>
+      <div class="actions">
+        <button type="submit" value="cancel">Cancel</button>
+        <button type="submit" value="add" class="primary">Add</button>
       </div>
     </form>
   </dialog>
