@@ -14,8 +14,10 @@ let reduced = preference.matches, bare = false, api, frame, last, exitTimer, pag
 
 function options() {
   api.Options(reduced, bare);
-  pager.reduced = reduced;
-  if (reduced) pager.jump();
+  for (const each of [pager, player.pager]) {
+    each.reduced = reduced;
+    if (reduced) each.jump();
+  }
   $('motion').setAttribute('aria-pressed', String(!reduced));
   $('motion').querySelector('span').textContent = reduced ? 'off' : 'on';
   $('chase').disabled = reduced || Boolean(talk);
@@ -24,11 +26,11 @@ function options() {
 // The microphone feeds a volume meter in this tab. Audio is never recorded or sent.
 let mic;
 const samples = new Float32Array(2048);
-const hints = [$('hint').textContent, 'Swipe for more', 'Swipe for more', 'Hold a shortcut to change it'];
+const hints = [$('hint').textContent, 'Swipe for more', 'Swipe up for a list · Down for volume', 'Hold a shortcut to change it'];
 
 // The line at the bottom belongs to the open page until something more urgent needs it.
 function say(message, problem) {
-  $('hint').textContent = message || hints[pager.page];
+  $('hint').textContent = message || hints[pager.page === music && !player.source ? 1 : pager.page];
   $('hint').classList.toggle('resting', !message);
   $('hint').classList.toggle('problem', Boolean(problem));
 }
@@ -175,7 +177,8 @@ function animate(time) {
   const dt = (time - (last ?? time)) / 1000;
   last = time;
   pager.step(dt);
-  if (pager.pages[1].style.visibility === 'visible') clock.step(dt, reduced);
+  player.pager.step(dt);
+  if (pager.pages[1].style.visibility !== 'hidden') clock.step(dt, reduced);
   // Follow the display's refresh rate. Static, reduced-motion poses need less work.
   if (frame == null || !reduced || time - frame >= 90) {
     frame = time;
@@ -220,22 +223,29 @@ const music = 2;
 function connect() {
   clock = new Clock($('clock'));
   new Shortcuts($('shortcuts'), $('shortcut'));
-  pager = new Pager($('stage'), [touch, $('clock'), $('player'), $('shortcuts')], [...$('pages').children], {
-    onSlide: offset => api.Slide(offset),
+  const dots = [...$('pages').children];
+  dots.forEach((dot, index) => dot.onclick = () => pager.go(index));
+  pager = new Pager($('stage'), {
+    loop: true, size: () => $('screen').clientWidth,
+    pages: [touch, $('clock'), $('player'), $('shortcuts')], dots,
+    // The face is drawn on a canvas, which slides its own contents.
+    onPlace: (index, offset) => index === 0 && (api.Slide(offset), true),
     onPage: page => {
       player.shown = page === music;
+      // Come back to the song, unless it is still sliding away.
+      if (player.shown && $('player').style.visibility === 'hidden') player.home();
       player.tick();
       if ($('hint').classList.contains('resting') || noted) say();
       noted = false;
     }
   });
   let noted = false;
-  player = new Player($('player'), $('music'), {
+  player = new Player($('player'), $('music'), $('stage'), {
     app: document.querySelector('meta[name=glint-spotify]').content,
     // Music and Glint's voice must not play at the same time.
     onStart: () => talk?.stop(),
     onNote: problem => {
-      if (talk || (!problem && !noted)) return;
+      if (talk || (!problem && !noted && !$('hint').classList.contains('resting'))) return;
       noted = Boolean(problem);
       say(problem, problem);
     }
@@ -300,6 +310,10 @@ function connect() {
     else if (key === 'arrowleft' || key === 'arrowright') {
       if (e.target.matches('input')) return;
       pager.turn(pager.target + (key === 'arrowleft' ? -1 : 1));
+    }
+    else if ((key === 'arrowup' || key === 'arrowdown') && pager.page === music) {
+      if (e.target.matches('input')) return;
+      player.pager.turn(player.pager.target + (key === 'arrowup' ? -1 : 1));
     }
     else if (key === 'd') $('demo').click();
     else if (key === 'c') $('chase').click();

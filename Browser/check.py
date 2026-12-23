@@ -100,10 +100,13 @@ class FakeSpotify:
 
     def __init__(self, page):
         self.calls, self.tokens, self.track, self.playing, self.fail = [], 0, 1, True, None
+        self.shuffle, self.repeat, self.volume, self.started = False, "off", 40, None
+        self.scope = "user-read-playback-state user-modify-playback-state"
         page.route("https://accounts.spotify.com/authorize?**", self.authorize)
         page.route("https://accounts.spotify.com/api/token", self.token)
         page.route("https://api.spotify.com/v1/me/player**", self.player)
         page.route("https://api.spotify.com/v1/me/player/**", self.player)
+        page.route("https://api.spotify.com/v1/me/playlists?limit=20", self.playlists)
 
     cors = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Authorization, Content-Type",
             "Access-Control-Allow-Methods": "GET, PUT, POST"}
@@ -128,7 +131,16 @@ class FakeSpotify:
                 return route.fulfill(status=400, headers=self.cors, json=dict(error="invalid_grant"))
         self.tokens += 1
         route.fulfill(headers=self.cors, json=dict(access_token=f"access-{self.tokens}",
-                                                   refresh_token=f"refresh-{self.tokens}", expires_in=3600))
+                                                   refresh_token=f"refresh-{self.tokens}", expires_in=3600,
+                                                   scope=self.scope))
+
+    def playlists(self, route):
+        if route.request.method == "OPTIONS":
+            return route.fulfill(status=204, headers=self.cors)
+        assert "playlist-read-private" in self.scope
+        names = ["Morning", "Focus", "A very long playlist name that needs two lines", "Fredag", "Julemusikk", "Gym"]
+        route.fulfill(headers=self.cors, json=dict(items=[
+            dict(name=name, uri=f"spotify:playlist:{i}", items=dict(total=30)) for i, name in enumerate(names)]))
 
     def player(self, route):
         request = route.request
@@ -136,9 +148,13 @@ class FakeSpotify:
             return route.fulfill(status=204, headers=self.cors)
         if request.headers["authorization"] != f"Bearer access-{self.tokens}" or self.fail == "expired":
             return route.fulfill(status=401, headers=self.cors)
-        action = urlparse(request.url).path.split("/")[-1]
+        action, query = urlparse(request.url).path.split("/")[-1], parse_qs(urlparse(request.url).query)
+        if action == "devices":
+            return route.fulfill(headers=self.cors, json=dict(devices=[]))
         if request.method == "GET":
             return route.fulfill(headers=self.cors, json=dict(
+                shuffle_state=self.shuffle, repeat_state=self.repeat,
+                device=dict(name="Kitchen", volume_percent=self.volume, supports_volume=True),
                 is_playing=self.playing, progress_ms=60000, actions=dict(disallows=dict(skipping_prev=True)),
                 item=dict(name=f"Spotify song {self.track}", duration_ms=180000, artists=[dict(name="Ane"), dict(name="Bo")],
                           external_urls=dict(spotify=f"https://open.spotify.com/track/{self.track}"))))
@@ -148,6 +164,14 @@ class FakeSpotify:
         if action in ("play", "pause"):
             self.playing = action == "play"
         self.track += action == "next"
+        if action == "shuffle":
+            self.shuffle = query["state"] == ["true"]
+        if action == "repeat":
+            self.repeat = query["state"][0]
+        if action == "volume":
+            self.volume = int(query["volume_percent"][0])
+        if request.post_data:
+            self.started = json.loads(request.post_data)
         route.fulfill(status=204, headers=self.cors)
 
 
@@ -191,6 +215,49 @@ def spotify(page, name, press):
     expect(page.locator("#talk")).to_have_text("End talk")
     page.wait_for_timeout(300)
     assert not fake.playing and fake.calls == ["next", "pause", "play", "play", "pause"], fake.calls
+    press("#talk")
+    expect(page.locator("#talk")).to_have_text("Talk")
+
+    # Above the song: volume and order. A drag on the line's knob must not turn the page.
+    touch = name != "desktop"
+    press('#pages [aria-label="Music"]')
+    page.wait_for_timeout(1200)
+    swipe(page, 1, touch, vertical=True)
+    level(page, 0)
+    expect(page.locator("[data-player=device]")).to_have_text("Kitchen")
+    line = page.locator("[data-player=volume]").bounding_box()
+    (page.touchscreen.tap if touch else page.mouse.click)(line["x"] + 22 + (line["width"] - 44) * .75, line["y"] + 22)
+    press("[data-player=shuffle]")
+    press("[data-player=repeat]")
+    expect(page.locator("[data-player=repeat]")).to_have_attribute("aria-label", "Repeat all")
+    page.wait_for_timeout(1500)
+    assert (fake.volume, fake.shuffle, fake.repeat) == (75, True, "context"), (fake.volume, fake.shuffle, fake.repeat)
+    page.screenshot(path=f"screens/{name}-volume.png")
+    page.keyboard.press("ArrowDown")
+    level(page, 1)
+
+    # Below it: playlists, once an older login has been extended.
+    swipe(page, -1, touch, vertical=True)
+    level(page, 2)
+    fake.scope += " playlist-read-private"
+    press(".list button >> text=Allow playlists")
+    expect(page.locator(".list")).to_have_count(2, timeout=60000)
+    assert "playlist-read-private" in fake.asked["scope"]
+    page.wait_for_timeout(1200)
+    swipe(page, -1, touch, vertical=True)
+    level(page, 2)
+    page.screenshot(path=f"screens/{name}-playlists.png")
+    fake.shuffle = False
+    press(".list button >> text=Focus")
+    level(page, 1)
+    expect(toggle).to_have_attribute("aria-label", "Pause")
+    page.wait_for_timeout(700)
+    assert fake.shuffle and fake.started["context_uri"] == "spotify:playlist:1", fake.started
+    assert 0 <= fake.started["offset"]["position"] < 30
+    press("#talk")
+    expect(page.locator("#talk")).to_have_text("End talk")
+    page.wait_for_timeout(500)
+    assert not fake.playing
     # Starting the music again ends the conversation, so the two never overlap.
     press('#pages [aria-label="Music"]')
     press("[data-player=toggle]")
@@ -202,11 +269,15 @@ def spotify(page, name, press):
     page.screenshot(path=f"screens/{name}-music-start.png")
 
 
-def swipe(page, direction, touch):
+def swipe(page, direction, touch, vertical=False):
     """Drags across the visor. Phones get real touch events, so touch-action is tested too."""
-    box = page.locator("#stage").bounding_box()
-    x, y = box["x"] + box["width"] * (.5 - .2 * direction), box["y"] + box["height"] * .5
-    steps = [(x + direction * box["width"] * .4 * i / 8, y + i) for i in range(9)]
+    box = page.locator("#widgets").bounding_box()
+    if vertical:
+        x, y = box["x"] + box["width"] * .5, box["y"] + box["height"] * (.5 - .3 * direction)
+        steps = [(x + i, y + direction * box["height"] * .6 * i / 8) for i in range(9)]
+    else:
+        x, y = box["x"] + box["width"] * (.5 - .2 * direction), box["y"] + box["height"] * .5
+        steps = [(x + direction * box["width"] * .4 * i / 8, y + i) for i in range(9)]
     if touch:
         client = page.context.new_cdp_session(page)
         send = lambda kind, *at: client.send("Input.dispatchTouchEvent", dict(
@@ -224,6 +295,11 @@ def swipe(page, direction, touch):
             page.mouse.move(*step)
             page.wait_for_timeout(16)
         page.mouse.up()
+
+
+def level(page, index):
+    """Waits until a page above or below the song has settled."""
+    page.wait_for_function("i => +document.querySelectorAll('#levels i')[i]?.style.getPropertyValue('--near') === 1", arg=index)
 
 
 def widgets(page, name, press):
@@ -262,6 +338,18 @@ def widgets(page, name, press):
     line = page.locator("[data-player=seek]").bounding_box()
     (page.touchscreen.tap if touch else page.mouse.click)(line["x"] + line["width"] * .5, line["y"] + line["height"] / 2)
     page.wait_for_function("Math.abs(document.querySelector('[data-player=seek]').value - .5) < .02")
+    swipe(page, 1, touch, vertical=True)
+    level(page, 0)
+    press("[data-player=shuffle]")
+    expect(page.locator("[data-player=shuffle]")).to_have_attribute("aria-pressed", "true")
+    swipe(page, -1, touch, vertical=True)
+    level(page, 1)
+    swipe(page, -1, touch, vertical=True)
+    level(page, 2)
+    press(".list button >> text=Song 2")
+    level(page, 1)
+    expect(page.locator("[data-player=title]")).to_have_text("Song 2")
+    press("[data-player=toggle]")
 
     swipe(page, -1, touch)
     at(3)

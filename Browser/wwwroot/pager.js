@@ -1,9 +1,10 @@
-// Swipes between Glint's face and the widgets. The visor is the screen: it stays in
-// place and wobbles like jelly while its contents slide past.
+// Swipes between pages along one axis. The visor is the screen: it stays in place and
+// wobbles like jelly while its contents slide past.
 const wrap = (value, count) => ((value % count) + count) % count;
+const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 
 export class Pager {
-  position = 0;  // Fractional and unbounded, so the last page leads back to the first.
+  position = 0;  // Fractional. In a loop it is unbounded, so the last page leads back to the first.
   target = 0;
   speed = 0;
   squash = 0;
@@ -11,10 +12,11 @@ export class Pager {
   swiped = false;
   reduced = false;
 
-  constructor(stage, pages, dots, { onSlide, onPage }) {
-    Object.assign(this, { stage, pages, dots, onSlide, onPage });
+  // In a loop, the pages go around. The size is how far one page travels. onPlace moves a page
+  // that doesn't follow the --x or --y property, and enabled can switch the swiping off.
+  constructor(stage, { axis = 'x', loop = false, size, pages, dots, onPlace, onPage, enabled = () => true }) {
+    Object.assign(this, { stage, axis, loop, size, onPlace, onPage, enabled });
     this.screen = stage.querySelector('#screen');
-    dots.forEach((dot, index) => dot.onclick = () => this.go(index));
     stage.addEventListener('pointerdown', e => this.down(e));
     stage.addEventListener('pointermove', e => this.move(e));
     stage.addEventListener('pointerup', e => this.up(e));
@@ -23,23 +25,31 @@ export class Pager {
     stage.addEventListener('click', e => {
       if (this.swiped) { e.stopPropagation(); e.preventDefault(); }
     }, true);
-    this.settle();
-    this.draw();
+    this.use(pages, dots, 0);
   }
 
   get page() { return wrap(this.target, this.pages.length); }
 
-  // Take the shorter way around.
-  go(index) {
-    const count = this.pages.length;
-    this.turn(this.target + wrap(index - this.target + count / 2, count) - count / 2);
+  use(pages, dots, index) {
+    Object.assign(this, { pages, dots, target: index });
+    this.settle();
+    this.jump();
   }
 
+  offset(index, from) {
+    const count = this.pages.length;
+    return this.loop ? wrap(index - from + count / 2, count) - count / 2 : index - from;
+  }
+
+  // A loop takes the shorter way around.
+  go(index) { this.turn(this.target + this.offset(index, this.target)); }
+
   turn(target) {
+    if (!this.loop) target = clamp(target, 0, this.pages.length - 1);
     if (target === this.target) return;
     this.target = target;
     this.settle();
-    this.onPage(this.page);
+    this.onPage?.(this.page);
     if (this.reduced) this.jump();
   }
 
@@ -57,32 +67,33 @@ export class Pager {
   down(e) {
     if (!e.isPrimary || e.button !== 0) return;
     this.swiped = false;
-    if (e.target.closest('input, #exit')) return;
-    this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, last: e.clientX, time: e.timeStamp, speed: 0, target: e.target };
+    if (!this.enabled() || e.target.closest('input, #exit')) return;
+    this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, time: e.timeStamp, speed: 0, target: e.target };
   }
 
   move(e) {
     const drag = this.drag;
     if (e.pointerId !== drag?.id) return;
-    const x = e.clientX - drag.x, y = e.clientY - drag.y;
+    const at = this.axis === 'x' ? e.clientX : e.clientY;
     if (!drag.active) {
+      const x = Math.abs(e.clientX - drag.x), y = Math.abs(e.clientY - drag.y);
       if (Math.hypot(x, y) < 10) return;
-      if (Math.abs(x) < 1.2 * Math.abs(y)) { this.drag = null; return; }
+      if ((x < 1.2 * y ? 'y' : 'x') !== this.axis) { this.drag = null; return; }
       drag.active = this.swiped = true;
-      drag.x = e.clientX;
-      drag.last = e.clientX;
+      drag.start = drag.last = at;
       drag.from = this.position;
       drag.time = e.timeStamp;
       // The face already holds its own pointer.
       if (!drag.target.closest('#touch')) this.stage.setPointerCapture(e.pointerId);
       return;
     }
-    const width = this.screen.clientWidth, dt = Math.max(1, e.timeStamp - drag.time) / 1000;
-    const speed = (drag.last - e.clientX) / width / dt;
-    drag.speed += (speed - drag.speed) * (1 - Math.exp(-dt / .03));
-    drag.last = e.clientX;
+    const size = this.size(), dt = Math.max(1, e.timeStamp - drag.time) / 1000;
+    drag.speed += ((drag.last - at) / size / dt - drag.speed) * (1 - Math.exp(-dt / .03));
+    drag.last = at;
     drag.time = e.timeStamp;
-    this.position = drag.from + Math.max(-1, Math.min(1, (drag.x - e.clientX) / width));
+    this.position = drag.from + clamp((drag.start - at) / size, -1, 1);
+    // Past the last page, the contents resist.
+    if (!this.loop) this.position += .75 * (clamp(this.position, 0, this.pages.length - 1) - this.position);
     this.speed = drag.speed;
     this.draw();
   }
@@ -95,7 +106,7 @@ export class Pager {
     // The click arrives right after this event, or not at all.
     setTimeout(() => this.swiped = false, 30);
     // A finger that rested before lifting is no longer flicking.
-    this.speed = e.timeStamp - drag.time > 90 ? 0 : Math.max(-9, Math.min(9, drag.speed));
+    this.speed = e.timeStamp - drag.time > 90 ? 0 : clamp(drag.speed, -9, 9);
     // A fifth of the visor turns the page, and so does a short flick. Flicking back cancels.
     const moved = this.position - drag.from, way = Math.sign(moved), flick = way * this.speed;
     if (!cancelled && flick > -.6 && (Math.abs(moved) > .2 || flick > .6)) this.turn(this.target + way);
@@ -124,18 +135,17 @@ export class Pager {
   }
 
   draw() {
-    const count = this.pages.length;
     this.pages.forEach((page, index) => {
-      const offset = wrap(index - this.position + count / 2, count) - count / 2;
-      // The face is drawn on a canvas, which slides its own contents.
-      if (index === 0) this.onSlide(offset);
-      else {
-        page.style.visibility = Math.abs(offset) < 1 ? 'visible' : 'hidden';
-        page.style.setProperty('--offset', offset.toFixed(4));
+      const offset = this.offset(index, this.position);
+      if (!this.onPlace?.(index, offset)) {
+        page.style.visibility = Math.abs(offset) < 1 ? '' : 'hidden';
+        page.style.setProperty(`--${this.axis}`, offset.toFixed(4));
       }
       this.dots[index].style.setProperty('--near', Math.max(0, 1 - Math.abs(offset)).toFixed(3));
     });
-    const wide = 1 + this.squash;
-    this.screen.style.transform = this.squash ? `scale(${wide.toFixed(4)},${(1 / wide).toFixed(4)})` : '';
+    // Each axis has a property of its own, so both can wobble at once.
+    const long = (1 + this.squash).toFixed(4), short = (1 / (1 + this.squash)).toFixed(4);
+    if (this.axis === 'x') this.screen.style.transform = this.squash ? `scale(${long},${short})` : '';
+    else this.screen.style.scale = this.squash ? `${short} ${long}` : '';
   }
 }
