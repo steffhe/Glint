@@ -7,6 +7,7 @@ import math
 import os
 import re
 import struct
+import time
 import wave
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -37,6 +38,8 @@ class FakeGemini:
         page.route("https://voice.test/events", self.events)
         page.route("https://voice.test/github", self.github)
         page.route("https://voice.test/videos", self.videos)
+        page.route("https://voice.test/memory", self.memory)
+        self.notes, self.conversations = [], []
         self.searches = []
         self.linked = False
         page.route_web_socket(lambda url: url.startswith("wss://generativelanguage.googleapis.com/"), self.connect)
@@ -92,6 +95,22 @@ class FakeGemini:
             builds=[item("Glint", "Set all text in Barlow", "running"), item("Capshots", "Tune the HUD spacing on small screens", "failure"),
                     item("a-repository-with-a-long-name", "Update", "success")],
             pulls=[item("Capshots", "Add a replay camera", "review"), item("Glint", "Set all text in Barlow", "open")]))
+
+    def memory(self, route):
+        cors = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Content-Type"}
+        if route.request.method == "OPTIONS":
+            return route.fulfill(status=204, headers=cors)
+        ask = json.loads(route.request.post_data)
+        if ask["passcode"] != "sparkle":
+            return route.fulfill(status=401, headers=cors, json=dict(error="passcode"))
+        number, before = max([note["number"] for note in self.notes], default=0) + 1, len(self.notes)
+        if "remember" in ask:
+            self.notes.append(dict(number=number, kind="fact", text=ask["remember"], at=time.time() * 1000))
+        elif "forget" in ask:
+            self.notes = [] if ask["forget"] == "all" else [note for note in self.notes if note["number"] not in ask["forget"]]
+        elif "conversation" in ask:
+            self.conversations.append(ask)
+        route.fulfill(headers=cors, json=dict(notes=self.notes, number=number, forgot=before - len(self.notes)))
 
     def videos(self, route):
         cors = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Content-Type"}
@@ -791,13 +810,57 @@ def widgets(page, name, press, gemini):
         expect(page.locator(f'[aria-label="{title}"] .job')).to_have_count(count)
         page.screenshot(path=f"screens/{name}-{title.split()[0].lower()}.png")
 
+    # What Glint remembers, with the conversations below. Each note takes two taps to delete.
+    day = 86400000
+    said = ["Heter Steffen", "Liker sterk kaffe, og helst fra en liten kopp om morgenen før alle de andre i huset har stått opp",
+            "Works as a developer and made Glint", "Har en katt som heter Pus"]
+    gemini.notes = [dict(number=i, kind="fact", text=text, at=time.time() * 1000 - i * day) for i, text in enumerate(said, 1)] + [
+        dict(number=5, kind="talk", text="Planla en hyttetur til Hemsedal i romjula.", at=time.time() * 1000 - day)]
+    passcode = page.evaluate("localStorage.getItem('glint-passcode')")
+    page.evaluate("localStorage.removeItem('glint-passcode')")
+    swipe(page, -1, touch)
+    at(7)
+    press("#memory .primary")
+    page.locator("#open-memory [name=passcode]").fill(passcode)
+    page.screenshot(path=f"screens/{name}-memory-setup.png")
+    press("#open-memory .primary")
+    notes = page.locator("#memory .note")
+    expect(notes).to_have_count(5)
+    page.wait_for_timeout(400)
+    assert page.evaluate("""() => { const stage = document.getElementById('stage').getBoundingClientRect();
+        return [...document.querySelectorAll('#memory .panel:not([inert]) > *')].every(each => { const box = each.getBoundingClientRect();
+            return box.top >= stage.top && box.bottom <= stage.bottom && box.left >= 0 && box.right <= innerWidth; }); }""")
+    cut = "(() => { const text = document.querySelectorAll('#memory .note span')[1]; return text.scrollHeight > text.clientHeight + 2; })()"
+    assert page.evaluate(cut)
+    press("#memory .note:nth-of-type(2) span")
+    assert not page.evaluate(cut)
+    press("#memory .note:nth-of-type(2) span")
+    press("#memory .note:nth-of-type(2) button")
+    page.screenshot(path=f"screens/{name}-memory.png")
+    expect(notes).to_have_count(5)
+    press("#memory .sure")
+    expect(notes).to_have_count(4)
+    assert [note["number"] for note in gemini.notes] == [1, 3, 4, 5], gemini.notes
+    swipe(page, -1, touch, vertical=True)
+    level(page, 1, "memory")
+    expect(page.locator("#memory .panel:not([inert]) .note")).to_contain_text("Hemsedal")
+    page.wait_for_timeout(400)
+    page.screenshot(path=f"screens/{name}-conversations.png")
+    swipe(page, -1, touch, vertical=True)
+    level(page, 2, "memory")
+    page.screenshot(path=f"screens/{name}-forget-everything.png")
+    press("#memory .panel:not([inert]) button")
+    press("#memory .sure")
+    expect(page.locator("#memory .panel").first).to_contain_text("Tell me your name")
+    assert gemini.notes == []
+
     # The last widget leads back to the face, from both sides.
     swipe(page, -1, touch)
     at(0)
     swipe(page, 1, touch)
-    at(6)
+    at(7)
     page.keyboard.press("ArrowLeft")
-    at(5)
+    at(6)
     assert page.evaluate("spill") <= 0, page.evaluate("spill")
     press('[data-mood="Happy"]')
     at(0)
@@ -863,6 +926,19 @@ def by_voice(page, name, press, gemini):
     at(4)
     assert gemini.searches[-1] == "lava lamps" and videos["videos"][0] == "Lava lamps & liquid shapes, part 1", videos
     assert "problem" in call("delete_everything")
+    # What you say in words is kept for the notes, but nothing from before you ask Glint to forget.
+    gemini.send(serverContent=dict(inputTranscription=dict(text="Jeg heter Steffen, og jeg liker te.")))
+    assert call("remember", text="Heter Steffen") == dict(saved=True, number=1)
+    remembered = call("open_view", view="memory")
+    at(7, 0, "memory")
+    assert remembered["notes"] == [dict(number=1, text="Heter Steffen")], remembered
+    page.wait_for_timeout(700)
+    page.screenshot(path=f"screens/{name}-ask-memory.png")
+    assert call("open_view", view="conversations") == dict(notes=[])
+    at(7, 1, "memory")
+    assert call("forget", numbers=[1]) == dict(forgotten=1) and "problem" in call("forget", numbers=[1])
+    gemini.send(serverContent=dict(inputTranscription=dict(text="Jeg har en ")))
+    gemini.send(serverContent=dict(inputTranscription=dict(text="katt.")))
     assert call("open_view", view="music") == dict(note="The music is controlled by touch only.")
     at(3)
     # A feeling beside a question is answered together with it, or Gemini may wait for it in silence.
@@ -886,8 +962,12 @@ def by_voice(page, name, press, gemini):
     call("find_videos", search="lava lamps")
     page.wait_for_timeout(1200)
     first = page.locator("#youtube .tiles button").first
+    talks = len(gemini.conversations)
     first.click() if name == "desktop" else first.tap()
     expect(page.locator("#talk")).to_have_text("Talk")
+    page.wait_for_timeout(300)
+    assert len(gemini.conversations) == talks + 1, gemini.conversations
+    assert gemini.conversations[-1]["conversation"][0] == dict(who="you", text="Jeg har en katt."), gemini.conversations[-1]
     press("#tv button")
 
 
@@ -978,6 +1058,8 @@ def in_writing(page, name, press, gemini):
     press("#talk")
     expect(page.locator("#talk")).to_have_text("End talk")
     assert page.evaluate("microphones") == 1 and gemini.asked[-1].get("handle"), gemini.asked[-1]
+    written = gemini.conversations[-1]
+    assert written["conversation"][0] == dict(who="you", text="\nNår går neste tog?") and written["conversation"][1]["text"].startswith("Neste tog til Ski"), written
     press("#pen") if name == "landscape" else None
     box.fill("Og hva med i morgen?")
     page.keyboard.press("Enter")

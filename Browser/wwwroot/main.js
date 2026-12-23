@@ -8,6 +8,7 @@ import { Player } from './player.js';
 import { Shortcuts } from './shortcuts.js';
 import { GitHub } from './github.js';
 import { YouTube } from './youtube.js';
+import { Memory } from './memory.js';
 import { voice } from './voice.js';
 
 const $ = id => document.getElementById(id);
@@ -16,11 +17,11 @@ const touch = $('touch');
 const exit = $('exit');
 const loading = $('loading');
 const preference = matchMedia('(prefers-reduced-motion: reduce)');
-let reduced = preference.matches, bare = false, api, frame, last, exitTimer, pager, clock, nightClock, calendar, timer, today, player, github, youtube, actions;
+let reduced = preference.matches, bare = false, api, frame, last, exitTimer, pager, clock, nightClock, calendar, timer, today, player, github, youtube, memory, actions;
 
 function options() {
   api.Options(reduced);
-  for (const each of [pager, calendar.pager, today.pager, player.pager, youtube.pager, github.pager]) {
+  for (const each of [pager, calendar.pager, today.pager, player.pager, youtube.pager, github.pager, memory.pager]) {
     each.reduced = reduced;
     if (reduced) each.jump();
   }
@@ -32,11 +33,11 @@ function options() {
 // The microphone feeds a volume meter in this tab. Audio is never recorded or sent.
 let mic;
 const samples = new Float32Array(2048);
-const hints = [$('hint').textContent, 'Swipe up for the calendar · Down for a timer', 'Swipe up for departures · Down for trains', 'Swipe up for a list · Down for volume', 'Hold a video to change it', 'Hold a shortcut to change it', 'Swipe up for builds and pull requests'];
+const hints = [$('hint').textContent, 'Swipe up for the calendar · Down for a timer', 'Swipe up for departures · Down for trains', 'Swipe up for a list · Down for volume', 'Hold a video to change it', 'Hold a shortcut to change it', 'Swipe up for builds and pull requests', 'Swipe up for what we’ve talked about'];
 
 // The line at the bottom belongs to the open page until something more urgent needs it.
 function say(message, problem) {
-  const empty = pager.page === music && !player.source || pager.page === code && !github.data || pager.page === video && !youtube.videos.length;
+  const empty = pager.page === music && !player.source || pager.page === code && !github.data || pager.page === video && !youtube.videos.length || pager.page === mind && !memory.notes;
   $('hint').textContent = message || (pager.page === video && youtube.found?.length ? 'Hold a video to save it' : empty ? 'Swipe for more' : hints[pager.page]);
   $('hint').classList.toggle('resting', !message);
   $('hint').classList.toggle('problem', Boolean(problem));
@@ -114,12 +115,14 @@ function showTalk(state, message, problem) {
 
 // A new conversation remembers one that just ended, so you can go from writing to talking.
 const remember = 600000;
-let past;
+let past, forgot = false;
 
 function talkOff(ended, reason) {
   if (talk !== ended) return;
   talk = null;
-  past = reason === 'connection' ? null : { handle: ended.handle, at: Date.now() };
+  memory.save();
+  // What you made Glint forget must not come back with the last conversation.
+  past = reason === 'connection' || forgot ? null : { handle: ended.handle, at: Date.now() };
   const problem = reason && (problems[reason] ?? 'The conversation was cut off.');
   if (ended.voice) {
     api.Hear(-1);
@@ -212,6 +215,7 @@ function send(text) {
   line('you', text, true);
   if (talk) {
     if (!talk.voice) think();
+    memory.hear('you', `\n${text}`);
     return talk.write(text);
   }
   unsent.push(text);
@@ -250,6 +254,7 @@ function rest() {
 
 function heard(text, fresh) {
   line('glint', text, fresh);
+  memory.hear('glint', text);
   if (talk?.voice) return;
   clearTimeout(resting);
   // With sound, the mouth follows the voice instead.
@@ -278,15 +283,18 @@ async function talkOn(passcode, voice = true) {
     pager.go(0);
     showTalk('wait', 'Waking Glint’s voice…');
   } else think();
+  const handle = past && Date.now() - past.at < remember ? past.handle : undefined;
+  if (!handle) memory.begin();
+  forgot = false;
   const next = talk = new Talk(voiceServer, passcode, {
-    voice, handle: past && Date.now() - past.at < remember ? past.handle : undefined,
-    onWords: heard, onFeeling: feel, onAction: actions, onEnd: reason => talkOff(next, reason)
+    voice, handle, onWords: heard, onHeard: text => memory.hear('you', text), onFeeling: feel, onAction: actions, onEnd: reason => talkOff(next, reason)
   });
   if (!voice) next.aloud = readsAloud();
   for (const text of unsent) next.write(text);
   try {
     await next.start();
     if (talk !== next) return;
+    for (const text of unsent) memory.hear('you', `\n${text}`);
     unsent = [];
     localStorage.setItem('glint-passcode', passcode);
     if (!voice) return;
@@ -369,6 +377,7 @@ function animate(time) {
   today.pager.step(dt);
   youtube.pager.step(dt);
   github.pager.step(dt);
+  memory.pager.step(dt);
   timer.step(dt, reduced);
   if (night) nightClock.step(dt, true);
   if (pager.pages[clockPage].style.visibility !== 'hidden') clock.step(dt, reduced);
@@ -461,7 +470,7 @@ function timeUp() {
   noted = true;
 }
 
-const clockPage = 1, todayPage = 2, music = 3, video = 4, code = 6;
+const clockPage = 1, todayPage = 2, music = 3, video = 4, code = 6, mind = 7;
 
 // A widget's problem stays until it is solved or you leave the page.
 let noted = false;
@@ -473,8 +482,8 @@ function note(problem) {
 
 // Opens a view for the conversation, and a page inside it.
 function open(name, inside) {
-  const view = { face: 0, clock: clockPage, today: todayPage, music, youtube: video, shortcuts: 5, github: code }[name];
-  const inner = { clock: calendar.pager, today: today.pager, github: github.pager }[name];
+  const view = { face: 0, clock: clockPage, today: todayPage, music, youtube: video, shortcuts: 5, github: code, memory: mind }[name];
+  const inner = { clock: calendar.pager, today: today.pager, github: github.pager, memory: memory.pager }[name];
   const away = pager.pages[view].style.visibility === 'hidden';
   pager.go(view);
   if (inside == null) return;
@@ -511,11 +520,18 @@ function connect() {
   github = new GitHub($('github'), $('connect-github'), $('stage'), {
     server: voiceServer, enabled: () => pager?.page === code, onNote: note
   });
+  memory = new Memory($('memory'), $('open-memory'), $('stage'), {
+    server: voiceServer, enabled: () => pager?.page === mind, onNote: note,
+    onForget: () => {
+      forgot = Boolean(talk);
+      past = null;
+    }
+  });
   const dots = [...$('pages').children];
   dots.forEach((dot, index) => dot.onclick = () => pager.go(index));
   pager = new Pager($('stage'), {
     loop: true, enabled: () => !night && !youtube.playing, size: () => $('screen').clientWidth,
-    pages: [touch, $('clock'), $('today'), $('player'), $('youtube'), $('shortcuts'), $('github')], dots,
+    pages: [touch, $('clock'), $('today'), $('player'), $('youtube'), $('shortcuts'), $('github'), $('memory')], dots,
     // The face is drawn on a canvas, which slides its own contents.
     onPlace: (index, offset) => index === 0 && (api.Slide(offset), true),
     onPage: page => {
@@ -530,6 +546,9 @@ function connect() {
       if (page === video && $('youtube').style.visibility === 'hidden') youtube.home();
       github.shown = page === code;
       if (github.shown && $('github').style.visibility === 'hidden') github.home();
+      memory.shown = page === mind;
+      if (memory.shown && $('memory').style.visibility === 'hidden') memory.home();
+      memory.look();
       today.look();
       github.look();
       player.tick();
@@ -543,7 +562,7 @@ function connect() {
     onStart: silence,
     onNote: note
   });
-  actions = voice({ go: open, timer, calendar, today, youtube, github });
+  actions = voice({ go: open, timer, calendar, today, youtube, github, memory });
   if (new URLSearchParams(location.search).has('state')) pager.go(music);
   player.returned();
   $('stage').addEventListener('pointerdown', revealExit);
@@ -583,6 +602,8 @@ function connect() {
   readAloud(localStorage.getItem('glint-aloud') === 'on');
   pen.onkeydown = e => { if (e.key === 'Escape') write(false); };
   document.addEventListener('visibilitychange', () => { if (document.hidden && talk?.ready && talk.voice) talk.stop(); });
+  // A written conversation goes on in a hidden tab, but the page may be closed from there.
+  document.addEventListener('visibilitychange', () => { if (document.hidden) memory.save(); });
   // The browser lets the screen sleep again when you leave the tab.
   document.addEventListener('visibilitychange', () => { if (!document.hidden && night) stayAwake(); });
   $('full').hidden = !canFill;
@@ -642,7 +663,7 @@ function connect() {
       e.preventDefault();
       return;
     }
-    const inner = { [clockPage]: calendar.pager, [todayPage]: today.pager, [music]: player.pager, [video]: youtube.pager, [code]: github.pager };
+    const inner = { [clockPage]: calendar.pager, [todayPage]: today.pager, [music]: player.pager, [video]: youtube.pager, [code]: github.pager, [mind]: memory.pager };
     if (/^[1-6]$/.test(key)) choices[Number(key) - 1].click();
     else if (key === 'arrowleft' || key === 'arrowright') {
       if (e.target.matches('input')) return;

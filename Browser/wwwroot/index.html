@@ -126,6 +126,7 @@
           </section>
           <section class="widget" id="shortcuts" aria-label="Shortcuts"></section>
           <section class="widget" id="github" aria-label="GitHub"><div class="levels" aria-hidden="true"></div></section>
+          <section class="widget" id="memory" aria-label="Memory"><div class="levels" aria-hidden="true"></div></section>
         </div>
       </div>
       <div id="chat">
@@ -158,6 +159,7 @@
         <button aria-label="YouTube" disabled></button>
         <button aria-label="Shortcuts" disabled></button>
         <button aria-label="GitHub" disabled></button>
+        <button aria-label="Memory" disabled></button>
       </nav>
       <output id="status" aria-live="polite">Starting</output>
       <div class="choices" role="group" aria-label="Expressions">
@@ -182,7 +184,7 @@
   <dialog id="ask" aria-labelledby="ask-title">
     <form method="dialog">
       <h2 id="ask-title">Talk with Glint</h2>
-      <p><span>Your voice is sent to Google Gemini while you talk.</span> The passcode is saved on this device.</p>
+      <p><span>Your voice is sent to Google Gemini while you talk.</span> Glint keeps short notes about you, which you can see and delete under Memory. The passcode is saved on this device.</p>
       <label>Passcode <input id="passcode" type="password" autocomplete="current-password" required></label>
       <div class="actions">
         <button type="submit" value="talk" class="primary">Talk</button>
@@ -219,6 +221,17 @@
       <label>Passcode <input name="passcode" type="password" autocomplete="current-password" required></label>
       <div class="actions">
         <button type="submit" value="show" class="primary">Show my work</button>
+        <button type="submit" value="cancel" formnovalidate>Cancel</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="open-memory" aria-labelledby="memory-title">
+    <form method="dialog">
+      <h2 id="memory-title">Glint’s memory</h2>
+      <p>Your Cloudflare Worker keeps the notes, and only the passcode opens them.</p>
+      <label>Passcode <input name="passcode" type="password" autocomplete="current-password" required></label>
+      <div class="actions">
+        <button type="submit" value="show" class="primary">Open</button>
         <button type="submit" value="cancel" formnovalidate>Cancel</button>
       </div>
     </form>
