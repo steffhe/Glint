@@ -2,7 +2,8 @@ import { Pager } from './pager.js';
 import { hour } from './clock.js';
 import { findStops, departures, weather, summary } from './travel.js';
 
-const todoKey = 'glint-todo', stopKey = 'glint-stop', stationKey = 'glint-station';
+const todoKey = 'glint-todo', stopKey = 'glint-stop', stationKey = 'glint-station', goingKey = 'glint-going', walkKey = 'glint-walk';
+const minute = 60000;
 const home = 1;  // The overview, below the trains.
 const perPage = 4;
 const read = key => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
@@ -20,10 +21,12 @@ export class Today {
   callsAt = 0;
   trainsAt = 0;
   loading = {};
+  going = null;  // The departure Glint reminds you of.
+  goingAt = 0;
 
   // next returns { event } from the calendar, or { connect } if there is none yet.
-  constructor(root, stage, { stopDialog, todoDialog, next, enabled, onNote }) {
-    Object.assign(this, { root, stopDialog, todoDialog, next, onNote, levels: root.querySelector('.levels') });
+  constructor(root, stage, { stopDialog, todoDialog, goDialog, next, enabled, onNote, onGoing }) {
+    Object.assign(this, { root, stopDialog, todoDialog, goDialog, next, onNote, onGoing, levels: root.querySelector('.levels') });
     this.panel = root.querySelector('#overview');
     this.sky = root.querySelector('.sky');
     this.upcoming = root.querySelector('.upcoming');
@@ -43,9 +46,18 @@ export class Today {
       const text = todoDialog.querySelector('input').value.trim();
       if (e.submitter?.value !== 'cancel' && text) this.add(text);
     };
+    goDialog.querySelector('form').onsubmit = e => {
+      if (e.submitter?.value === 'remind') this.remind(this.asked, goDialog.querySelector('input').valueAsNumber);
+      else if (e.submitter?.value === 'remove') this.go(null);
+    };
+    const going = read(goingKey);
+    if (going?.at > Date.now() && /^NSR:StopPlace:\d+$/.test(going.stop?.id)) this.going = going;
     this.search();
     this.pager = new Pager(stage, {
-      axis: 'y', size: () => root.clientHeight, enabled, pages: [this.panel], dots: [make('i')], onPage: () => this.look()
+      axis: 'y', size: () => root.clientHeight, enabled, pages: [this.panel], dots: [make('i')], onPage: () => {
+        this.look();
+        this.onNote();
+      }
     });
     this.show();
     this.board();
@@ -112,17 +124,63 @@ export class Today {
 
   // Ask only while you look: departures twice a minute, and the weather when a new forecast is due.
   look() {
-    if (!this.shown || document.hidden) return;
     const now = Date.now();
+    if (this.going && now > this.going.at + minute) this.go(null);
+    // A delay counts even if you look at something else.
+    if (this.going && now > this.goingAt) this.follow();
+    if (!this.shown || document.hidden) return;
     const { page } = this.pager;
     if (this.stop && page === home && now > this.weatherAt) this.fetch('weather');
     if (this.stop && page > home && now > this.callsAt) this.fetch('calls');
     if (this.station && page < home && now > this.trainsAt) this.fetch('trains');
-    const minute = Math.floor(now / 10000);
-    if (minute === this.minute) return;
-    this.minute = minute;
+    const step = Math.floor(now / 10000);
+    if (step === this.step) return;
+    this.step = step;
     this.show();
     if (this.calls || this.trains) this.board();
+  }
+
+  // Glint reminds you of one departure at a time.
+  go(going) {
+    this.going = going;
+    if (going) localStorage.setItem(goingKey, JSON.stringify(going));
+    else localStorage.removeItem(goingKey);
+    this.board();
+  }
+
+  askWalk(call, stop, trains) {
+    const { goDialog } = this, mine = this.going?.id === call.id, walks = read(walkKey);
+    this.asked = { ...call, stop, trains };
+    goDialog.querySelector('p').textContent = `${call.line} to ${call.to} leaves ${stop.name} at ${hour.format(call.at)}.`;
+    goDialog.querySelector('input').value = mine ? this.going.walk : walks?.[stop.id] ?? 10;
+    goDialog.querySelector('[value=remove]').hidden = !mine;
+    goDialog.showModal();
+  }
+
+  remind({ id, at, line, to, cancelled, stop, trains }, walk) {
+    localStorage.setItem(walkKey, JSON.stringify({ ...read(walkKey), [stop.id]: walk }));
+    this.goingAt = Date.now() + minute;
+    this.go({ id, at: at.getTime(), line, to, cancelled, stop, trains, walk });
+    this.onGoing();
+  }
+
+  // Asks every minute when it is soon time to go. Before that, every ten minutes will do.
+  async follow() {
+    const { going } = this;
+    this.goingAt = Date.now() + (going.at - going.walk * minute - Date.now() < 60 * minute ? 1 : 10) * minute;
+    try {
+      this.heed(going, await departures(going.stop, going.trains));
+    } catch (error) {
+      console.warn('Reminder', error);
+    }
+  }
+
+  // Follows delays and cancellations.
+  heed(going, calls) {
+    const call = calls.find(({ id }) => id === going.id);
+    if (!call || this.going?.id !== going.id) return;
+    const at = call.at.getTime(), { cancelled } = call;
+    if (at !== this.going.at || cancelled !== this.going.cancelled) this.go({ ...this.going, at, cancelled });
   }
 
   fetch(what) { return this.loading[what] = this.load(what); }
@@ -135,18 +193,19 @@ export class Today {
 
   async load(what) {
     const place = what === 'trains' ? 'station' : 'stop', stop = this[place];
-    this[`${what}At`] = Date.now() + 60000;
+    this[`${what}At`] = Date.now() + minute;
     try {
       if (what === 'weather') {
         const { hours, expires } = await weather(stop);
         if (stop !== this.stop) return;
         this.hours = hours;
-        this.weatherAt = Math.max(expires || 0, Date.now() + 600000);
+        this.weatherAt = Math.max(expires || 0, Date.now() + 10 * minute);
         this.show();
       } else {
         const calls = await departures(stop, what === 'trains');
         if (stop !== this[place]) return;
         this[what] = calls;
+        if (this.going) this.heed(this.going, calls);
         this[`${what}At`] = Date.now() + 30000;
         this.board();
       }
@@ -186,6 +245,9 @@ export class Today {
     const day = days < .5 ? '' : days < 6.5 ? this.weekday.format(start) : this.short.format(start);
     return allDay || days >= 6.5 ? day : `${day} ${hour.format(start)}`.trim();
   }
+
+  // Whether the open page lists departures.
+  get choosable() { return this.pager.page !== home && Boolean(this.pager.page < home ? this.trains?.length : this.calls?.length); }
 
   get open() { return this.todos.filter(({ done }) => !done).map(({ text }) => text); }
 
@@ -255,18 +317,23 @@ export class Today {
     page.setAttribute('role', 'group');
     page.setAttribute('aria-label', kind);
     stop.onclick = () => this.chooseStop(trains);
-    page.append(stop, ...calls.map(call => this.row(call, now)));
+    page.append(stop, ...calls.map(call => this.row(call, now, place, trains)));
     if (place && !calls.length) page.append(make('p', '', !known ? 'Finding departures…' : trains ? 'No trains in the next day' : 'No departures today'));
     return page;
   }
 
-  row({ at, live, cancelled, to, line, mode }, now) {
-    const row = make('div', 'call'), minutes = Math.floor((at - now) / 60000);
+  row(call, now, place, trains) {
+    const { id, at, live, cancelled, to, line, mode } = call, mine = this.going?.id === id;
+    const row = make(cancelled && !mine ? 'div' : 'button', 'call'), minutes = Math.floor((at - now) / minute);
     const badge = make('b', '', line);
     badge.dataset.mode = mode;
     const time = make('span', live ? 'live' : '', cancelled ? 'Cancelled' : minutes < 1 ? 'Now' : minutes < 15 ? `${minutes} min` : hour.format(at));
     row.classList.toggle('cancelled', cancelled);
     row.title = to;
+    if (row.matches('button')) {
+      row.setAttribute('aria-pressed', String(mine));
+      row.onclick = () => this.askWalk(call, place, trains);
+    }
     row.append(badge, make('span', '', to), time);
     return row;
   }

@@ -19,6 +19,7 @@ const midnight = (date, days = 0) => new Date(date.getFullYear(), date.getMonth(
 export class Calendar {
   shown = false;
   wanted = false;  // Another page shows the next event.
+  watched = false;  // Glint tells you before a meeting.
   last = 1;  // The page you came from.
   state = 'off';  // Then 'asking' and 'ready'.
 
@@ -208,9 +209,10 @@ export class Calendar {
     return page;
   }
 
-  // Fetch only while events can be seen, and at most every ten minutes.
+  // Fetch only while events can be seen or Glint watches them, and at most every ten minutes.
   look() {
-    if (!this.server || !(this.wanted || this.shown && this.pager.page > 1) || document.hidden || this.asking || !this.events.stale) return;
+    const seen = (this.wanted || this.shown && this.pager.page > 1) && !document.hidden;
+    if (!this.server || !(seen || this.watched && !this.unlinked) || this.asking || !this.events.stale) return;
     const passcode = localStorage.getItem('glint-passcode');
     if (passcode) this.ask(passcode);
   }
@@ -240,9 +242,12 @@ export class Calendar {
     const found = this.events.calendars.length;
     if (found) localStorage.setItem('glint-passcode', passcode);
     this.state = found ? 'ready' : 'off';
+    this.unlinked = !found && !problem;
     this.dot();
     this.pick(this.day);
     this.onChange();
+    // What Glint does out of sight doesn't disturb you.
+    if (!byHand && !this.shown && !this.wanted) return problem;
     if (problem) this.onNote(problems[problem.code] ?? problems.server);
     else this.onNote(byHand && !found ? 'Cloudflare has no calendar links yet.' : undefined);
     return problem;

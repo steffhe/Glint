@@ -25,6 +25,18 @@ Swipe left or right on the face to go around a clock, Today, music, YouTube, sho
 - **GitHub** shows [your contributions](#your-github). Swipe up for the latest builds and for open pull requests, and tap one to open it.
 - **Memory** shows [what Glint remembers](#memory) about you. Swipe up for your earlier conversations. Tap a long note to read all of it, and tap its cross twice to delete it. The last page deletes everything.
 
+### Glint speaks up
+
+Glint also tells you things by itself while the page is open:
+
+- **Meetings:** ten minutes before an event in [your calendars](#your-calendars), Glint opens its eyes wide. Whole days don't count.
+- **Builds:** Glint looks sad when one of [your builds](#your-github) fails. Builds that had failed before it first looked don't count.
+- **When to leave:** tap a train or another departure and say how many minutes you need to get there. Glint tells you five minutes before you have to go, and again when it is time. It follows delays and tells you if the departure is cancelled. It keeps track of one departure at a time.
+
+A line at the top says what it is about. Tap it to open that view and put the alert away. Meetings and departures also ring one soft bell and wake Glint from night mode, while a failed build waits quietly until morning. If you are talking, writing or using a view, Glint shows only the line. The bell button at the top, or the B key, turns all of this on and off.
+
+Glint can't tell you anything when the page is closed, and a phone may stop it when the screen is off. After a reload, the browser may keep the bell silent until you touch the page.
+
 ### Spotify
 
 The music widget shows what your Spotify account is playing and can play, pause, skip, change the volume, shuffle and repeat on whichever device is playing. Tap one of your first 20 playlists to shuffle it, or type in the search bar and tap a song to play it, followed by the rest of its album. Some devices don't let Spotify change their volume. Glint makes no Spotify sound itself. You need Spotify Premium and your own free app in Spotify's dashboard:
@@ -39,7 +51,7 @@ Your login is stored only in your browser and is sent only to Spotify. Glint ask
 
 **Night mode**, the moon at the top, shows a dim clock with Glint asleep. It keeps the screen on where the browser allows it. Tap anywhere to wake Glint.
 
-Departures come from [Entur](https://developer.entur.no/) ([NLOD](https://data.norge.no/nlod/en/2.0)) and the weather from [MET Norway](https://api.met.no/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Your browser asks both directly, only while you look at them. The weather is for the stop's position rounded to about a kilometre.
+Departures come from [Entur](https://developer.entur.no/) ([NLOD](https://data.norge.no/nlod/en/2.0)) and the weather from [MET Norway](https://api.met.no/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Your browser asks both directly, only while you look at them. A departure you want to be reminded of is also checked in the background. The weather is for the stop's position rounded to about a kilometre.
 
 ### Your calendars
 
@@ -50,7 +62,7 @@ The calendar can show events from Google and Outlook, through the private link e
 3. In the Worker's **Settings**, under **Variables and Secrets**, add them as secrets named `GOOGLE_CALENDAR` and `OUTLOOK_CALENDAR`. One is enough.
 4. In Glint, swipe up twice from the clock and press **Connect calendars**.
 
-Anyone with such a link can read that calendar, so never put it in the code. Both services can replace a link that got out. The Worker passes the events to your browser and stores nothing. Glint reads them only while the calendar is open, or when you ask **Talk** about your day, at most every ten minutes. Then the events that the view lists go to Gemini as well. [ical.js](https://github.com/kewisch/ical.js) reads the files (MPL 2.0).
+Anyone with such a link can read that calendar, so never put it in the code. Both services can replace a link that got out. The Worker passes the events to your browser and stores nothing. Glint reads them at most every ten minutes, to [tell you about meetings](#glint-speaks-up), while the calendar is open or when you ask **Talk** about your day. With alerts off, it doesn't read them in the background. Only when you ask do the events that the view lists go to Gemini. [ical.js](https://github.com/kewisch/ical.js) reads the files (MPL 2.0).
 
 ### Your GitHub
 
@@ -60,7 +72,7 @@ The Worker you set up for [Talk](#real-conversation) can also keep a read-only G
 2. In the Worker's **Settings**, under **Variables and Secrets**, add it as a secret named `GITHUB_TOKEN`.
 3. In Glint, swipe right twice from the face and press **Connect GitHub**.
 
-A build is the newest commit with GitHub Actions runs in each of the six repositories you pushed to last. Requests for your review come before your own pull requests. A fine-grained token covers one account or organization, and a company may have to approve it. Glint asks every two minutes while you look, or every minute while something builds. The Worker stores nothing and can't change anything on GitHub with this token.
+A build is the newest commit with GitHub Actions runs in each of the six repositories you pushed to last. Requests for your review come before your own pull requests. A fine-grained token covers one account or organization, and a company may have to approve it. Glint asks every two minutes while the page is visible, or every minute while something builds. With [alerts](#glint-speaks-up) off, it asks only while you look at the GitHub view. The Worker stores nothing and can't change anything on GitHub with this token.
 
 ### YouTube search
 

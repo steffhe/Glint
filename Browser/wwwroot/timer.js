@@ -103,12 +103,12 @@ export class Timer {
     } else this.count();
   }
 
-  // Three soft bells, each a pair of notes.
-  ring() {
+  // Soft bells, each a pair of notes.
+  ring(bells = 3) {
     // After a reload, the browser may keep it silent until you touch the page.
     this.sound ??= new AudioContext();
     this.sound.resume();
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 2 * bells; i++) {
       const at = this.sound.currentTime + .05 + Math.floor(i / 2) * .8 + i % 2 * .16;
       const tone = this.sound.createOscillator(), volume = this.sound.createGain();
       tone.frequency.value = i % 2 ? 1174.7 : 880;

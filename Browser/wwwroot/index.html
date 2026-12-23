@@ -32,6 +32,7 @@
       <h1><svg><use href="#star"/></svg>glint</h1>
       <button id="motion" aria-pressed="true" disabled>Motion <span>on</span></button>
       <button id="dim" title="Night mode (N)" aria-label="Night mode" disabled><svg viewBox="0 0 24 24"><path fill="currentColor" d="M20 14.5A8.5 8.5 0 1 1 9.5 4A7 7 0 0 0 20 14.5Z"/></svg></button>
+      <button id="bell" title="Glint speaks up by itself (B)" aria-label="Alerts" aria-pressed="true" disabled><svg viewBox="0 0 24 24"><path d="M6 17h12c-1.5-1.8-1.5-3.6-1.5-6.5a4.5 4.5 0 0 0-9 0C7.5 13.4 7.5 15.2 6 17zM10.5 20.5h3"/><path class="off" d="M4 4l16 16"/></svg></button>
       <button id="window" title="Face only in this window (W)" aria-label="Face only" disabled><svg viewBox="0 0 24 24"><path d="M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM3 9h18"/></svg><span>Face only</span></button>
       <button id="full" title="Face only in full screen (F)" aria-label="Full screen" disabled><svg><use href="#open"/></svg><span>Full screen</span></button>
     </header>
@@ -148,6 +149,7 @@
         <span>Waking Glint…</span>
         <button id="retry" hidden>Try again</button>
       </div>
+      <div id="notice" role="status"><button hidden><i></i><b></b><span></span></button></div>
       <button id="exit" hidden>Exit face view</button>
     </section>
     <footer>
@@ -243,6 +245,18 @@
       <div class="results" aria-live="polite"></div>
       <p class="credit">Departures from <a href="https://entur.no/" target="_blank" rel="noopener">Entur</a> (<a href="https://data.norge.no/nlod/en/2.0" target="_blank" rel="noopener">NLOD</a>). Weather near the stop from <a href="https://www.met.no/en" target="_blank" rel="noopener">MET Norway</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>), rounded.</p>
       <div class="actions"><button type="submit" value="cancel">Cancel</button></div>
+    </form>
+  </dialog>
+  <dialog id="go" aria-labelledby="go-title">
+    <form method="dialog">
+      <h2 id="go-title">When to leave</h2>
+      <p></p>
+      <label>Minutes you need to get there <input type="number" inputmode="numeric" min="0" max="180" step="1" required></label>
+      <div class="actions">
+        <button type="submit" value="remind" class="primary">Remind me</button>
+        <button type="submit" value="remove" formnovalidate>Remove</button>
+        <button type="submit" value="cancel" formnovalidate>Cancel</button>
+      </div>
     </form>
   </dialog>
   <dialog id="todo" aria-labelledby="todo-title">

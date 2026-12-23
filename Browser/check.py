@@ -41,7 +41,7 @@ class FakeGemini:
         page.route("https://voice.test/memory", self.memory)
         self.notes, self.conversations = [], []
         self.searches = []
-        self.linked = False
+        self.linked, self.meeting, self.failed = False, None, False
         page.route_web_socket(lambda url: url.startswith("wss://generativelanguage.googleapis.com/"), self.connect)
 
     def page(self, route):
@@ -77,6 +77,8 @@ class FakeGemini:
                   event(2, f"DTSTART:{day(1)}T100000", "Tannlege"),
                   event(3, f"DTSTART:{day(2)}T180000", "Trening", "RRULE:FREQ=DAILY;COUNT=5"),
                   ] if ask["calendar"] == "google" else [event(4, f"DTSTART:{day(1)}T120000", "Planning")]
+        if self.meeting and ask["calendar"] == "outlook":
+            events.append(event(5, f"DTSTART:{self.meeting:%Y%m%dT%H%M%SZ}", "Designmøte"))
         route.fulfill(headers=cors, content_type="text/calendar; charset=utf-8", body="\r\n".join(
             ["BEGIN:VCALENDAR", "VERSION:2.0", *events, "END:VCALENDAR"]))
 
@@ -87,12 +89,12 @@ class FakeGemini:
         assert json.loads(route.request.post_data)["passcode"] == "sparkle"
         # The last three days have contributions, the one before has none, and today has none yet.
         counts = [i * 7 % 5 for i in range(360)] + [0, 3, 1, 6, 0]
-        item = lambda repo, title, state: dict(repo=repo, title=title, state=state, url="https://github.com/steffhe/Glint")
+        item = lambda repo, title, state: dict(repo=repo, title=title, state=state, url=f"https://github.com/steffhe/{repo}/{state}")
         route.fulfill(headers=cors, json=dict(
             login="steffhe",
             days=[dict(date=(date.today() - timedelta(len(counts) - 1 - i)).isoformat(), count=count, level=min(count, 4))
                   for i, count in enumerate(counts)],
-            builds=[item("Glint", "Set all text in Barlow", "running"), item("Capshots", "Tune the HUD spacing on small screens", "failure"),
+            builds=[item("Glint", "Set all text in Barlow", "failure" if self.failed else "running"), item("Capshots", "Tune the HUD spacing on small screens", "failure"),
                     item("a-repository-with-a-long-name", "Update", "success")],
             pulls=[item("Capshots", "Add a replay camera", "review"), item("Glint", "Set all text in Barlow", "open")]))
 
@@ -418,7 +420,7 @@ class FakeTravel:
 
     def __init__(self, page):
         self.cors = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*"}
-        self.asked = []
+        self.asked, self.began, self.late = [], datetime.now(timezone.utc), 0
         page.route("https://api.entur.io/**", self.entur)
         page.route("https://api.met.no/**", self.weather)
 
@@ -435,9 +437,10 @@ class FakeTravel:
         self.asked.append(json.loads(request.post_data)["query"])
         trains = "whiteListedModes: [rail]" in self.asked[-1]
         call = lambda minutes, line, mode, to, **more: dict(
-            expectedDepartureTime=(datetime.now(timezone.utc) + timedelta(minutes=minutes, seconds=20)).isoformat(),
+            aimedDepartureTime=(self.began + timedelta(minutes=minutes)).isoformat(),
+            expectedDepartureTime=(datetime.now(timezone.utc) + timedelta(minutes=minutes + self.late, seconds=20)).isoformat(),
             realtime=True, cancellation=False, destinationDisplay=dict(frontText=to),
-            serviceJourney=dict(line=dict(publicCode=line, transportMode=mode))) | more
+            serviceJourney=dict(id=f"NSB:ServiceJourney:{line}", line=dict(publicCode=line, transportMode=mode))) | more
         route.fulfill(headers=self.cors, json=dict(data=dict(stopPlace=dict(estimatedCalls=[call for call in [
             call(0, "5", "metro", "Ringen via Majorstuen"), call(4, "17", "tram", "Grefsen"),
             call(6, "31", "bus", "Tonsenhagen", cancellation=True), call(95, "L2", "rail", "Ski", realtime=False),
@@ -1104,6 +1107,94 @@ def in_writing(page, name, press, gemini):
     assert page.evaluate("document.documentElement.scrollHeight <= innerHeight + 1")
 
 
+def by_itself(page, name, press, gemini):
+    """What Glint tells you without being asked."""
+    notice, status = page.locator("#notice button"), page.locator("#status")
+    travel = FakeTravel(page)
+    skip = lambda minutes: page.evaluate("ahead => { const now = Date.now; Date.now = () => now() + ahead; }", minutes * 60000)
+    def rested():
+        """Glint only reacts with its face when you have left it alone for a while."""
+        page.wait_for_timeout(8200)
+    # The builds that had failed when Glint first looked are not news.
+    gemini.linked = True
+    page.reload()
+    expect(status).to_have_text("Classic", timeout=60000)
+    page.wait_for_function("JSON.parse(localStorage['glint-told'] ?? '{}').builds")
+    expect(notice).to_be_hidden()
+    expect(page.locator("#bell")).to_have_attribute("aria-pressed", "true")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    rested()
+    gemini.failed = True
+    skip(3)
+    expect(notice).to_have_text("Build failedGlint")
+    expect(status).to_have_text("Classic")
+    page.wait_for_timeout(1500)
+    page.screenshot(path=f"screens/{name}-alert-build.png")
+    press("#notice button")
+    expect(notice).to_be_hidden()
+    level(page, 1, "github")
+
+    # A train that takes ten minutes to reach. The reminder survives a reload and follows a delay.
+    page.evaluate("""stop => { localStorage['glint-station'] = JSON.stringify(stop); delete localStorage['glint-going']; }""",
+                  dict(id="NSR:StopPlace:59872", name="Oslo S", lat=59.91, lon=10.75))
+    page.reload()
+    expect(status).to_have_text("Classic", timeout=60000)
+    press('#pages [aria-label="Today"]')
+    page.wait_for_timeout(1200)
+    page.keyboard.press("ArrowUp")
+    level(page, 0, "today")
+    train = page.locator("[aria-label=Trains] .call")
+    expect(page.locator("#hint")).to_have_text("Tap a departure to hear when to leave")
+    press("[aria-label=Trains] .call")
+    page.locator("#go input").fill("20")
+    page.wait_for_timeout(200)
+    page.screenshot(path=f"screens/{name}-reminder.png")
+    press("#go [value=remind]")
+    expect(train).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#hint")).to_contain_text("Glint tells you to leave at")
+    page.screenshot(path=f"screens/{name}-reminder-set.png")
+    page.reload()
+    expect(status).to_have_text("Classic", timeout=60000)
+    # It leaves in 95 minutes, so 71 minutes later there are four left to get ready.
+    skip(71)
+    expect(notice).to_contain_text("Leave in 5 min")
+    expect(notice).to_contain_text("L2 to Ski")
+    page.wait_for_timeout(300)
+    page.screenshot(path=f"screens/{name}-alert-soon.png")
+    travel.late = 60
+    skip(1.2)
+    expect(notice).to_be_hidden()
+    travel.late = 0
+    skip(4)
+    expect(notice).to_contain_text("Leave now")
+    press("#bell")
+    expect(notice).to_be_hidden()
+    press("#bell")
+    page.evaluate("delete localStorage['glint-going']")
+
+    # A meeting wakes Glint, also at night.
+    gemini.meeting = datetime.now(timezone.utc) + timedelta(minutes=14)
+    page.reload()
+    expect(status).to_have_text("Classic", timeout=60000)
+    press("#dim")
+    expect(page.locator("#night")).to_be_visible()
+    rested()
+    expect(notice).to_be_hidden()
+    skip(5)
+    expect(notice).to_have_text(re.compile("^In [89] minDesignmøte$"))
+    expect(status).to_have_text("Surprised")
+    expect(page.locator("#night")).to_be_hidden()
+    page.wait_for_timeout(1200)
+    page.screenshot(path=f"screens/{name}-alert-meeting.png")
+    press("#window")
+    page.wait_for_timeout(500)
+    page.screenshot(path=f"screens/{name}-alert-bare.png")
+    press("#exit")
+    press("#notice button")
+    level(page, 3, "clock")
+    expect(notice).to_be_hidden()
+
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(channel="chrome", args=[
         "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream",
@@ -1227,6 +1318,7 @@ with sync_playwright() as pw:
             spotify(page, name, press)
             by_voice(page, name, press, gemini)
             in_writing(page, name, press, gemini)
+            by_itself(page, name, press, gemini)
             assert not errors, errors
             print(name, "passed")
         finally:
