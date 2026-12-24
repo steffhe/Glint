@@ -13,6 +13,7 @@ MODEL = "gemini-4-live"
 NOTES_MODELS = "gemini-3.5-flash-lite gemini-3.1-flash-lite"
 
 # GEMINI_API_KEY, PASSCODE, GOOGLE_CALENDAR, OUTLOOK_CALENDAR, GITHUB_TOKEN and YOUTUBE_API_KEY are secrets. Never write them in this file.
+# SPOTIFY_CLIENT_ID is public, but add it as a secret too: a deploy deletes other variables that are missing here.
 
 [[ratelimits]]
 name = "ATTEMPTS"

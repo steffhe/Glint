@@ -7,7 +7,7 @@
   <title>Glint · Desk companion</title>
   <!-- The address of the voice server in Server/. Leave it empty to hide Talk. -->
   <meta name="glint-voice" content="https://glint-voice.steffenhelgeland.workers.dev/">
-  <!-- The Client ID of a Spotify app. It is not a secret. Leave it empty to let each browser ask for one. -->
+  <!-- The Client ID of a Spotify app. It is not a secret. Leave it empty to get it from the voice server, or let each browser ask for one. -->
   <meta name="glint-spotify" content="">
   <link rel="icon" href="./glint.svg">
   <link rel="preload" href="./fonts/barlow-latin-500.woff2" as="font" type="font/woff2" crossorigin>
@@ -393,6 +393,7 @@
           <li>Open the app’s settings, then copy its Client ID to here.</li>
         </ol>
         <label>Client ID <input name="app" pattern="\s*[0-9a-fA-F]{32}\s*" title="32 letters and numbers" autocapitalize="off" autocomplete="off" spellcheck="false" required></label>
+        <p class="credit">To skip this on your other devices, also add the Client ID to <b>glint-voice</b> in <a href="https://dash.cloudflare.com/" target="_blank" rel="noopener">Cloudflare</a>, as a secret named <code>SPOTIFY_CLIENT_ID</code>. Glint finds it wherever you have entered your Talk passcode.</p>
       </div>
       <div class="actions stack">
         <button type="submit" value="connect" class="primary">Connect Spotify</button>

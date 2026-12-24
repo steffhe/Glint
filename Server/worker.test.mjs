@@ -193,6 +193,21 @@ test('searching YouTube needs the passcode, and keeps the key secret', async t =
   assert.equal((await find('x', { google: () => new Response('hidden-key', { status: 500 }) })).text, '{"error":"youtube"}');
 });
 
+test('your devices get the Spotify Client ID with the passcode', async t => {
+  t.mock.method(console, 'error', () => {});
+  const app = '0123456789abcdef0123456789ABCDEF';
+  const find = (id, passcode = 'sparkle') => ask({ passcode }, { path: 'spotify', use: { ...env, GEMINI_API_KEY: '', SPOTIFY_CLIENT_ID: id } });
+  const { response, text, calls } = await find(` ${app}\n`);
+  assert.equal(response.status, 200);
+  assert.deepEqual(JSON.parse(text), { app });
+  assert.equal(calls.length, 0);
+  const guessed = await find(app, 'wrong');
+  assert.equal(guessed.response.status, 401);
+  assert.doesNotMatch(guessed.text, /0123/);
+  for (const id of [undefined, ' ']) assert.equal((await find(id)).text, '{"error":"missing"}');
+  assert.equal((await find('pasted wrong')).text, '{"error":"spotify"}');
+});
+
 // Stands in for Cloudflare's storage.
 function remembering() {
   const kept = new Map();

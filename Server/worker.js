@@ -1,7 +1,8 @@
 // Trades a passcode for a short-lived Gemini Live token, so the API key never
 // reaches the browser. Audio goes straight from the page to Google, not through here.
 // The same passcode opens the calendars, GitHub and YouTube's search, whose links and keys stay here too,
-// what Glint remembers, and the reminders, notes, to-dos and chess your devices share.
+// what Glint remembers, and the reminders, notes, to-dos and chess your devices share. It also hands
+// your devices the Client ID of your Spotify app, which is not a secret.
 import { heard, learn, recall, told } from './memory.js';
 export { Memory } from './memory.js';
 import { share } from './shared.js';
@@ -236,6 +237,13 @@ export default {
       return env.GITHUB_TOKEN ? github(env.GITHUB_TOKEN.trim(), reply) : reply(404, { error: 'missing' });
     if (pathname === '/videos')
       return env.YOUTUBE_API_KEY ? videos(env.YOUTUBE_API_KEY.trim(), search, request.cf?.country, reply) : reply(404, { error: 'missing' });
+    if (pathname === '/spotify') {
+      const app = env.SPOTIFY_CLIENT_ID?.trim();
+      if (!app) return reply(404, { error: 'missing' });
+      if (/^[0-9a-f]{32}$/i.test(app)) return reply(200, { app });
+      console.error('SPOTIFY_CLIENT_ID is not 32 letters and numbers');
+      return reply(502, { error: 'spotify' });
+    }
     if (pathname === '/events') {
       const link = calendar === 'google' ? env.GOOGLE_CALENDAR : calendar === 'outlook' && env.OUTLOOK_CALENDAR;
       return link ? events(link, headers, reply) : reply(404, { error: 'missing' });
