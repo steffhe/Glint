@@ -2,7 +2,7 @@
 
 An expressive AI desk companion inspired by the drones in [Capshots](https://github.com/steffhe/Capshots).
 
-**[Open Glint in your browser](https://steffhe.github.io/Glint/)** on desktop or mobile. No installation or sign-in is needed.
+**[Open Glint in your browser](https://steffhe.github.io/glint/)** on desktop or mobile. No installation or sign-in is needed.
 
 Glint animates a face and can react to your voice in the browser. With the optional voice server below, you can also hold a real conversation with it. Without that server, thinking and speaking are visual simulations and nothing leaves your device.
 
@@ -112,7 +112,7 @@ Glint can't tell you anything when the page is closed, and a phone may stop it w
 The music widget shows what your Spotify account is playing and can play, pause, skip, change the volume, shuffle and repeat on whichever device is playing. Tap one of your first 20 playlists to shuffle it, or type in the search bar and tap a song to play it, followed by the rest of its album. Some devices don't let Spotify change their volume. Glint makes no Spotify sound itself. You need Spotify Premium and your own free app in Spotify's dashboard:
 
 1. Swipe to **Music** and press **Connect Spotify**. It shows the steps and the Redirect URI to copy.
-2. Create an app in [Spotify's dashboard](https://developer.spotify.com/dashboard) with **Web API** and that Redirect URI, which is `https://steffhe.github.io/Glint/` on the public site.
+2. Create an app in [Spotify's dashboard](https://developer.spotify.com/dashboard) with **Web API** and that Redirect URI, which is `https://steffhe.github.io/glint/` on the public site. Spotify needs it to the letter, with a small g.
 3. Paste the app's Client ID into Glint and approve the login.
 
 To skip the pasting on your other devices, let the Worker you set up for [Talk](#real-conversation) keep the Client ID. In its **Settings**, under **Variables and Secrets**, add it as `SPOTIFY_CLIENT_ID`. Glint then finds it on every device where you have entered the passcode, and you only approve the login there. The Client ID is not a secret, but choose the type **Secret** anyway, because Cloudflare deletes other variables when the Worker is deployed again. Without a Worker, you can put the ID in the `glint-spotify` tag in `index.html` instead. Glint never needs the app's Client Secret.

@@ -16,8 +16,7 @@ export class SpotifyError extends Error {
 
 export class Spotify {
   // Must match the address registered in Spotify's dashboard, to the letter.
-  // GitHub Pages opens the site with a small g too, but only the capital one is registered.
-  address = location.origin + location.pathname.replace(/index\.html$/, '').replace(/^\/glint\/?$/i, '/Glint/');
+  address = location.origin + location.pathname.replace(/index\.html$/, '');
   blocked = 0;
 
   constructor(app, server) { Object.assign(this, { preset: app, server }); }
