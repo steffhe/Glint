@@ -1,5 +1,5 @@
 import { Pager } from './pager.js';
-import { icons, solid, layouts, places } from './keys.js';
+import { icons, solid, layouts, places, seats } from './keys.js';
 
 const key = 'glint-keys', oldLinks = 'glint-shortcuts';
 export const size = 9;
@@ -133,7 +133,7 @@ export class Keypad {
     else button.setAttribute('aria-pressed', String(on));
     fill.style.setProperty('--level', level.toFixed(3));
     button.classList.toggle('wet', level > 0);
-    // A build that finishes gives its key a shake.
+    // A build that finishes gives its key a shake, and so does a session that needs you.
     if (before?.state && state && before.state !== state && before.label === label && !document.body.classList.contains('still'))
       face.animate([{ scale: 1 }, { scale: '1.35 .7' }, { scale: '.85 1.2' }, { scale: 1 }], { duration: 600, easing: 'ease-out' });
   }
@@ -153,6 +153,7 @@ export class Keypad {
       groups.get(group).append(new Option(name, does));
     }
     kind.append(...groups.values());
+    this.form.elements.seat.append(...seats.map(seat => new Option(seat)));
     kind.onchange = () => this.fields();
     url.oninput = () => url.setCustomValidity('');
     this.form.onsubmit = e => {
@@ -170,9 +171,10 @@ export class Keypad {
 
   // What you filled in, or null if the address is wrong.
   entered() {
-    const { kind, name, url, minutes, which, list } = this.form.elements, does = kind.value;
+    const { kind, name, url, minutes, which, seat, list } = this.form.elements, does = kind.value;
     if (does === 'focus') return { does, minutes: minutes.valueAsNumber };
     if (does === 'build') return { does, which: which.value };
+    if (does === 'agent') return { does, place: seat.selectedIndex + 1 };
     if (does === 'playlist') {
       const chosen = this.lists?.[list.selectedIndex];
       return { does, ...chosen && { list: chosen } };
@@ -212,7 +214,7 @@ export class Keypad {
   }
 
   edit(id, index) {
-    const each = this.current = this.keys[id][index], { kind, name, url, minutes, which } = this.form.elements;
+    const each = this.current = this.keys[id][index], { kind, name, url, minutes, which, seat } = this.form.elements;
     this.editing = [id, index];
     this.dialog.querySelector('h2').textContent = each ? 'Change key' : 'Add key';
     this.form.querySelector('[value=remove]').hidden = !each;
@@ -225,6 +227,7 @@ export class Keypad {
     if (each?.which && !each.which.startsWith('#')) repos.add(each.which);
     which.replaceChildren(...places.map((place, at) => new Option(place, `#${at + 1}`)), ...[...repos].map(repo => new Option(`Always ${repo}`, repo)));
     which.value = each?.which ?? '#1';
+    seat.selectedIndex = (each?.place ?? 1) - 1;
     this.fields();
     this.dialog.showModal();
   }

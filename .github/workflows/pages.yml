@@ -9,9 +9,9 @@ permissions:
   contents: read
 
 jobs:
-  browser:
+  build:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
         with:
@@ -22,11 +22,42 @@ jobs:
       - run: npm test --prefix Server
       - run: dotnet workload install wasm-tools --skip-manifest-update
       - run: dotnet publish Browser/Glint.Browser.csproj -c Release
-      - name: Test published files on desktop and mobile
+      - name: Lay the site out as GitHub Pages does
         run: |
           mkdir -p site/Glint
           cp -R Browser/bin/Release/net10.0-browser/publish/wwwroot/. site/Glint/
           test -s site/Glint/index.html
+      - uses: actions/upload-artifact@v6
+        with:
+          name: site
+          path: site/
+          retention-days: 7
+      - uses: actions/upload-pages-artifact@v4
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          path: site/Glint
+
+  # The same check for each layout, side by side.
+  browser:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        layout: [desktop, phone, landscape]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: site
+          path: site/
+      - name: Test published files
+        env:
+          GLINT_LAYOUTS: ${{ matrix.layout }}
+        run: |
           python3 -m venv .venv
           .venv/bin/pip install playwright==1.63.0
           python3 -m http.server 8028 --bind 127.0.0.1 --directory site > /tmp/glint-http.log 2>&1 &
@@ -36,13 +67,9 @@ jobs:
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: browser-screens
+          name: browser-screens-${{ matrix.layout }}
           path: screens/
           retention-days: 7
-      - uses: actions/upload-pages-artifact@v4
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        with:
-          path: site/Glint
 
   deploy:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'

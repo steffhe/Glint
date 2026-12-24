@@ -38,6 +38,7 @@ class FakeGemini:
         self.linked, self.meeting, self.failed, self.passed = False, None, False, False
         self.shared, self.version = {}, 0
         self.spotify = None
+        self.computer, self.sessions = False, []
         self.serve(page)
         page.route_web_socket(lambda url: url.startswith("wss://generativelanguage.googleapis.com/"), self.connect)
 
@@ -51,6 +52,7 @@ class FakeGemini:
         page.route("https://voice.test/memory", self.memory)
         page.route("https://voice.test/shared", self.share)
         page.route("https://voice.test/spotify", self.client)
+        page.route("https://voice.test/agents", self.agents)
 
     def page(self, route):
         response = route.fetch()
@@ -121,6 +123,24 @@ class FakeGemini:
         elif "conversation" in ask:
             self.conversations.append(ask)
         route.fulfill(headers=cors, json=dict(notes=self.notes, number=number, forgot=before - len(self.notes)))
+
+    def agents(self, route):
+        """The same as Server/agents.js, which has tests of its own."""
+        cors = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Content-Type"}
+        if route.request.method == "OPTIONS":
+            return route.fulfill(status=204, headers=cors)
+        ask = json.loads(route.request.post_data)
+        assert ask["passcode"] == "sparkle"
+        self.sessions = [each for each in self.sessions if each["id"] != ask.get("clear")]
+        route.fulfill(headers=cors, json=dict(linked=self.computer, now=time.time() * 1000, sessions=self.sessions))
+
+    def session(self, id, tool, project, state, minutes=0):
+        self.computer = True
+        new = dict(id=id, tool=tool, project=project, state=state, since=(time.time() - 60 * minutes) * 1000)
+        if any(each["id"] == id for each in self.sessions):
+            self.sessions = [new if each["id"] == id else each for each in self.sessions]
+        else:
+            self.sessions.append(new)
 
     def share(self, route):
         """The same rules as in Server/shared.js, which has tests of its own."""
@@ -602,7 +622,7 @@ def keypad(page, name, press, touch, at):
     press('#pages [aria-label="Keys"]')
     at(5)
 
-    for index in (1, 2):
+    for index in (1, 2, 3):
         swipe(page, -1, touch, vertical=True)
         level(page, index, "keypad")
     # Starting a swipe on a key must not press it.
@@ -611,9 +631,9 @@ def keypad(page, name, press, touch, at):
     swipe(page, -1, touch)
     at(5)
     assert page.evaluate("opened.length") == 0
-    for _ in range(2):
+    for _ in range(3):
         page.keyboard.press("ArrowDown")
-    level(page, 2, "keypad")
+    level(page, 3, "keypad")
     press(key(6, "Links"))
     form = page.locator("#key")
     form.locator("[name=name]").fill("Verdens Gang, nyheter hele dagen")
@@ -631,6 +651,66 @@ def keypad(page, name, press, touch, at):
     links.nth(5).click(button="right")
     press("#key [value=remove]")
     expect(links.nth(5)).to_have_attribute("aria-label", "Add a key")
+
+
+def coding(page, name, press, gemini):
+    """The sessions on your computer, and Glint telling you when one needs you."""
+    notice, status = page.locator("#notice button"), page.locator("#status")
+    keys = page.locator('[aria-label="AI coding keys"] .key')
+    key = lambda number: f'[aria-label="AI coding keys"] .key:nth-child({number})'
+    press('#pages [aria-label="Keys"]')
+    expect(page.locator("#pages [aria-current=true]")).to_have_attribute("aria-label", "Keys")
+    for _ in range(2):
+        page.keyboard.press("ArrowDown")
+    level(page, 2, "keypad")
+    expect(keys.nth(0)).to_have_text("Claude")
+    fits(page, "AI coding keys")
+    press(key(9))
+    dialog = page.locator("#connect-agents")
+    expect(dialog.locator("code").first).to_contain_text("/Glint/glint-helper.mjs')")
+    expect(dialog.locator("[name=passcode]")).to_have_value("sparkle")
+    page.wait_for_timeout(800)
+    page.screenshot(path=f"screens/{name}-agents-setup.png")
+    gemini.session("a", "claude", "Glint", "working", 3)
+    gemini.session("b", "codex", "Capshots", "done", 2)
+    gemini.session("c", "copilot", "a-repository-with-a-long-name", "working")
+    gemini.session("d", "claude", "Glint", "working")
+    press("#connect-agents .primary")
+    expect(keys.nth(0)).to_have_attribute("aria-label", "Claude · Glint, working")
+    expect(keys.nth(1)).to_have_attribute("data-state", "done")
+    expect(keys.nth(3)).to_have_text("Claude · Glint 2")
+    expect(keys.nth(4)).to_have_attribute("aria-label", "No session")
+    press(key(1))
+    expect(page.locator("#hint")).to_have_text("Claude has been working in Glint for 3 min")
+    # A finished one is put away.
+    press(key(2))
+    expect(keys.nth(1)).to_contain_text("a-repository")
+    expect(keys.nth(3)).to_have_attribute("aria-label", "No session")
+    # One that needs you stands out, and Glint says so if it goes on.
+    press('#pages [aria-label="Glint"]')
+    page.wait_for_timeout(8200)
+    gemini.session("a", "claude", "Glint", "waiting")
+    expect(notice).to_have_text("Claude needs youGlint", timeout=25000)
+    expect(status).to_have_text("Surprised")
+    page.wait_for_timeout(1500)
+    page.screenshot(path=f"screens/{name}-alert-agent.png")
+    press("#notice button")
+    expect(notice).to_be_hidden()
+    level(page, 2, "keypad")
+    expect(keys.nth(0)).to_have_attribute("aria-label", "Claude · Glint, needs you")
+    expect(keys.nth(8)).to_have_text("1Needs you")
+    gemini.session("b", "codex", "Capshots", "done")
+    expect(keys.nth(3)).to_have_attribute("data-state", "done", timeout=10000)
+    fits(page, "AI coding keys")
+    page.wait_for_timeout(700)
+    page.screenshot(path=f"screens/{name}-keys-coding.png")
+    # You answered, and a little later it is done.
+    gemini.session("a", "claude", "Glint", "working", 2)
+    expect(keys.nth(0)).to_have_attribute("data-state", "working", timeout=10000)
+    gemini.session("a", "claude", "Glint", "done")
+    expect(page.locator("#hint")).to_have_text("Claude is done · Glint", timeout=10000)
+    gemini.sessions = []
+    press('#pages [aria-label="Glint"]')
 
 
 def views(page, name, press, touch, at):
@@ -1855,6 +1935,7 @@ with sync_playwright() as pw:
             spotify(page, name, press, gemini)
             by_voice(page, name, press, gemini)
             in_writing(page, name, press, gemini)
+            coding(page, name, press, gemini)
             by_itself(page, name, press, gemini)
             if name == "desktop":
                 two_devices(page, name, press, gemini)
