@@ -1,9 +1,11 @@
 import { hour } from './clock.js';
+import { tools } from './agents.js';
 
 const minute = 60000;
 const key = 'glint-told';
 const before = 10;  // How many minutes before a meeting Glint speaks up.
 const pack = 5;  // How many minutes before you have to leave.
+const patience = 8000;
 
 const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'short' });
 const word = minutes => minutes < 1 ? 'Now' : `In ${minutes} min`;
@@ -63,13 +65,24 @@ export function failures(builds) {
   }];
 }
 
+// Sessions that wait for your answer. If you are at the computer, you may have answered within a few seconds.
+export function asking(sessions, now) {
+  const waiting = sessions.filter(({ state, began }) => state === 'waiting' && now - began >= patience);
+  if (!waiting.length) return [];
+  return [{
+    keys: waiting.map(({ id, since }) => `agent ${id} ${since}`), kind: 'agent',
+    title: waiting.length > 1 ? `${waiting.length} sessions need you` : `${tools[waiting[0].tool]} needs you`,
+    text: [...new Set(waiting.map(({ project }) => project))].join(', ')
+  }];
+}
+
 // Decides what Glint tells you by itself, one thing at a time and the most urgent first.
 // It is told when you tap it, and that is remembered across reloads.
 export class Alerts {
   current = null;
   noticed = new Set();  // What Glint has already reacted to.
 
-  // Reads { events, going, reminders, builds, quiet }. While it is quiet, reminders and builds wait. Reminders are only those that are due. Builds are null until GitHub has answered.
+  // Reads { events, going, reminders, builds, sessions, quiet }. While it is quiet, reminders, builds and sessions wait. Reminders are only those that are due. Builds and sessions are null until there is an answer.
   constructor({ read, onChange, onNew, store = localStorage }) {
     Object.assign(this, { read, onChange, onNew, store });
     let saved;
@@ -82,13 +95,14 @@ export class Alerts {
   save() { this.store.setItem(key, JSON.stringify({ keys: [...this.told], builds: this.knowsBuilds })); }
 
   // Forgets what can't come back, and what may be said again.
-  forget(now, { going, reminders, builds }) {
+  forget(now, { going, reminders, builds, sessions }) {
     const left = going ? going.at - going.walk * minute - now : 0, size = this.told.size;
     const over = name => {
       const [kind, ...rest] = name.split(' '), id = rest.join(' ');
       if (kind === 'event') return Number(id) < now - minute;
       if (kind === 'reminder') return !reminders.some(({ id: one, at }) => id === `${one} ${at}`);
       if (kind === 'build') return Boolean(builds) && !builds.some(({ url, state }) => url === id && state === 'failure');
+      if (kind === 'agent') return Boolean(sessions) && !sessions.some(({ id: one, since, state }) => id === `${one} ${since}` && state === 'waiting');
       if (id !== going?.id) return true;
       // A long delay starts over. A small one doesn't repeat what you just heard.
       return kind === 'leave' ? left > 2 * minute : kind === 'soon' ? left > (pack + 2) * minute : !going.cancelled;
@@ -99,17 +113,18 @@ export class Alerts {
   }
 
   check(now = Date.now()) {
-    const { events, going, reminders = [], builds, quiet } = this.read(now);
-    let changed = this.forget(now, { going, reminders, builds });
+    const { events, going, reminders = [], builds, sessions, quiet } = this.read(now);
+    let changed = this.forget(now, { going, reminders, builds, sessions });
     if (builds && !this.knowsBuilds) {
       this.knowsBuilds = changed = true;
       for (const { keys } of failures(builds)) keys.forEach(name => this.told.add(name));
     }
     if (changed) this.save();
     const fresh = quiet ? [] : builds?.filter(({ url }) => !this.told.has(`build ${url}`)) ?? [];
+    const waiting = quiet ? [] : sessions?.filter(({ id, since }) => !this.told.has(`agent ${id} ${since}`)) ?? [];
     const due = reminded(quiet ? [] : reminders.filter(({ id, at }) => !this.told.has(`reminder ${id} ${at}`)), now), go = leaving(going, now);
     // For its first minute, a reminder covers all but a train you haven't heard about. Later it waits for its turn.
-    const next = [...go.filter(({ keys }) => !keys.every(name => this.noticed.has(name))), ...due.fresh, ...go, ...meetings(events, now), ...due.late, ...failures(fresh)]
+    const next = [...go.filter(({ keys }) => !keys.every(name => this.noticed.has(name))), ...due.fresh, ...go, ...meetings(events, now), ...asking(waiting, now), ...due.late, ...failures(fresh)]
       .find(({ keys }) => !keys.every(name => this.told.has(name))) ?? null;
     const same = JSON.stringify(next) === JSON.stringify(this.current);
     this.current = next;

@@ -41,10 +41,10 @@ test('Only web links are allowed', () => {
 
 test('The links from before the keypad are kept, and what is broken becomes an empty key', () => {
   const old = [{ name: 'VG', url: 'https://vg.no/' }, { name: 'Bad', url: 'javascript:alert(1)' }, null];
-  const { everyday, developer, links } = restore({ developer: [{ does: 'timer' }, { does: 'unknown' }] }, old, all);
+  const { everyday, developer, coding, links } = restore({ developer: [{ does: 'timer' }, { does: 'unknown' }] }, old, all);
   assert.deepEqual(links.slice(0, 3), [{ does: 'link', ...old[0] }, null, null]);
-  assert.deepEqual([everyday, developer, links].map(({ length }) => length), [9, 9, 9]);
-  assert.ok(everyday.every(Boolean));
+  assert.deepEqual([everyday, developer, coding, links].map(({ length }) => length), [9, 9, 9, 9]);
+  assert.ok(everyday.every(Boolean) && coding.every(Boolean));
   assert.deepEqual(developer.slice(0, 2), [{ does: 'timer' }, null]);
   assert.equal(restore(null, null, all).links[0].name, 'Spotify');
 });
@@ -68,4 +68,18 @@ test('GitHub keys count reviews apart from your own, and a build key can follow 
   pulls.press({});
   build.press({ which: '#3' });
   assert.deepEqual([visited, opened], [[url], [['github', 2], ['github', 1]]]);
+});
+
+test('A session key shows its state, tells how long, and puts away what is done', () => {
+  const told = [], cleared = [], began = Date.now() - 3 * minute - 1000, session = { tool: 'claude', name: 'Glint', began };
+  const agents = { linked: false, sessions: [], connect: () => told.push('connect'), clear: ({ state }) => cleared.push(state) };
+  const { agent, agents: all } = kinds({ agents, tell: text => told.push(text) });
+  assert.deepEqual([1, 2, 3, 4].map(place => agent.read({ place }).label), ['Claude', 'Codex', 'Copilot', '']);
+  agent.press({ place: 1 });
+  Object.assign(agents, { linked: true, sessions: [{ ...session, state: 'waiting' }, { ...session, state: 'done' }] });
+  assert.deepEqual([agent.read({ place: 1 }).label, agent.read({ place: 1 }).state, agent.read({ place: 3 }).off, all.read().value], ['Claude · Glint', 'waiting', true, '1']);
+  // A free key isn't something to change by accident.
+  assert.notEqual(agent.press({ place: 3 }), false);
+  for (const place of [1, 2]) agent.press({ place });
+  assert.deepEqual([told, cleared], [['connect', 'Claude has needed you in Glint for 3 min'], ['done']]);
 });

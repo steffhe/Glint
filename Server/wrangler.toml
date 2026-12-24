@@ -20,6 +20,12 @@ name = "ATTEMPTS"
 namespace_id = "1001"
 simple = { limit = 20, period = 60 }
 
+# Your devices look at your AI coding sessions every few seconds, and your computer reports them.
+[[ratelimits]]
+name = "LOOKS"
+namespace_id = "1002"
+simple = { limit = 60, period = 60 }
+
 # What Glint remembers. Deploying creates the storage, which the free plan includes.
 [[durable_objects.bindings]]
 name = "MEMORY"
@@ -37,3 +43,12 @@ class_name = "Shared"
 [[migrations]]
 tag = "shared"
 new_sqlite_classes = ["Shared"]
+
+# How your AI coding sessions are doing.
+[[durable_objects.bindings]]
+name = "AGENTS"
+class_name = "Agents"
+
+[[migrations]]
+tag = "agents"
+new_sqlite_classes = ["Agents"]

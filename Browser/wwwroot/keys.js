@@ -1,5 +1,6 @@
 import { hour } from './clock.js';
 import { shapes } from './player.js';
+import { tools } from './agents.js';
 
 const minute = 60000;
 const words = { running: 'running', success: 'passed', failure: 'failed', cancelled: 'cancelled' };
@@ -11,9 +12,14 @@ const marks = {
   failure: 'M18 18L6 6M12 12L12 12M6 18L18 6',
   cancelled: 'M5 12L5 12M5 12L19 12M19 12L19 12'
 };
+// How a session is doing: the same dots and tick, and an exclamation mark.
+const doing = { working: marks.running, waiting: 'M12 4.5L12 4.5M12 4.5L12 13.5M12 19L12 19', done: marks.success };
+const said = { working: 'working', waiting: 'needs you', done: 'done' };
 
 export const icons = {
-  ...marks,
+  ...marks, ...doing,
+  session: 'M7 7l5 5-5 5M13 17h5',
+  computer: 'M5 5h14a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 19 16H5a1.5 1.5 0 0 1-1.5-1.5v-8A1.5 1.5 0 0 1 5 5zM9 20h6M12 16v4',
   play: shapes.play, pause: shapes.pause,
   plus: 'M12 6v12M6 12h12',
   timer: 'M12 6a7.5 7.5 0 1 0 0 15a7.5 7.5 0 0 0 0-15M12 10v4M10 2.5h4M18 6l1.5 1.5',
@@ -46,14 +52,21 @@ export const layouts = [
       { does: 'focus' }, { does: 'alerts' }, { does: 'link', name: 'GitHub', url: 'https://github.com/' }
     ]
   },
+  { id: 'coding', name: 'AI coding', keys: [...Array.from({ length: 8 }, (_, index) => ({ does: 'agent', place: index + 1 })), { does: 'agents' }] },
   { id: 'links', name: 'Links', keys: [] }
 ];
 
 export const places = ['Newest build', 'Second newest', 'Third newest', 'Fourth newest', 'Fifth newest', 'Sixth newest'];
+export const seats = ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth', 'Ninth'].map(place => `${place} session`);
+
+const ago = since => {
+  const minutes = Math.floor((Date.now() - since) / minute);
+  return minutes < 1 ? 'since just now' : minutes < 60 ? `for ${minutes} min` : `for ${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+};
 
 // Everything a key can do. read() says how it looks right now, and press() is your tap. needs
 // names what has to be kept up to date while you see the key.
-export function kinds({ timer, focus, today, calendar, player, github, open, night, alerts, talk, remind, visit }) {
+export function kinds({ timer, focus, today, calendar, player, github, agents, open, night, alerts, talk, remind, visit, tell }) {
   const board = (what, place, page, icon, label) => ({
     needs: what,
     read: () => {
@@ -185,6 +198,32 @@ export function kinds({ timer, focus, today, calendar, player, github, open, nig
     contributions: {
       group: 'GitHub', name: 'Contributions today',
       ...code('contributions', 'Contributions', 0, () => ({ value: String(github.facts.contributions_today), label: 'Contributions', detail: 'today' }))
+    },
+    agent: {
+      group: 'AI coding', name: 'AI session', needs: 'agents',
+      read: ({ place = 1 }) => {
+        const session = agents.sessions?.[place - 1];
+        // Until a computer has reported, the first keys show what they are for.
+        if (!session) return { icon: 'session', label: agents.linked ? '' : Object.values(tools)[place - 1] ?? '', detail: agents.linked ? 'No session' : 'connect your computer', off: true };
+        const { tool, name, state } = session;
+        return { icon: state, label: `${tools[tool]} · ${name}`, detail: said[state], state, ...state === 'working' && { level: .45 } };
+      },
+      press: ({ place = 1 }) => {
+        const session = agents.sessions?.[place - 1];
+        if (!session) return agents.linked ? undefined : agents.connect();
+        const { tool, name, state, began } = session;
+        if (state === 'done') agents.clear(session);
+        else tell(`${tools[tool]} ${state === 'waiting' ? 'has needed you' : 'has been working'} in ${name} ${ago(began)}`);
+      }
+    },
+    agents: {
+      group: 'AI coding', name: 'Sessions that need you', needs: 'agents',
+      read: () => {
+        if (!agents.linked) return { icon: 'computer', label: 'Connect computer', off: true };
+        const count = state => (agents.sessions ?? []).filter(each => each.state === state).length, waiting = count('waiting');
+        return { value: String(waiting), label: waiting === 1 ? 'Needs you' : 'Need you', detail: `${count('working')} working`, off: !waiting };
+      },
+      press: () => agents.connect()
     },
     link: {
       group: 'Links', name: 'Open a website',

@@ -151,3 +151,29 @@ test('While you focus, reminders and builds wait, but a train does not', () => {
   assert.equal(alerts.current.kind, 'build');
   assert.equal(news.length, 3);
 });
+
+test('A session that needs you is news once, after a few seconds, and again the next time', () => {
+  const { data, news, alerts } = setup();
+  const waiting = since => ({ id: 'a', tool: 'claude', project: 'Glint', state: 'waiting', since, began: since });
+  data.sessions = [waiting(now)];
+  alerts.check(now + 5000);
+  assert.equal(alerts.current, null);
+  alerts.check(now + 9000);
+  assert.deepEqual([alerts.current.title, alerts.current.text], ['Claude needs you', 'Glint']);
+  // Being without an answer for a while doesn't make it news again.
+  alerts.dismiss();
+  data.sessions = null;
+  alerts.check(now + 20000);
+  data.sessions = [waiting(now), { ...waiting(now + 1000), id: 'b', tool: 'codex', project: 'Capshots' }];
+  alerts.check(now + 30000);
+  assert.equal(alerts.current.title, 'Codex needs you');
+  data.sessions = [{ ...waiting(now + 25000), state: 'working' }];
+  alerts.check(now + 31000);
+  assert.equal(alerts.current, null);
+  data.sessions = [waiting(now + 32000)];
+  alerts.check(now + 41000);
+  assert.deepEqual(news, ['Claude needs you', 'Codex needs you', 'Claude needs you']);
+  data.quiet = true;
+  alerts.check(now + 42000);
+  assert.equal(alerts.current, null);
+});

@@ -1,12 +1,14 @@
 // Trades a passcode for a short-lived Gemini Live token, so the API key never
 // reaches the browser. Audio goes straight from the page to Google, not through here.
 // The same passcode opens the calendars, GitHub and YouTube's search, whose links and keys stay here too,
-// what Glint remembers, and the reminders, notes, to-dos and chess your devices share. It also hands
-// your devices the Client ID of your Spotify app, which is not a secret.
+// what Glint remembers, how your AI coding sessions are doing, and the reminders, notes, to-dos and chess
+// your devices share. It also hands your devices the Client ID of your Spotify app, which is not a secret.
 import { heard, learn, recall, told } from './memory.js';
 export { Memory } from './memory.js';
 import { share } from './shared.js';
 export { Shared } from './shared.js';
+import { agents, reportKey } from './agents.js';
+export { Agents } from './agents.js';
 
 const persona = `You are Glint, a small desk companion with an expressive animated face.
 You are warm, curious and a little playful. You are talking out loud, so answer in one to
@@ -226,13 +228,27 @@ export default {
     if (!env.PASSCODE) return reply(503, { error: 'setup' });
 
     const address = request.headers.get('CF-Connecting-IP') ?? 'unknown';
-    if (!(await env.ATTEMPTS.limit({ key: address })).success) return reply(429, { error: 'attempts' });
+    const { pathname } = new URL(request.url);
+    // Your sessions are looked at every few seconds, so they have a limit of their own.
+    const limit = pathname === '/agents' && env.LOOKS || env.ATTEMPTS;
+    if (!(await limit.limit({ key: address })).success) return reply(429, { error: 'attempts' });
 
-    const { passcode, handle, careful, calendar, search, ...ask } = await request.json().catch(() => null) ?? {};
-    if (typeof passcode !== 'string' || !(await same(passcode, env.PASSCODE)))
+    const { passcode, key, handle, careful, calendar, search, ...ask } = await request.json().catch(() => null) ?? {};
+    // The helper on your computer has a key that only lets it report.
+    const helper = pathname === '/agents' && typeof key === 'string' && await same(key, await reportKey(env.PASSCODE));
+    if (!helper && (typeof passcode !== 'string' || !(await same(passcode, env.PASSCODE))))
       return reply(401, { error: 'passcode' });
 
-    const { pathname } = new URL(request.url);
+    if (pathname === '/agents') {
+      if (!env.AGENTS) return reply(404, { error: 'missing' });
+      try {
+        const answer = await agents(env, helper ? { hello: ask.hello, report: ask.report } : { clear: ask.clear });
+        return answer ? reply(200, helper ? { ok: true } : answer) : reply(400, { error: 'report' });
+      } catch (error) {
+        console.error('The sessions failed', error.message);
+        return reply(502, { error: 'agents' });
+      }
+    }
     if (pathname === '/github')
       return env.GITHUB_TOKEN ? github(env.GITHUB_TOKEN.trim(), reply) : reply(404, { error: 'missing' });
     if (pathname === '/videos')

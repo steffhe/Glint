@@ -2,5 +2,5 @@
   "name": "glint-voice",
   "private": true,
   "type": "module",
-  "scripts": { "test": "TZ=Europe/Oslo node --test worker.test.mjs ../Browser/events.test.mjs ../Browser/youtube.test.mjs ../Browser/voice.test.mjs ../Browser/alerts.test.mjs ../Browser/talk.test.mjs ../Browser/notes.test.mjs ../Browser/chess.test.mjs ../Browser/sync.test.mjs ../Browser/keys.test.mjs" }
+  "scripts": { "test": "TZ=Europe/Oslo node --test worker.test.mjs ../Browser/events.test.mjs ../Browser/youtube.test.mjs ../Browser/voice.test.mjs ../Browser/alerts.test.mjs ../Browser/talk.test.mjs ../Browser/notes.test.mjs ../Browser/chess.test.mjs ../Browser/sync.test.mjs ../Browser/keys.test.mjs ../Browser/agents.test.mjs" }
 }

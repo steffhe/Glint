@@ -244,6 +244,23 @@
       </div>
     </form>
   </dialog>
+  <dialog id="connect-agents" aria-labelledby="agents-title">
+    <form method="dialog">
+      <h2 id="agents-title">Your AI coding sessions</h2>
+      <p>A small helper on your computer tells Glint when Claude Code, Codex or Copilot is working, done or needs you. Only the tool, the folder’s name and the state are sent.</p>
+      <ol>
+        <li>On that computer, open a terminal and run this. It needs <a href="https://nodejs.org/" target="_blank" rel="noopener">Node.js</a> 22 or later.
+          <span class="command"><code></code><button type="button" data-copy>Copy</button></span></li>
+        <li>Type Glint’s passcode there.</li>
+        <li>Restart the tools. Codex then asks whether to trust the new hooks. Say yes.</li>
+      </ol>
+      <label>Passcode <input name="passcode" type="password" autocomplete="current-password" required></label>
+      <div class="actions">
+        <button type="submit" value="show" class="primary">Show sessions</button>
+        <button type="submit" value="cancel" formnovalidate>Cancel</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="open-memory" aria-labelledby="memory-title">
     <form method="dialog">
       <h2 id="memory-title">Glint’s memory</h2>
@@ -374,6 +391,7 @@
       <label data-for="link">Web address <input name="url" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="vg.no" required></label>
       <label data-for="focus">Minutes <input name="minutes" type="number" inputmode="numeric" min="1" max="180" step="1" required></label>
       <label data-for="build">Which build? <select name="which"></select></label>
+      <label data-for="agent">Which session? <select name="seat"></select></label>
       <label data-for="playlist">Which playlist? <select name="list"></select></label>
       <div class="actions">
         <button type="submit" value="save" class="primary">Save</button>

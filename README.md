@@ -49,17 +49,38 @@ Glint plays by itself on your device, without a chess service or an account, so 
 
 ### Keys
 
-The keypad has three layouts, and you swipe up or down between them:
+The keypad has four layouts, and you swipe up or down between them:
 
 - **Everyday:** the timer, Focus, night mode, your next train, the weather, your next event, and play, next song and a playlist for [Spotify](#spotify).
 - **Developer:** your three newest builds, pull requests waiting for your review, your own pull requests, today's contributions, Focus, alerts and a link to GitHub. It uses [your GitHub](#your-github).
+- **AI coding:** one key for each [Claude Code, Codex and Copilot session](#ai-coding-sessions), and one that counts those that need you.
 - **Links:** websites. The shortcuts you had before the keypad are here.
 
 Hold a key, or right-click it, to choose something else for it or to remove it. Tap an empty one to fill it. A build key can follow the newest builds or always the same repository. Your keys are saved in your browser. A key that needs a station, a calendar or GitHub helps you connect it when you tap it.
 
-**Focus** starts the timer, 25 minutes unless you change the key, and turns on night mode. Reminders and failed builds wait until it is over, but meetings and the departure you asked for still come through. Tap the key again to end it early. Your own timer length comes back afterwards.
+**Focus** starts the timer, 25 minutes unless you change the key, and turns on night mode. Reminders, failed builds and AI sessions wait until it is over, but meetings and the departure you asked for still come through. Tap the key again to end it early. Your own timer length comes back afterwards.
 
 What the keys show is only kept up to date while you look at them. `keys.js` lists the layouts and everything a key can do, `keypad.js` draws them and `focus.js` keeps track of Focus.
+
+### AI coding sessions
+
+The **AI coding** layout shows your sessions with [Claude Code](https://code.claude.com/docs/en/hooks), [Codex](https://learn.chatgpt.com/docs/hooks) and [Copilot](https://docs.github.com/en/copilot/reference/hooks-reference). The dots mean that one is working, the tick that it is done, and a key that turns yellow with an exclamation mark needs you. When that lasts more than a few seconds, [Glint tells you](#glint-speaks-up). Tap a key to see how long it has been going on, or a finished one to put it away.
+
+A small helper on your computer reports the sessions to the Worker you set up for [Talk](#real-conversation). It works on Windows, Mac and Linux and needs Node.js 22 or later:
+
+1. In Glint, open the **AI coding** layout, press any key and copy the command. Run it in a terminal on the computer where you code, and type Glint's passcode there. Do the same on every computer you use.
+2. Restart the tools. Codex then asks whether to trust the new hooks.
+
+The helper adds itself to the hooks of the tools it finds, in `~/.claude/settings.json`, `~/.codex/hooks.json` and `~/.copilot/hooks/glint.json`, and keeps a copy of a file it changes. Run it again after installing another one of the tools. `node ~/.glint/helper.mjs remove` takes everything away. Only the tool, the name of the project's folder and the state are sent, never what you or the tools write. The passcode is not saved on the computer, only a key made from it that can report but not read anything.
+
+Some things to know:
+
+- A session shows up from your first message in it, and stays until you close it. One that is closed the hard way is forgotten after 3 hours if it was working, and otherwise after 12.
+- After you approve a command, the key says **needs you** until that command has finished, because the tools don't tell when you answered.
+- Copilot has no event for a turn you interrupt, so its key keeps working until your next message.
+- The helper is made for the terminal versions. The editors share these hook files, but may leave out some of the events. Sessions in the cloud don't show up.
+
+`glint-helper.mjs` holds the address of the Worker, `agents.js` asks it and `Server/agents.js` keeps the states.
 
 ### Your devices
 
@@ -78,10 +99,11 @@ Glint also tells you things by itself while the page is open:
 
 - **Meetings:** ten minutes before an event in [your calendars](#your-calendars), Glint opens its eyes wide. Whole days don't count.
 - **Builds:** Glint looks sad when one of [your builds](#your-github) fails. Builds that had failed before it first looked don't count.
+- **AI sessions:** when [Claude, Codex or Copilot](#ai-coding-sessions) has needed you for a few seconds. In night mode this waits until morning.
 - **When to leave:** tap a train or another departure and say how many minutes you need to get there. Glint tells you five minutes before you have to go, and again when it is time. It follows delays and tells you if the departure is cancelled. It keeps track of one departure at a time.
 - **Reminders:** at the time you chose, and until you tap the alert. If the page was closed then, Glint tells you when you open it. The list keeps the reminder until you tick it off, with a button to hear it again in ten minutes.
 
-The star brings a line at the top that says what it is about. Tap it to open that view and put the alert away. Meetings and departures also ring one soft bell, reminders ring two, and they wake Glint from night mode, while a failed build waits quietly until morning. If you are talking, writing or using a view, Glint shows only the line. The bell button at the top, or the B key, turns all of this on and off.
+The star brings a line at the top that says what it is about. Tap it to open that view and put the alert away. Meetings, departures and AI sessions also ring one soft bell and reminders ring two. Meetings, departures and reminders wake Glint from night mode, while a failed build waits quietly until morning. If you are talking, writing or using a view, Glint shows only the line. The bell button at the top, or the B key, turns all of this on and off.
 
 Glint can't tell you anything when the page is closed, and a phone may stop it when the screen is off. After a reload, the browser may keep the bell silent until you touch the page.
 

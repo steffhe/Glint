@@ -6,7 +6,7 @@ import { Timer } from './timer.js';
 import { Today } from './today.js';
 import { Player } from './player.js';
 import { Keypad } from './keypad.js';
-import { kinds } from './keys.js';
+import { kinds, layouts } from './keys.js';
 import { Focus } from './focus.js';
 import { GitHub } from './github.js';
 import { YouTube } from './youtube.js';
@@ -16,6 +16,7 @@ import { Game } from './game.js';
 import { sound } from './sound.js';
 import { voice } from './voice.js';
 import { Alerts } from './alerts.js';
+import { Agents, tools } from './agents.js';
 import { Star } from './star.js';
 import { Sync } from './sync.js';
 import { livelier } from './chess.js';
@@ -27,7 +28,7 @@ const touch = $('touch');
 const exit = $('exit');
 const loading = $('loading');
 const preference = matchMedia('(prefers-reduced-motion: reduce)');
-let reduced = preference.matches, bare = false, api, frame, last, exitTimer, pager, clock, nightClock, calendar, timer, today, player, github, youtube, memory, notes, game, keypad, focus, actions, alerts, star, sync;
+let reduced = preference.matches, bare = false, api, frame, last, exitTimer, pager, clock, nightClock, calendar, timer, today, player, github, youtube, memory, notes, game, keypad, focus, actions, alerts, star, sync, agents;
 
 function options() {
   api.Options(reduced);
@@ -735,6 +736,17 @@ function checkBuilds() {
   celebrate();
 }
 
+// So is a session that finishes something that took a while.
+function checkSessions(before, now) {
+  const done = before && now.find(({ id, state }) => state === 'done' && before.some(old => old.id === id && old.state === 'working' && Date.now() - old.began > 60000));
+  if (!done || !alertsOn() || night || focus.on || document.hidden || youtube.playing) return;
+  if (!talk?.voice) {
+    say(`${tools[done.tool]} is done · ${done.name}`);
+    noted = true;
+  }
+  celebrate();
+}
+
 // A new alert. Returns false when Glint has to try again later.
 let rung;
 function alertUp(alert) {
@@ -794,7 +806,7 @@ function showAlerts(on) {
   localStorage.setItem('glint-alerts', on ? 'on' : 'off');
   $('bell').setAttribute('aria-pressed', String(on));
   $('bell').title = `${on ? 'Glint speaks up by itself' : 'Glint stays quiet'} (B)`;
-  calendar.watched = github.watched = on;
+  calendar.watched = github.watched = agents.watched = on;
   if (!on) alerts.current = null;
   checkAlerts();
 }
@@ -807,6 +819,7 @@ function openNotice() {
     calendar.today();
     open('clock', 3);
   } else if (kind === 'build') open('github', 1);
+  else if (kind === 'agent') open('shortcuts', layouts.findIndex(({ id }) => id === 'coding'));
   else if (kind === 'reminder') open('notes', 0);
   else {
     open('today', trains ? 0 : 2);
@@ -880,6 +893,7 @@ function connect() {
     })
   });
   focus = new Focus(timer);
+  agents = new Agents($('connect-agents'), { server: voiceServer, onNote: note, onChange: checkSessions });
   let glance;
   game = new Game($('chess'), {
     newDialog: $('new-game'), crownDialog: $('crown'), shown: () => pager?.page === table, onFeel: play,
@@ -947,26 +961,33 @@ function connect() {
     onNeeds: needs => {
       today.glanced = needs;
       github.glanced = needs.has('github');
+      agents.glanced = needs.has('agents');
       calendar.wanted = needs.has('events') || pager.page === todayPage;
       player.glanced = needs.has('music');
       today.look();
       github.look();
+      agents.look();
       player.tick();
     },
     kinds: kinds({
-      timer, focus, today, calendar, github, open, player, night: nightOn, talk: voiceServer && toggleTalk, remind: () => notes.ask(),
-      alerts: { on: alertsOn, toggle: () => $('bell').click() }, visit: url => window.open(url, '_blank', 'noopener')
+      timer, focus, today, calendar, github, agents, open, player, night: nightOn, talk: voiceServer && toggleTalk, remind: () => notes.ask(),
+      alerts: { on: alertsOn, toggle: () => $('bell').click() }, visit: url => window.open(url, '_blank', 'noopener'),
+      tell: message => { say(message); noted = true; }
     })
   });
   alerts = new Alerts({
     onChange: showNotice, onNew: alertUp,
-    read: now => ({ events: upcoming(now), going: today.going, reminders: notes.due(now), builds: github.data?.builds ?? null, quiet: focus.on })
+    read: now => ({
+      events: upcoming(now), going: today.going, reminders: notes.due(now), builds: github.data?.builds ?? null,
+      // Sessions can wait until morning too.
+      sessions: night ? null : agents.sessions, quiet: focus.on
+    })
   });
   notice.onclick = openNotice;
   $('bell').onclick = () => {
     showAlerts(!alertsOn());
     if (alertsOn()) timer.prepare();
-    say(alertsOn() ? 'Glint tells you about reminders, meetings, builds and when to leave' : 'Glint stays quiet');
+    say(alertsOn() ? 'Glint tells you about reminders, meetings, builds, AI sessions and when to leave' : 'Glint stays quiet');
     noted = true;
   };
   for (const kind of ['pointerdown', 'keydown']) document.addEventListener(kind, () => touched = performance.now(), true);
@@ -979,6 +1000,7 @@ function connect() {
     }
   });
   sync.start();
+  agents.start();
   showAlerts(localStorage.getItem('glint-alerts') !== 'off');
   setInterval(checkAlerts, 1000);
   actions = voice({ go: open, timer, calendar, today, youtube, github, memory, notes, game });
