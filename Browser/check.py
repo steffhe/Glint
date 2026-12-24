@@ -13,7 +13,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 from playwright.sync_api import sync_playwright, expect, TimeoutError as Late
 
-base = os.getenv("GLINT_URL", "http://127.0.0.1:8028/Glint/")
+base = os.getenv("GLINT_URL", "http://127.0.0.1:8028/glint/")
 Path("screens").mkdir(exist_ok=True)
 
 # Chrome loops this file as its microphone: two seconds of quiet, then two of a voice-like buzz.
@@ -44,7 +44,7 @@ class FakeGemini:
 
     def serve(self, page):
         """Another page served by this one is another device of yours."""
-        page.route(re.compile(r"/Glint/(\?.*)?$"), self.page)
+        page.route(re.compile(r"/glint/(\?.*)?$"), self.page)
         page.route("https://voice.test/", self.token)
         page.route("https://voice.test/events", self.events)
         page.route("https://voice.test/github", self.github)
@@ -667,7 +667,7 @@ def coding(page, name, press, gemini):
     fits(page, "AI coding keys")
     press(key(9))
     dialog = page.locator("#connect-agents")
-    expect(dialog.locator("code").first).to_contain_text("/Glint/glint-helper.mjs')")
+    expect(dialog.locator("code").first).to_contain_text("/glint/glint-helper.mjs')")
     expect(dialog.locator("[name=passcode]")).to_have_value("sparkle")
     page.wait_for_timeout(800)
     page.screenshot(path=f"screens/{name}-agents-setup.png")

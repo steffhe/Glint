@@ -24,9 +24,9 @@ jobs:
       - run: dotnet publish Browser/Glint.Browser.csproj -c Release
       - name: Lay the site out as GitHub Pages does
         run: |
-          mkdir -p site/Glint
-          cp -R Browser/bin/Release/net10.0-browser/publish/wwwroot/. site/Glint/
-          test -s site/Glint/index.html
+          mkdir -p site/glint
+          cp -R Browser/bin/Release/net10.0-browser/publish/wwwroot/. site/glint/
+          test -s site/glint/index.html
       - uses: actions/upload-artifact@v6
         with:
           name: site
@@ -35,7 +35,7 @@ jobs:
       - uses: actions/upload-pages-artifact@v4
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:
-          path: site/Glint
+          path: site/glint
 
   # The same check for each layout, side by side.
   browser:
