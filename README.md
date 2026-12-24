@@ -1,10 +1,21 @@
-# Glint
+<h1 align="center"><img src="docs/logo.svg" alt="Glint" width="300"></h1>
 
-An expressive AI desk companion inspired by the drones in [Capshots](https://github.com/steffhe/Capshots).
+<p align="center">
+  A small AI desk companion with an expressive face.<br>
+  <b><a href="https://steffhe.github.io/glint/">Open Glint in your browser</a></b> on desktop or mobile. No installation or sign-in is needed.
+</p>
 
-**[Open Glint in your browser](https://steffhe.github.io/Glint/)** on desktop or mobile. No installation or sign-in is needed.
+<p align="center"><img src="docs/screens.png" alt="Glint laughing, its clock, the AI coding keys and a game of chess" width="840"></p>
 
-Glint animates a face and can react to your voice in the browser. With the optional voice server below, you can also hold a real conversation with it. Without that server, thinking and speaking are visual simulations and nothing leaves your device.
+Glint is inspired by the drones in [Capshots](https://github.com/steffhe/Capshots). It can:
+
+- **Talk with you** in English and Norwegian, with a [real voice](#real-conversation) and a [memory](#memory)
+- **Keep an eye on your day:** [calendars](#your-calendars), weather, trains, [reminders and notes](#widgets), and a [morning brief](#morning-brief)
+- **Help you code:** your [builds and pull requests](#your-github), and your [Claude, Codex and Copilot sessions](#ai-coding-sessions)
+- **[Speak up](#glint-speaks-up)** when a meeting starts soon, it is time to leave, a build fails or a coding session needs you
+- **Keep you company** with [Spotify](#spotify), [YouTube](#youtube-search), a [keypad](#keys) and a game of [chess](#chess)
+
+The face, clock, timer, keypad, chess, reminders, notes, weather and departures work right away. Talking, calendars, GitHub, coding sessions and sharing between devices need [a small Cloudflare Worker of your own](#real-conversation), which is free. Without it, thinking and speaking are only shown on the face. What leaves your device is described under each feature.
 
 ## Browser controls
 
@@ -19,7 +30,7 @@ One yellow star keeps Glint company, and it always has something to do:
 - It stands on the dot of the open page and hops along when you swipe. Tap it for the faces and the switches, and tap it again, tap anywhere else or press Escape to put them away.
 - It brings [alerts](#glint-speaks-up): it flies up and the alert stretches out of it. Glint watches it on its way.
 - It turns and changes shape while you wait for a search, a view or an answer.
-- It bursts into small stars when a timer ends, when you tick off a to-do and when a build passes.
+- It bursts into small stars when a timer ends, when you tick off a to-do, and when a build passes or a long coding session is done.
 - In night mode it hangs above the sleeping face and blinks slowly.
 
 With the motion off, it simply stands where it belongs.
@@ -112,7 +123,7 @@ Glint can't tell you anything when the page is closed, and a phone may stop it w
 The music widget shows what your Spotify account is playing and can play, pause, skip, change the volume, shuffle and repeat on whichever device is playing. Tap one of your first 20 playlists to shuffle it, or type in the search bar and tap a song to play it, followed by the rest of its album. Some devices don't let Spotify change their volume. Glint makes no Spotify sound itself. You need Spotify Premium and your own free app in Spotify's dashboard:
 
 1. Swipe to **Music** and press **Connect Spotify**. It shows the steps and the Redirect URI to copy.
-2. Create an app in [Spotify's dashboard](https://developer.spotify.com/dashboard) with **Web API** and that Redirect URI, which is `https://steffhe.github.io/Glint/` on the public site.
+2. Create an app in [Spotify's dashboard](https://developer.spotify.com/dashboard) with **Web API** and that Redirect URI, which is `https://steffhe.github.io/glint/` on the public site. It must match to the letter, also in small and capital letters.
 3. Paste the app's Client ID into Glint and approve the login.
 
 To skip the pasting on your other devices, let the Worker you set up for [Talk](#real-conversation) keep the Client ID. In its **Settings**, under **Variables and Secrets**, add it as `SPOTIFY_CLIENT_ID`. Glint then finds it on every device where you have entered the passcode, and you only approve the login there. The Client ID is not a secret, but choose the type **Secret** anyway, because Cloudflare deletes other variables when the Worker is deployed again. Without a Worker, you can put the ID in the `glint-spotify` tag in `index.html` instead. Glint never needs the app's Client Secret.
@@ -142,7 +153,7 @@ The Worker you set up for [Talk](#real-conversation) can also keep a read-only G
 
 1. Create a [fine-grained token](https://github.com/settings/personal-access-tokens/new) for all your repositories or the ones you want. Under the repository permissions, add **Actions** and **Pull requests**, both read-only.
 2. In the Worker's **Settings**, under **Variables and Secrets**, add it as a secret named `GITHUB_TOKEN`.
-3. In Glint, swipe right twice from the face and press **Connect GitHub**.
+3. In Glint, open the **GitHub** page and press **Connect GitHub**.
 
 A build is the newest commit with GitHub Actions runs in each of the six repositories you pushed to last. Requests for your review come before your own pull requests. A fine-grained token covers one account or organization, and a company may have to approve it. Glint asks every two minutes while the page is visible, or every minute while something builds. With [alerts](#glint-speaks-up) off, it asks only while you look at the GitHub view. The Worker stores nothing and can't change anything on GitHub with this token.
 
@@ -161,7 +172,7 @@ The text is set in [Barlow](https://github.com/jpt/barlow) (SIL Open Font Licens
 
 To add a widget, put a `section` in `#widgets` and a dot in `#pages` in `index.html`, then add it to the list of pages in `main.js`. `pager.js` handles the swiping. `star.js` moves the star and `main.js` decides where it is needed, while `liquid.js` lets lists and dialogs grow out of what you tapped. The desktop app has no widgets yet.
 
-The browser project shares the desktop renderer, expressions and behavior. GitHub Actions tests the published site on a desktop and two phone layouts before deploying pushes to `main`. Pull requests only run the checks. Pages uses GitHub Actions as its source.
+The browser project shares the desktop renderer, expressions and behavior. GitHub Actions tests the published site on a desktop and two phone layouts, side by side, before deploying pushes to `main`. Pull requests only run the checks. Pages uses GitHub Actions as its source.
 
 To test the WebAssembly build locally with the .NET 10 SDK and Python 3, run
 
@@ -264,7 +275,7 @@ dotnet build -c Release
 dotnet run --no-build -c Release -- --self-test
 ```
 
-Next, try the interface on a Raspberry Pi touchscreen. Keep provider keys outside source control.
+Keep provider keys outside source control.
 
 ## Preview motion
 
