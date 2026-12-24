@@ -42,10 +42,10 @@ export class Player {
   files = { shuffle: false, repeat: 'off', order: [] };
 
   // onStart runs before any music, so nothing else makes a sound over it.
-  constructor(root, dialog, stage, { app, onStart, onNote }) {
+  constructor(root, dialog, stage, { app, server, onStart, onNote }) {
     const find = name => root.querySelector(`[data-player=${name}]`);
     Object.assign(this, {
-      root, dialog, onStart, onNote, form: dialog.querySelector('form'), spotify: new Spotify(app),
+      root, dialog, onStart, onNote, form: dialog.querySelector('form'), spotify: new Spotify(app, server),
       title: find('title'), link: find('link'), seek: find('seek'), time: find('time'),
       toggle: find('toggle'), nextKey: find('next'), backKey: find('back'),
       device: find('device'), volume: find('volume'), shuffleKey: find('shuffle'), repeatKey: find('repeat'),
@@ -123,17 +123,27 @@ export class Player {
     }
   }
 
-  setup() {
-    const { connected, app, preset, address } = this.spotify;
-    this.dialog.querySelector('[data-setup]').hidden = connected || Boolean(preset);
+  async setup() {
+    const { connected, app, preset, address, canFetch } = this.spotify;
+    const steps = this.dialog.querySelector('[data-setup]'), connect = this.form.querySelector('[value=connect]');
+    steps.hidden = connected || Boolean(preset) || canFetch;
     this.dialog.querySelector('[data-address]').textContent = address;
     this.dialog.querySelector('[data-copy]').textContent = 'Copy';
     const id = this.form.elements.app;
     id.value = app;
-    id.disabled = connected || Boolean(preset);
-    this.form.querySelector('[value=connect]').textContent = connected ? 'Use Spotify' : 'Connect Spotify';
+    id.disabled = steps.hidden;
+    connect.disabled = canFetch;
+    connect.textContent = connected ? 'Use Spotify' : 'Connect Spotify';
     this.form.querySelector('[value=disconnect]').hidden = !connected;
     this.dialog.showModal();
+    if (!canFetch) return;
+    // Cloudflare may know the Client ID. Only if it doesn't do you need the steps.
+    const asked = this.asked = {}, found = await this.spotify.fetchApp();
+    if (asked !== this.asked) return;  // The dialog was opened again.
+    if (found) id.value = found;
+    steps.hidden = Boolean(found);
+    id.disabled = steps.hidden;
+    connect.disabled = false;
   }
 
   choose(e, files) {

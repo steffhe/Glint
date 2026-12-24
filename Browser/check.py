@@ -37,6 +37,7 @@ class FakeGemini:
         self.searches = []
         self.linked, self.meeting, self.failed, self.passed = False, None, False, False
         self.shared, self.version = {}, 0
+        self.spotify = None
         self.serve(page)
         page.route_web_socket(lambda url: url.startswith("wss://generativelanguage.googleapis.com/"), self.connect)
 
@@ -49,6 +50,7 @@ class FakeGemini:
         page.route("https://voice.test/videos", self.videos)
         page.route("https://voice.test/memory", self.memory)
         page.route("https://voice.test/shared", self.share)
+        page.route("https://voice.test/spotify", self.client)
 
     def page(self, route):
         response = route.fetch()
@@ -136,6 +138,15 @@ class FakeGemini:
             else:
                 self.shared[change["id"]] = {**change, "rev": self.version}
         route.fulfill(headers=cors, json=dict(store="test", version=self.version, items=list(self.shared.values())))
+
+    def client(self, route):
+        cors = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Content-Type"}
+        if route.request.method == "OPTIONS":
+            return route.fulfill(status=204, headers=cors)
+        assert json.loads(route.request.post_data)["passcode"] == "sparkle"
+        if not self.spotify:
+            return route.fulfill(status=404, headers=cors, json=dict(error="missing"))
+        route.fulfill(headers=cors, json=dict(app=self.spotify))
 
     def videos(self, route):
         cors = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Content-Type"}
@@ -293,17 +304,8 @@ class FakeSpotify:
         route.fulfill(status=204, headers=self.cors)
 
 
-def spotify(page, name, press):
-    fake = FakeSpotify(page)
-    title, toggle, hint = (page.locator(at) for at in ("[data-player=title]", "[data-player=toggle]", "#hint"))
-    press('#pages [aria-label="Music"]')
-    press("[data-player=change]")
-    expect(page.locator("[data-address]")).to_have_text(base)
-    page.screenshot(path=f"screens/{name}-spotify-setup.png")
-    page.locator("#music [name=app]").fill("nonsense")
-    press("#music [value=connect]")
-    expect(page.locator("#music")).to_be_visible()
-    page.locator("#music [name=app]").fill(fake.app)
+def log_in(page, name, press, fake):
+    fake.asked = None
     try:
         press("#music [value=connect]")
     except Late:
@@ -311,6 +313,22 @@ def spotify(page, name, press):
         print(name, "tap on Connect Spotify never reported back, login opened:", bool(fake.asked), "at", page.url)
         if not fake.asked:
             raise
+
+
+def spotify(page, name, press, gemini):
+    fake = FakeSpotify(page)
+    title, toggle, hint = (page.locator(at) for at in ("[data-player=title]", "[data-player=toggle]", "#hint"))
+    press('#pages [aria-label="Music"]')
+    press("[data-player=change]")
+    expect(page.locator("[data-address]")).to_have_text(base)
+    expect(page.locator("#music [data-setup]")).to_be_visible()  # Cloudflare has no Client ID yet.
+    page.wait_for_timeout(900)
+    page.screenshot(path=f"screens/{name}-spotify-setup.png")
+    page.locator("#music [name=app]").fill("nonsense")
+    press("#music [value=connect]")
+    expect(page.locator("#music")).to_be_visible()
+    page.locator("#music [name=app]").fill(fake.app)
+    log_in(page, name, press, fake)
     expect(title).to_have_text("Spotify song 1", timeout=60000)
     assert page.url == base, page.url
     expect(page.locator('#pages [aria-label="Music"]')).to_have_attribute("aria-current", "true")
@@ -430,6 +448,20 @@ def spotify(page, name, press):
     expect(page.locator("[data-player=connect]")).to_be_visible()
     page.wait_for_timeout(700)
     page.screenshot(path=f"screens/{name}-music-start.png")
+
+    # A device that never had the Client ID gets it from Cloudflare, and only the login is left.
+    fake.fail, gemini.spotify = None, fake.app
+    page.evaluate("localStorage.removeItem('glint-spotify-app')")
+    press("[data-player=connect]")
+    expect(page.locator("#music [value=connect]")).to_be_enabled()
+    expect(page.locator("#music [data-setup]")).to_be_hidden()
+    page.wait_for_timeout(900)
+    page.screenshot(path=f"screens/{name}-spotify-found.png")
+    log_in(page, name, press, fake)
+    expect(title).to_have_text(re.compile("Spotify song"), timeout=60000)
+    press("[data-player=change]")
+    press("#music [value=disconnect]")
+    expect(page.locator("[data-player=connect]")).to_be_visible()
 
 
 def swipe(page, direction, touch, vertical=False):
@@ -1820,7 +1852,7 @@ with sync_playwright() as pw:
             expect(page.locator("#status")).to_be_hidden()
             press("#exit")
             expect(page.locator("#status")).to_be_visible()
-            spotify(page, name, press)
+            spotify(page, name, press, gemini)
             by_voice(page, name, press, gemini)
             in_writing(page, name, press, gemini)
             by_itself(page, name, press, gemini)

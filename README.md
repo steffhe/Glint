@@ -93,7 +93,9 @@ The music widget shows what your Spotify account is playing and can play, pause,
 2. Create an app in [Spotify's dashboard](https://developer.spotify.com/dashboard) with **Web API** and that Redirect URI, which is `https://steffhe.github.io/Glint/` on the public site.
 3. Paste the app's Client ID into Glint and approve the login.
 
-The Client ID is not a secret. Put it in the `glint-spotify` tag in `index.html` to skip step 3's pasting on every device. The app is limited to you and up to five people you add in the dashboard. Spotify asks you to log in again after 180 days.
+To skip the pasting on your other devices, let the Worker you set up for [Talk](#real-conversation) keep the Client ID. In its **Settings**, under **Variables and Secrets**, add it as `SPOTIFY_CLIENT_ID`. Glint then finds it on every device where you have entered the passcode, and you only approve the login there. The Client ID is not a secret, but choose the type **Secret** anyway, because Cloudflare deletes other variables when the Worker is deployed again. Without a Worker, you can put the ID in the `glint-spotify` tag in `index.html` instead. Glint never needs the app's Client Secret.
+
+The app is limited to you and up to five people you add in the dashboard. Spotify asks you to log in again after 180 days.
 
 Your login is stored only in your browser and is sent only to Spotify. Glint asks what is playing only while the widget is in view, looks for new playlists at most every ten minutes, and asks once before **Talk** so it can pause the music. To disconnect, tap the song title and press **Disconnect Spotify**, which deletes the login. [Spotify's policy](https://developer.spotify.com/policy) doesn't allow voice control or AI assistants to control it, so **Talk** has no access to the music beyond pausing it.
 

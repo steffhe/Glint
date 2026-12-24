@@ -935,7 +935,7 @@ function connect() {
     }
   });
   player = new Player($('player'), $('music'), $('stage'), {
-    app: document.querySelector('meta[name=glint-spotify]').content,
+    app: document.querySelector('meta[name=glint-spotify]').content, server: voiceServer,
     // Music and Glint's voice must not play at the same time.
     onStart: silence,
     onNote: note

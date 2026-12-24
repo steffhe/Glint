@@ -19,13 +19,31 @@ export class Spotify {
   address = location.origin + location.pathname.replace(/index\.html$/, '');
   blocked = 0;
 
-  constructor(app) { this.preset = app; }
+  constructor(app, server) { Object.assign(this, { preset: app, server }); }
 
   get app() { return this.preset || read(keys.app) || ''; }
   get connected() { return Boolean(read(keys.session)); }
   // A login from before playlists were added doesn't include them.
   get canList() { return Boolean(read(keys.session)?.scope?.includes('playlist-read-private')); }
   disconnect() { localStorage.removeItem(keys.session); }
+
+  // Whether the voice server may know the Client ID, so that you needn't paste it on this device.
+  get canFetch() { return Boolean(!this.connected && !this.preset && this.server && localStorage.getItem('glint-passcode')); }
+
+  // The Client ID kept in Cloudflare, or nothing. Then you can still paste it.
+  async fetchApp() {
+    const passcode = localStorage.getItem('glint-passcode');
+    try {
+      const response = await fetch(new URL('spotify', this.server), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ passcode }),
+        signal: AbortSignal.timeout(5000)
+      });
+      if (response.ok) return (await response.json()).app;
+      if (response.status === 401) localStorage.removeItem('glint-passcode');
+    } catch (error) {
+      console.warn('Spotify Client ID', error);
+    }
+  }
 
   async connect(app) {
     if (!this.preset) write(keys.app, app);
