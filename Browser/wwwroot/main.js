@@ -762,7 +762,7 @@ function alertUp(alert) {
   const { kind } = alert, name = alert.keys.join();
   const sad = kind === 'build' || kind === 'cancelled';
   // This device shows a notification instead.
-  if (kind === 'reminder' && document.hidden && push.on) return false;
+  if (document.hidden && push.tells(kind)) return false;
   // A failed build can wait until morning, and it makes no sound.
   if (kind === 'build' && night) return false;
   if (kind !== 'build' && rung !== name) {
@@ -792,6 +792,7 @@ function alertUp(alert) {
 
 function checkAlerts() {
   focus.check();
+  push.follow(today.going);
   checkBuilds();
   // You may have ticked it off on another device already.
   if (alertsOn() && sync.settled) alerts.check();
@@ -831,8 +832,13 @@ function showAlerts(on) {
 
 // Opens what the alert is about.
 function openNotice() {
-  const { kind } = alerts.current, trains = today.going?.trains;
+  const { kind } = alerts.current;
   alerts.dismiss();
+  openAbout(kind);
+}
+
+function openAbout(kind) {
+  const trains = today.going?.trains;
   if (kind === 'meeting') {
     calendar.today();
     open('clock', 3);
@@ -841,7 +847,7 @@ function openNotice() {
   else if (kind === 'reminder') open('notes', 0);
   else {
     open('today', trains ? 0 : 2);
-    if (kind !== 'soon') today.go(null);
+    if (['leave', 'cancelled'].includes(kind)) today.go(null);
   }
 }
 
@@ -1023,6 +1029,18 @@ function connect() {
   agents.start();
   showAlerts(localStorage.getItem('glint-alerts') !== 'off');
   push.start();
+  // You tapped a notification, which either opened this page or found it open.
+  const about = new URLSearchParams(location.search).get('about');
+  if (about) {
+    history.replaceState(null, '', location.pathname);
+    openAbout(about);
+  }
+  navigator.serviceWorker?.addEventListener('message', ({ data }) => {
+    if (!data?.about) return;
+    if (bare) faceOnly(false);
+    nightOff();
+    openAbout(data.about);
+  });
   setInterval(checkAlerts, 1000);
   actions = voice({ go: open, timer, calendar, today, youtube, github, memory, notes, game });
   if (new URLSearchParams(location.search).has('state')) pager.go(music);

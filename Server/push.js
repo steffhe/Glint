@@ -1,9 +1,8 @@
-// Reminders that reach your devices when Glint is closed. Each message is encrypted so that only the
+// How a notification reaches a device when Glint is closed. Each message is encrypted so that only the
 // device can read it, not the push service that carries it (RFC 8291), and signed with a key that
-// Shared makes the first time (RFC 8292). Browser/wwwroot/push.js and sw.js are the other half.
+// Notifier makes the first time (RFC 8292). notify.js decides what to send, and when.
 const minute = 60e3, day = 24 * 60 * minute, week = 7 * day;
-const late = 60 * minute;  // One that couldn't be sent for this long is dropped. Glint shows it when you open it.
-export const mostDevices = 10;
+const late = 60 * minute;  // One that is older than this isn't sent. Glint shows it when you open it.
 
 const utf8 = text => new TextEncoder().encode(text);
 const join = (...parts) => new Uint8Array(parts.flatMap(part => [...part]));
@@ -11,7 +10,7 @@ const encode = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).repl
 const decode = text => Uint8Array.from(atob(text.replaceAll('-', '+').replaceAll('_', '/')), letter => letter.charCodeAt(0));
 
 // What a browser gives when you allow notifications. Anything else is refused.
-export function device({ subscription, timeZone }) {
+export function address({ subscription, timeZone }) {
   try {
     const { endpoint, keys: { p256dh, auth } } = subscription;
     new Intl.DateTimeFormat('en', { timeZone });
@@ -97,13 +96,13 @@ async function sealed(text, { p256dh, auth }) {
 }
 
 // Answers 'sent', 'gone' when the device no longer wants any, 'refused', or 'later' when it is worth another try.
-export async function send(to, message, keys, contact) {
+export async function send(to, message, seconds, keys, contact) {
   try {
     const response = await fetch(to.endpoint, {
       method: 'POST', body: await sealed(JSON.stringify(message), to), signal: AbortSignal.timeout(10e3),
       headers: {
         Authorization: await signature(keys, to.endpoint, contact), 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream',
-        TTL: String(day / 1000), Urgency: 'high'  // Also while the phone sleeps.
+        TTL: String(seconds), Urgency: 'high'  // Also while the phone sleeps.
       }
     });
     await response.body?.cancel();

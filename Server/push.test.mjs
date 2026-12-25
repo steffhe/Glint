@@ -2,8 +2,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createDecipheriv, createECDH, hkdfSync, randomBytes, webcrypto } from 'node:crypto';
-import worker, { Shared } from './worker.js';
+import worker, { Agents, Shared } from './worker.js';
 import { following, rings } from './push.js';
+import { reportKey } from './agents.js';
 import * as page from '../Browser/wwwroot/notes.js';
 
 const site = 'https://steffhe.github.io', minute = 60e3, oslo = 'Europe/Oslo';
@@ -33,26 +34,35 @@ function phone(name = 'phone') {
 // The real voice server, with a clock, an alarm and a push service that the test controls.
 async function server(t, start) {
   t.mock.timers.enable({ apis: ['Date'], now: at(start) });
-  const kept = new Map(), sent = [], cloud = { sent, alarm: null, answer: () => 201 };
-  const env = { ALLOWED_ORIGINS: site, PASSCODE: 'sparkle', ATTEMPTS: { limit: async () => ({ success: true }) } };
+  const kept = new Map(), sent = [], cloud = { sent, alarm: null, answer: () => 201, world: url => { throw new Error(`Nobody should ask ${url}`); } };
+  const env = cloud.env = { ALLOWED_ORIGINS: site, PASSCODE: 'sparkle', ATTEMPTS: { limit: async () => ({ success: true }) } };
+  const desk = new Map(), sessions = new Agents({ storage: { get: async key => structuredClone(desk.get(key)), put: async (key, value) => void desk.set(key, structuredClone(value)) } });
+  env.AGENTS = { idFromName: name => name, get: () => ({ fetch: (url, options) => sessions.fetch(new Request(url, options)) }) };
   const shared = new Shared({ storage: {
     get: async key => structuredClone(kept.get(key)), put: async (key, value) => void kept.set(key, structuredClone(value)),
     setAlarm: async time => void (cloud.alarm = time), deleteAlarm: async () => void (cloud.alarm = null)
   } }, env);
   env.SHARED = { idFromName: name => name, get: () => ({ fetch: (url, options) => shared.fetch(new Request(url, options)) }) };
   t.mock.method(globalThis, 'fetch', async (url, options) => {
-    sent.push({ url, ...options });
+    // Calendars, GitHub and Entur.
+    const other = !String(url).startsWith('https://push.example/');
+    if (other) return cloud.world(String(url), options);
+    sent.push({ url, at: new Date().toTimeString().slice(0, 5), ...options });
     return new Response(null, { status: await cloud.answer(url) });
   });
   t.mock.method(console, 'error', () => {});
   const ask = async (path, body) => {
-    const response = await worker.fetch(new Request(`https://voice.example/${path}`, { method: 'POST', headers: { Origin: site }, body: JSON.stringify({ passcode: 'sparkle', ...body }) }), env);
+    const waits = [];
+    const response = await worker.fetch(new Request(`https://voice.example/${path}`, { method: 'POST', headers: { Origin: site }, body: JSON.stringify({ passcode: 'sparkle', ...body }) }), env, { waitUntil: work => waits.push(work) });
+    await Promise.all(waits);
     return { status: response.status, ...await response.json() };
   };
   let { store } = await ask('shared', {}), revs = {};
   return Object.assign(cloud, {
     ask,
-    join: ({ subscription }, timeZone = oslo) => ask('push', { subscription, timeZone }),
+    join: ({ subscription }, more) => ask('push', { subscription, timeZone: oslo, ...more }),
+    // What each notification said, and when.
+    told: device => sent.map(({ body, at }) => { const { title, body: text } = device.read(body); return `${at} ${title} | ${text}`; }),
     async set(id, value) {
       const { items } = await ask('shared', { store, changes: [{ id, kind: 'reminder', value: value && { text: id, ...value }, rev: revs[id] ?? 0 }] });
       revs = Object.fromEntries(items.map(({ id, rev }) => [id, rev]));
@@ -80,7 +90,7 @@ test('a reminder reaches the phone once, when it is due, and only the phone can 
   assert.equal(cloud.sent.length, 1);
   const [{ url, body, headers }] = cloud.sent;
   assert.equal(url, mine.endpoint);
-  assert.deepEqual(mine.read(body), { id: 'call', text: 'Ringe mamma på Ås', at: at('2026-12-25T16:00') });
+  assert.deepEqual(mine.read(body), { id: 'call', kind: 'reminder', title: 'Ringe mamma på Ås', body: 'Reminder · 16:00', at: at('2026-12-25T16:00') });
   const [, head, claims, signature, known] = /^vapid t=([\w-]+)\.([\w-]+)\.([\w-]+), k=([\w-]+)$/.exec(headers.Authorization);
   assert.equal(known, key);
   const { aud, exp, sub } = JSON.parse(Buffer.from(claims, 'base64url'));
@@ -121,7 +131,7 @@ test('it tries again when a push service is down, and forgets a device that is g
   cloud.answer = url => url === old.endpoint ? 410 : cloud.sent.length < 4 ? 503 : 201;
   await cloud.until('2026-12-25T14:30');
   assert.deepEqual(cloud.sent.map(({ url }) => url.split('/').at(-1)), ['phone', 'old', 'phone', 'phone']);
-  // An hour later, there is no point.
+  // After an hour, there is no point.
   cloud.answer = () => 503;
   await cloud.set('later', { at: at('2026-12-25T15:00') });
   await cloud.until('2026-12-25T20:00');
@@ -152,6 +162,93 @@ test('a device can leave, and nonsense is refused', async t => {
   for (const bad of [{ subscription: 'x' }, { subscription, timeZone: 'Mars/Base' }, { subscription }, { subscription: { ...subscription, endpoint: 'http://push.example' }, timeZone: oslo },
     { subscription: { ...subscription, keys: { p256dh: 'AAAA', auth: 'AAAA' } }, timeZone: oslo }]) assert.equal((await cloud.ask('push', bad)).status, 400);
   assert.equal((await cloud.ask('push', { passcode: 'guess' })).status, 401);
+});
+
+test('a meeting is told ten minutes before, also one that is added later', async t => {
+  const cloud = await server(t, '2026-12-25T08:00'), mine = phone();
+  const event = (id, start, title) => `BEGIN:VEVENT\r\nUID:${id}\r\nDTSTART:${start}\r\nDURATION:PT1H\r\nSUMMARY:${title}\r\nEND:VEVENT\r\n`;
+  const all = [event(1, '20261225T090000Z', 'Standup'), event(2, '20261225T090000Z', 'Planning'), event(3, '20261201T113000Z\r\nRRULE:FREQ=DAILY', 'Lunch'), event(4, ';VALUE=DATE:20261225'.slice(1), 'Christmas')];
+  let down = false;
+  cloud.env.GOOGLE_CALENDAR = 'webcal://calendar.example/secret';
+  cloud.world = url => {
+    assert.equal(url, 'https://calendar.example/secret');
+    return down ? new Response('', { status: 500 }) : new Response(`BEGIN:VCALENDAR\r\nVERSION:2.0\r\n${all.join('')}END:VCALENDAR\r\n`);
+  };
+  await cloud.join(mine);
+  await cloud.until('2026-12-25T09:55');
+  assert.deepEqual(cloud.told(mine), ['09:50 Standup and 1 more | Starts at 10:00']);
+  all.push(event(5, '20261225T101500Z', 'Call'));
+  await cloud.until('2026-12-25T10:30');
+  // It is remembered while the calendar doesn't answer.
+  down = true;
+  await cloud.until('2026-12-25T14:00');
+  assert.deepEqual(cloud.told(mine).slice(1), ['11:05 Call | Starts at 11:15', '12:20 Lunch | Starts at 12:30']);
+});
+
+test('when to leave follows delays, and a cancelled departure is told', async t => {
+  const cloud = await server(t, '2026-12-25T12:00'), mine = phone();
+  const aimed = '2026-12-25T14:00:00+01:00', call = { aimedDepartureTime: aimed, expectedDepartureTime: aimed, realtime: true, cancellation: false, destinationDisplay: { frontText: 'Ski' }, serviceJourney: { id: 'L2', line: { publicCode: 'L2', transportMode: 'rail' } } };
+  cloud.world = url => {
+    assert.equal(url, 'https://api.entur.io/journey-planner/v3/graphql');
+    return Response.json({ data: { stopPlace: { estimatedCalls: [call] } } });
+  };
+  const going = { id: `L2 ${aimed}`, at: at('2026-12-25T14:00'), walk: 20, stop: { id: 'NSR:StopPlace:59872' }, trains: true, line: 'L2', to: 'Ski' };
+  await cloud.join(mine, { going: { ...going, stop: { id: '") { secret }' } } });
+  assert.equal(cloud.alarm, null);
+  await cloud.join(mine, { going });
+  await cloud.until('2026-12-25T13:36');
+  assert.deepEqual(cloud.told(mine), ['13:35 Leave at 13:40 | L2 to Ski, 14:00']);
+  call.expectedDepartureTime = '2026-12-25T14:30:00+01:00';
+  await cloud.until('2026-12-25T14:15');
+  assert.deepEqual(cloud.told(mine).slice(1), ['14:05 Leave at 14:10 | L2 to Ski, 14:30', '14:10 Leave now | L2 to Ski, 14:30']);
+  call.cancellation = true;
+  await cloud.until('2026-12-25T15:00');
+  assert.deepEqual(cloud.told(mine).slice(3), ['14:16 Cancelled | L2 to Ski, 14:30']);
+  assert.equal(cloud.alarm, null);
+});
+
+test('a build that fails is told once, but not the ones from before', async t => {
+  const cloud = await server(t, '2026-12-25T12:00'), mine = phone();
+  let runs = [{ workflow_id: 1, head_sha: 'a', status: 'completed', conclusion: 'failure', html_url: 'https://github.com/a', display_title: 'Old', created_at: '' }];
+  cloud.env.GITHUB_TOKEN = 'token';
+  cloud.world = url => url.endsWith('/graphql') ? Response.json({ data: { viewer: { login: 's', repositories: { nodes: [{ nameWithOwner: 's/Glint' }] } } } }) : Response.json({ workflow_runs: runs });
+  await cloud.join(mine);
+  await cloud.until('2026-12-25T12:12');
+  assert.equal(cloud.sent.length, 0);
+  const run = { ...runs[0], head_sha: 'b', html_url: 'https://github.com/b', display_title: 'New face' };
+  runs = [{ ...run, status: 'in_progress', conclusion: null }];
+  await cloud.until('2026-12-25T12:17');
+  runs = [run];
+  await cloud.until('2026-12-25T13:00');
+  assert.deepEqual(cloud.told(mine), ['12:20 Build failed | Glint · New face']);
+});
+
+test('a coding session that still needs you after a few seconds is told', async t => {
+  const cloud = await server(t, '2026-12-25T12:00'), mine = phone();
+  await cloud.join(mine);
+  const key = await reportKey('sparkle');
+  const report = (id, state) => cloud.ask('agents', { passcode: undefined, key, report: { id, tool: 'claude', project: 'Glint', state, at: Date.now() } });
+  await report('quick', 'waiting');
+  await report('quick', 'working');
+  await cloud.until('2026-12-25T12:01');
+  assert.equal(cloud.sent.length, 0);
+  await report('slow', 'waiting');
+  await cloud.until('2026-12-25T12:02');
+  await report('slow', 'waiting');
+  await cloud.until('2026-12-25T13:00');
+  assert.deepEqual(cloud.told(mine), ['12:01 Claude needs you | Glint']);
+  assert.equal(cloud.alarm, null);
+});
+
+test('only what a device asked for is sent, and nothing else is looked up', async t => {
+  const cloud = await server(t, '2026-12-25T12:00'), mine = phone();
+  Object.assign(cloud.env, { GITHUB_TOKEN: 'token', GOOGLE_CALENDAR: 'https://calendar.example' });
+  await cloud.join(mine, { kinds: ['leave', 'nonsense'] });
+  await cloud.set('call', { at: at('2026-12-25T13:00') });
+  assert.equal(cloud.alarm, null);
+  await cloud.join(mine, { kinds: ['reminder'] });
+  await cloud.until('2026-12-25T14:00');
+  assert.deepEqual(cloud.told(mine), ['13:00 call | Reminder · 13:00']);
 });
 
 test('repeats come at the same time as on the page, also when the clocks change', () => {

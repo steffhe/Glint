@@ -2,11 +2,14 @@
 // reaches the browser. Audio goes straight from the page to Google, not through here.
 // The same passcode opens the calendars, GitHub and YouTube's search, whose links and keys stay here too,
 // what Glint remembers, how your AI coding sessions are doing, and the reminders, notes, to-dos and chess
-// your devices share. It sends those reminders to devices that want notifications. It also hands your devices the Client ID of your Spotify app, which is not a secret.
+// your devices share. It also sends notifications to the devices that
+// want them, and hands your devices the Client ID of your Spotify app, which is not a secret.
 import { heard, learn, recall, told } from './memory.js';
 export { Memory } from './memory.js';
 import { share } from './shared.js';
 export { Shared } from './shared.js';
+import { github } from './github.js';
+import { linked, read } from './calendars.js';
 import { agents, reportKey } from './agents.js';
 export { Agents } from './agents.js';
 
@@ -244,14 +247,25 @@ export default {
       if (!env.AGENTS) return reply(404, { error: 'missing' });
       try {
         const answer = await agents(env, helper ? { hello: ask.hello, report: ask.report } : { clear: ask.clear });
+        // A notification may be needed. The helper doesn't have to wait for that.
+        if (answer && helper && ask.report?.state === 'waiting' && env.SHARED)
+          context?.waitUntil(share(env, { waiting: true }).catch(error => console.error('Notifications failed', error.message)));
         return answer ? reply(200, helper ? { ok: true } : answer) : reply(400, { error: 'report' });
       } catch (error) {
         console.error('The sessions failed', error.message);
         return reply(502, { error: 'agents' });
       }
     }
-    if (pathname === '/github')
-      return env.GITHUB_TOKEN ? github(env.GITHUB_TOKEN.trim(), reply) : reply(404, { error: 'missing' });
+    if (pathname === '/github') {
+      if (!env.GITHUB_TOKEN) return reply(404, { error: 'missing' });
+      try {
+        return reply(200, await github(env.GITHUB_TOKEN.trim()));
+      } catch (error) {
+        // The message never holds the token.
+        console.error('GitHub failed', error.message);
+        return reply(502, { error: 'github' });
+      }
+    }
     if (pathname === '/videos')
       return env.YOUTUBE_API_KEY ? videos(env.YOUTUBE_API_KEY.trim(), search, request.cf?.country, reply) : reply(404, { error: 'missing' });
     if (pathname === '/spotify') {
@@ -262,7 +276,7 @@ export default {
       return reply(502, { error: 'spotify' });
     }
     if (pathname === '/events') {
-      const link = calendar === 'google' ? env.GOOGLE_CALENDAR : calendar === 'outlook' && env.OUTLOOK_CALENDAR;
+      const link = linked(env, calendar);
       return link ? events(link, headers, reply) : reply(404, { error: 'missing' });
     }
     const timeZone = request.cf?.timezone;
@@ -285,9 +299,9 @@ export default {
     }
     if (pathname === '/push') {
       if (!env.SHARED) return reply(404, { error: 'missing' });
-      const { subscription, timeZone, remove } = ask;
+      const { subscription, timeZone, kinds, going, remove } = ask;
       try {
-        const { key, problem } = await share(env, { push: { subscription, timeZone, remove } });
+        const { key, problem } = await share(env, { push: { subscription, timeZone, kinds, going, remove } });
         return problem ? reply(400, { error: problem }) : reply(200, { key });
       } catch (error) {
         console.error('Notifications failed', error.message);
@@ -345,7 +359,7 @@ async function memory(env, { remember, forget, conversation, chapter }, timeZone
 // Passes the calendar on unread. Nothing is stored, and the link itself is never shown.
 async function events(link, headers, reply) {
   try {
-    const response = await fetch(link.trim().replace(/^webcal:/i, 'https:'), { headers: { Accept: 'text/calendar' } });
+    const response = await read(link);
     if (response.ok) return new Response(response.body, { headers: { ...headers, 'Content-Type': 'text/calendar; charset=utf-8' } });
     console.error('A calendar answered', response.status);
   } catch {
@@ -375,72 +389,6 @@ async function videos(key, search, country, reply) {
     console.error('YouTube search failed', error.message);
   }
   return reply(502, { error: 'youtube' });
-}
-
-// Only this fixed question can be asked. A token that lacks a permission leaves its part empty.
-const question = `{
-  viewer {
-    login
-    contributionsCollection { contributionCalendar { weeks { contributionDays { date contributionCount contributionLevel } } } }
-    repositories(first: 6, isArchived: false, orderBy: { field: PUSHED_AT, direction: DESC },
-      ownerAffiliations: [OWNER, COLLABORATOR, ORGANIZATION_MEMBER], affiliations: [OWNER, COLLABORATOR, ORGANIZATION_MEMBER]) { nodes { nameWithOwner } }
-  }
-  reviews: search(type: ISSUE, first: 4, query: "is:pr is:open archived:false review-requested:@me sort:updated-desc") { nodes { ...pull } }
-  mine: search(type: ISSUE, first: 4, query: "is:pr is:open archived:false author:@me sort:updated-desc") { nodes { ...pull } }
-}
-fragment pull on PullRequest { title url isDraft reviewDecision repository { name } }`;
-
-async function github(token, reply) {
-  const ask = async (path, body) => {
-    const response = await fetch(`https://api.github.com/${path}`, {
-      method: body ? 'POST' : 'GET', body: body && JSON.stringify(body),
-      headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'glint-companion' },
-    });
-    if (!response.ok) throw new Error(`GitHub answered ${response.status}`);
-    return response.json();
-  };
-  try {
-    const { data, errors } = await ask('graphql', { query: question });
-    if (errors) console.error('GitHub left something out', errors.map(({ type, path }) => `${type} ${path}`).join(', '));
-    if (!data?.viewer) return reply(502, { error: 'github' });
-    const { login, contributionsCollection, repositories } = data.viewer;
-    const levels = ['NONE', 'FIRST_QUARTILE', 'SECOND_QUARTILE', 'THIRD_QUARTILE', 'FOURTH_QUARTILE'];
-    const builds = await Promise.allSettled((repositories?.nodes ?? []).filter(Boolean).map(async ({ nameWithOwner }) =>
-      build(nameWithOwner, (await ask(`repos/${nameWithOwner}/actions/runs?per_page=20`)).workflow_runs)));
-    const pull = state => ({ title, url, isDraft, reviewDecision, repository }) => ({
-      repo: repository.name, title, url,
-      state: state ?? (isDraft ? 'draft' : { APPROVED: 'approved', CHANGES_REQUESTED: 'changes' }[reviewDecision] ?? 'open'),
-    });
-    const nodes = found => (found?.nodes ?? []).filter(node => node?.url);
-    return reply(200, {
-      login,
-      days: (contributionsCollection?.contributionCalendar.weeks ?? []).flatMap(week => week.contributionDays).map(day => ({
-        date: day.date, count: day.contributionCount, level: Math.max(0, levels.indexOf(day.contributionLevel)),
-      })),
-      builds: builds.map(({ value }) => value).filter(Boolean).sort((a, b) => b.at.localeCompare(a.at)),
-      pulls: [...nodes(data.reviews).map(pull('review')), ...nodes(data.mine).map(pull())],
-    });
-  } catch (error) {
-    // The message never holds the token.
-    console.error('GitHub failed', error.message);
-    return reply(502, { error: 'github' });
-  }
-}
-
-// The newest commit with builds. Several workflows can run for it, so one failure counts for all.
-function build(name, runs) {
-  const [newest] = runs;
-  if (!newest) return null;
-  const latest = new Map();  // Runs come newest first.
-  for (const run of runs)
-    if (run.head_sha === newest.head_sha && !latest.has(run.workflow_id)) latest.set(run.workflow_id, run);
-  const all = [...latest.values()], bad = all.find(run => ['failure', 'timed_out', 'startup_failure', 'action_required'].includes(run.conclusion));
-  const running = all.find(run => run.status !== 'completed');
-  const shown = bad ?? running ?? all.find(run => run.conclusion === 'cancelled') ?? newest;
-  return {
-    repo: name.split('/')[1], title: newest.display_title, url: shown.html_url, at: newest.created_at,
-    state: bad ? 'failure' : running ? 'running' : shown.conclusion === 'cancelled' ? 'cancelled' : 'success',
-  };
 }
 
 function setup(model, handle, timeZone, notes, careful) {

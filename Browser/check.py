@@ -81,6 +81,7 @@ class FakeGemini:
         assert ask["passcode"] == "sparkle"
         if "subscription" in ask:
             assert ask["timeZone"]
+            self.kinds, self.going = ask["kinds"], ask["going"]
             self.devices = [ask["subscription"]["endpoint"]]
         if "remove" in ask:
             self.devices.remove(ask["remove"])
@@ -1746,7 +1747,7 @@ def by_itself(page, name, press, gemini):
 
 
 def closed(page, name, press, gemini):
-    """Glint can be installed as an app, and its reminders arrive when it is closed."""
+    """Glint can be installed as an app, and it tells you things when it is closed."""
     devtools = page.context.new_cdp_session(page)
     manifest = devtools.send("Page.getAppManifest")
     assert manifest["url"].endswith("/glint/manifest.webmanifest") and not manifest["errors"], manifest
@@ -1765,7 +1766,8 @@ def closed(page, name, press, gemini):
     press("#bell")
     press("#bell")
     expect(dialog).to_be_visible()
-    expect(dialog.locator("input")).to_be_hidden()
+    expect(dialog.locator("[name=passcode]")).to_be_hidden()
+    assert dialog.evaluate("each => each.getBoundingClientRect().top >= 0 && each.getBoundingClientRect().bottom <= innerHeight")
     page.wait_for_timeout(700)
     page.screenshot(path=f"screens/{name}-notifications.png")
     press("#push [value=cancel]")
@@ -1773,36 +1775,54 @@ def closed(page, name, press, gemini):
     assert not gemini.devices
     press("#bell")
     press("#bell")
+    press("#push [name=build]")
     press("#push [value=allow]")
-    expect(page.locator("#hint")).to_have_text("Reminders now reach this device when Glint is closed")
+    expect(page.locator("#hint")).to_have_text("Glint now tells you things here when it is closed")
+    assert gemini.kinds == ["reminder", "meeting", "leave", "agent"] and gemini.going is None, (gemini.kinds, gemini.going)
     assert gemini.devices == ["https://push.test/1"]
-    # The bell takes it along, without asking again.
+    # The bell takes it along, and lets you choose again.
     press("#bell")
     page.wait_for_timeout(500)
     assert not gemini.devices
     press("#bell")
     page.wait_for_timeout(500)
-    assert gemini.devices and dialog.is_hidden()
+    assert gemini.devices
+    expect(dialog.locator("[value=allow]")).to_have_text("Save")
+    expect(dialog.locator("[name=build]")).not_to_be_checked()
+    press("#push [value=cancel]")
 
     found = []
     devtools.on("ServiceWorker.workerRegistrationUpdated", lambda event: found.extend(event["registrations"]))
     devtools.send("ServiceWorker.enable")
     page.wait_for_timeout(300)
     worker, home = page.context.service_workers[0], urlparse(base)
-    def deliver(text):
+    def deliver(kind, title):
         devtools.send("ServiceWorker.deliverPushMessage", dict(origin=f"{home.scheme}://{home.netloc}", registrationId=found[0]["registrationId"],
-                      data=json.dumps(dict(id="a", text=text, at=round(time.time() * 1000)))))
+                      data=json.dumps(dict(id="a", kind=kind, title=title, body="Text", at=round(time.time() * 1000)))))
         page.wait_for_timeout(700)
         return worker.evaluate("async () => (await registration.getNotifications()).map(({ title, body }) => [title, body])")
     # While you look at Glint, it tells you itself.
-    assert deliver("Ringe mamma") == []
+    assert deliver("reminder", "Ringe mamma") == []
     page.goto("about:blank")
-    [[title, body]] = deliver("Ringe mamma")
-    assert title == "Ringe mamma" and re.fullmatch(r"Reminder · \d\d:\d\d", body), (title, body)
-    page.goto(base)
+    assert deliver("reminder", "Ringe mamma") == [["Ringe mamma", "Text"]]
+    # A tap on one opens what it is about.
+    page.goto(base + "?about=reminder")
     expect(page.locator("#status")).to_have_text("Classic", timeout=60000)
     page.wait_for_timeout(300)
     assert worker.evaluate("async () => (await registration.getNotifications()).length") == 0
+    assert "about" not in page.url
+    level(page, 0, "notes")
+    worker.evaluate("async () => { for (const each of await clients.matchAll({ type: 'window' })) each.postMessage({ about: 'meeting' }); }")
+    level(page, 3, "clock")
+    # The server gets to know which departure you want to catch.
+    page.evaluate("""() => { localStorage['glint-going'] = JSON.stringify({ id: 'test 1', at: Date.now() + 36e5, walk: 5, line: 'L2', to: 'Ski', stop: { id: 'NSR:StopPlace:1' } }); }""")
+    page.reload()
+    expect(page.locator("#status")).to_have_text("Classic", timeout=60000)
+    page.wait_for_timeout(1500)
+    assert gemini.going and gemini.going["id"] == "test 1", gemini.going
+    page.evaluate("delete localStorage['glint-going']")
+    page.reload()
+    expect(page.locator("#status")).to_have_text("Classic", timeout=60000)
 
 
 def two_devices(page, name, press, gemini):

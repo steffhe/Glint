@@ -1,4 +1,5 @@
-// Reads the calendars whose private links the voice server keeps.
+// Reads the calendars whose private links the voice server keeps. The voice server also uses this itself,
+// for notifications, and opens the links directly.
 const names = ['google', 'outlook'];
 const fresh = 600000;
 
@@ -10,7 +11,8 @@ export class Events {
   calendars = [];  // One for each link: { name, single, repeating }.
   asked = 0;
 
-  constructor(server) { this.server = server; }
+  // open resolves to a calendar's text, or null if there is no such calendar.
+  constructor(server, open = (name, passcode) => this.#open(name, passcode)) { Object.assign(this, { server, open }); }
 
   get stale() { return Date.now() - this.asked > fresh; }
 
@@ -26,6 +28,17 @@ export class Events {
 
   // A calendar without a link is null.
   async #ask(name, passcode) {
+    const text = await this.open(name, passcode);
+    if (text === null) return null;
+    try {
+      return { name, ...this.#read(text) };
+    } catch (error) {
+      console.warn('Calendar', name, error);
+      throw new EventsError('calendar');
+    }
+  }
+
+  async #open(name, passcode) {
     let response;
     try {
       response = await fetch(new URL('events', this.server), {
@@ -39,12 +52,7 @@ export class Events {
       if (error === 'missing') return null;
       throw new EventsError(error ?? 'server');
     }
-    try {
-      return { name, ...this.#read(await response.text()) };
-    } catch (error) {
-      console.warn('Calendar', name, error);
-      throw new EventsError('calendar');
-    }
+    return response.text();
   }
 
   #read(text) {
