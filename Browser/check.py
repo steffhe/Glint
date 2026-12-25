@@ -1825,6 +1825,28 @@ def closed(page, name, press, gemini):
     expect(page.locator("#status")).to_have_text("Classic", timeout=60000)
 
 
+def stale(browser):
+    """Right after an update, a browser may mix old and new files. Glint then fetches them again by itself."""
+    for file, answer in (("push.js", dict(status=404)), ("push.js", dict(content_type="text/javascript", body="export const Old = 1;")),
+                         ("_framework/dotnet.js", dict(content_type="text/javascript", body="export const dotnet = { create: async () => { throw new Error('Old'); } };"))):
+        page, broken = browser.new_page(), [True]
+        page.route("**/" + file, lambda route: route.fulfill(**answer) if broken[0] else route.fallback())
+        page.goto(base, wait_until="commit")
+        page.wait_for_function("sessionStorage['glint-again']", timeout=60000)
+        broken[0] = False
+        expect(page.locator("#status")).to_have_text("Classic", timeout=60000)
+        page.close()
+    # When that doesn't help either, it says so instead of waiting forever.
+    page = browser.new_page()
+    page.route("**/push.js", lambda route: route.fulfill(status=404))
+    page.goto(base, wait_until="commit")
+    expect(page.locator("#loading")).to_contain_text("Glint couldn’t start.", timeout=60000)
+    page.unroute("**/push.js")
+    page.locator("#retry").click()
+    expect(page.locator("#status")).to_have_text("Classic", timeout=60000)
+    page.close()
+
+
 def two_devices(page, name, press, gemini):
     """What you do here shows up on another device with the passcode, and the other way around."""
     here, there = page, page.context.browser.new_page(viewport=dict(width=820, height=1000))
@@ -2035,6 +2057,7 @@ with sync_playwright() as pw:
             by_itself(page, name, press, gemini)
             if name == "desktop":
                 two_devices(page, name, press, gemini)
+                stale(browser)
             assert not errors, errors
             print(name, "passed")
         finally:

@@ -442,6 +442,37 @@
   </dialog>
   <div id="companion" aria-hidden="true"></div>
   <noscript>Enable JavaScript to run Glint.</noscript>
+  <script>
+    // Browsers keep Glint's files for ten minutes, so right after an update old and new ones can meet and fail.
+    // Then all of them are fetched again, once. This is here because main.js may be the one that can't start.
+    window.wake = {
+      began: false,
+      async again() {
+        const files = performance.getEntriesByType('resource').map(({ name }) => name).filter(name => name.startsWith(new URL('./', location.href).href) && !name.endsWith('.wasm'));
+        try {
+          const [page] = await Promise.all([location.pathname, ...new Set(files)].map(file => fetch(file, { cache: 'reload', signal: AbortSignal.timeout(20000) })));
+          if (page.ok) return location.reload();
+        } catch { /* No connection. */ }
+        this.tell('Glint couldn’t start.');
+      },
+      failed() {
+        const last = Number(sessionStorage.getItem('glint-again'));
+        if (Date.now() - last < 120000) return this.tell('Glint couldn’t start.');
+        sessionStorage.setItem('glint-again', String(Date.now()));
+        this.again();
+      },
+      tell(text) {
+        const loading = document.getElementById('loading');
+        if (loading.hidden) return;
+        loading.querySelector('span').textContent = text;
+        document.getElementById('retry').hidden = false;
+      }
+    };
+    document.getElementById('retry').onclick = () => wake.again();
+    addEventListener('error', ({ target, filename }) => { if (!wake.began && (target.type === 'module' || filename)) wake.failed(); }, true);
+    // A slow connection may still get there.
+    setTimeout(() => wake.tell('This takes longer than usual…'), 30000);
+  </script>
   <script type="module" src="./main.js"></script>
 </body>
 </html>
