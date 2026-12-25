@@ -2,7 +2,7 @@
 
 <p align="center">
   A small AI desk companion with an expressive face.<br>
-  <b><a href="https://steffhe.github.io/glint/">Open Glint in your browser</a></b> on desktop or mobile. No installation or sign-in is needed.
+  <b><a href="https://steffhe.github.io/glint/">Open Glint in your browser</a></b> on desktop or mobile. No installation or sign-in is needed, but you can [install it as an app](#glint-as-an-app).
 </p>
 
 <p align="center"><img src="docs/screens.png" alt="Glint laughing, its clock, the AI coding keys and a game of chess" width="840"></p>
@@ -13,6 +13,7 @@ Glint is inspired by the drones in [Capshots](https://github.com/steffhe/Capshot
 - **Keep an eye on your day:** [calendars](#your-calendars), weather, trains, [reminders and notes](#widgets), and a [morning brief](#morning-brief)
 - **Help you code:** your [builds and pull requests](#your-github), and your [Claude, Codex and Copilot sessions](#ai-coding-sessions)
 - **[Speak up](#glint-speaks-up)** when a meeting starts soon, it is time to leave, a build fails or a coding session needs you
+- **Be an app on your phone,** with [reminders that arrive when it is closed](#glint-as-an-app)
 - **Keep you company** with [Spotify](#spotify), [YouTube](#youtube-search), a [keypad](#keys) and a game of [chess](#chess)
 
 The face, clock, timer, keypad, chess, reminders, notes, weather and departures work right away. Talking, calendars, GitHub, coding sessions and sharing between devices need [a small Cloudflare Worker of your own](#real-conversation), which is free. Without it, thinking and speaking are only shown on the face. What leaves your device is described under each feature.
@@ -100,9 +101,24 @@ Reminders, notes, to-dos, the chess game and your chess record are the same on e
 - What you change shows up on the others within about half a minute, or as soon as you open Glint there. A game follows along once Glint has answered your move.
 - The first time, what each device already had is put together, and the same thing is listed only once. There is one game, so one that is under way wins over a finished one, and then the longer one wins.
 - Without a connection each device works as usual and catches up later. If you changed the same thing on two devices, the change that arrived first counts, but a note is kept in both versions.
-- A reminder goes off on every device where Glint is open. Ticking it off on one takes it away on all of them, and closing the alert only counts for that device.
+- A reminder goes off on every device where Glint is open or [allowed to send notifications](#glint-as-an-app). Ticking it off on one takes it away on all of them, and closing the alert only counts for that device.
 
 They are kept in the storage of your own Worker, like the [memory](#memory), and are deleted there when you delete them. Without the passcode nothing leaves your browser. Keys, saved videos, your stops and the timer stay on each device. `sync.js` compares the browser's storage with what the devices last agreed on, and `Server/shared.js` keeps the shared copy.
+
+### Glint as an app
+
+On an Android phone, Glint can have its own icon and open without the browser's bar:
+
+1. Open [Glint](https://steffhe.github.io/glint/) in Chrome, press the menu and choose **Add to Home screen**, then **Install**.
+2. Open Glint from its new icon and press **Allow notifications**. This needs the Worker you set up for [Talk](#real-conversation) and its passcode.
+
+Reminders then arrive as notifications when Glint is closed, and tapping one opens Glint. While you have Glint in front of you, it tells you itself instead. Only reminders do this. Meetings, builds, AI sessions and when to leave still need an open page.
+
+The bell at the top turns the notifications on and off along with the rest. If you answered **Not now**, turn the bell off and on to be asked again. That also works in a browser without installing anything, for example on a computer. They may come a little late when a phone saves power, and they need a connection. A reminder you add without one is sent to the Worker the next time Glint is open and online.
+
+The Worker wakes up when a reminder is due and sends it through the push service of your browser, which is Google's for Chrome. The text is encrypted, so only your device can read it. The service sees that a message comes from Glint's address, and when. The Worker keeps an address for each device and the keys for this in its storage, so there is nothing to set up.
+
+The app is the same web page and keeps no copy of it, so it is always the latest version and needs a connection to open. `manifest.webmanifest` describes the app, `push.js` asks for permission, `sw.js` shows the notifications and `Server/push.js` sends them.
 
 ### Glint speaks up
 
@@ -116,7 +132,7 @@ Glint also tells you things by itself while the page is open:
 
 The star brings a line at the top that says what it is about. Tap it to open that view and put the alert away. Meetings, departures and AI sessions also ring one soft bell and reminders ring two. Meetings, departures and reminders wake Glint from night mode, while a failed build waits quietly until morning. If you are talking, writing or using a view, Glint shows only the line. The bell button at the top, or the B key, turns all of this on and off.
 
-Glint can't tell you anything when the page is closed, and a phone may stop it when the screen is off. After a reload, the browser may keep the bell silent until you touch the page.
+When the page is closed, only [reminders](#glint-as-an-app) reach you, and a phone may stop the page when the screen is off. After a reload, the browser may keep the bell silent until you touch the page.
 
 ### Spotify
 

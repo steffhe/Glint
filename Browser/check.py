@@ -39,6 +39,7 @@ class FakeGemini:
         self.shared, self.version = {}, 0
         self.spotify = None
         self.computer, self.sessions = False, []
+        self.devices = []
         self.serve(page)
         page.route_web_socket(lambda url: url.startswith("wss://generativelanguage.googleapis.com/"), self.connect)
 
@@ -53,6 +54,7 @@ class FakeGemini:
         page.route("https://voice.test/shared", self.share)
         page.route("https://voice.test/spotify", self.client)
         page.route("https://voice.test/agents", self.agents)
+        page.route("https://voice.test/push", self.push)
 
     def page(self, route):
         response = route.fetch()
@@ -70,6 +72,19 @@ class FakeGemini:
         if ask["passcode"] != "sparkle":
             return route.fulfill(status=401, headers=cors, json=dict(error="passcode"))
         route.fulfill(headers=cors, json=dict(token="auth_tokens/test", model="gemini-4-live"))
+
+    def push(self, route):
+        cors = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Content-Type"}
+        if route.request.method == "OPTIONS":
+            return route.fulfill(status=204, headers=cors)
+        ask = json.loads(route.request.post_data)
+        assert ask["passcode"] == "sparkle"
+        if "subscription" in ask:
+            assert ask["timeZone"]
+            self.devices = [ask["subscription"]["endpoint"]]
+        if "remove" in ask:
+            self.devices.remove(ask["remove"])
+        route.fulfill(headers=cors, json=dict(key="BAUG"))
 
     def events(self, route):
         cors = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Content-Type"}
@@ -1730,6 +1745,66 @@ def by_itself(page, name, press, gemini):
     expect(notice).to_be_hidden()
 
 
+def closed(page, name, press, gemini):
+    """Glint can be installed as an app, and its reminders arrive when it is closed."""
+    devtools = page.context.new_cdp_session(page)
+    manifest = devtools.send("Page.getAppManifest")
+    assert manifest["url"].endswith("/glint/manifest.webmanifest") and not manifest["errors"], manifest
+    # These windows are private, where nothing can be installed. That must be the only thing in the way.
+    problems = [each["errorId"] for each in devtools.send("Page.getInstallabilityErrors")["installabilityErrors"]]
+    assert set(problems) <= {"in-incognito"}, problems
+    page.context.grant_permissions(["notifications", "microphone"])
+    # Stands in for the browser's push service, which checks can't reach.
+    page.add_init_script("""{ let current = null;
+        PushManager.prototype.getSubscription = async () => current;
+        PushManager.prototype.subscribe = async ({ applicationServerKey }) => current = { endpoint: 'https://push.test/1', options: { applicationServerKey },
+            toJSON: () => ({ endpoint: 'https://push.test/1', keys: {} }), unsubscribe: async () => { current = null; return true; } }; }""")
+    page.reload()
+    expect(page.locator("#status")).to_have_text("Classic", timeout=60000)
+    dialog = page.locator("#push")
+    press("#bell")
+    press("#bell")
+    expect(dialog).to_be_visible()
+    expect(dialog.locator("input")).to_be_hidden()
+    page.wait_for_timeout(700)
+    page.screenshot(path=f"screens/{name}-notifications.png")
+    press("#push [value=cancel]")
+    expect(dialog).to_be_hidden()
+    assert not gemini.devices
+    press("#bell")
+    press("#bell")
+    press("#push [value=allow]")
+    expect(page.locator("#hint")).to_have_text("Reminders now reach this device when Glint is closed")
+    assert gemini.devices == ["https://push.test/1"]
+    # The bell takes it along, without asking again.
+    press("#bell")
+    page.wait_for_timeout(500)
+    assert not gemini.devices
+    press("#bell")
+    page.wait_for_timeout(500)
+    assert gemini.devices and dialog.is_hidden()
+
+    found = []
+    devtools.on("ServiceWorker.workerRegistrationUpdated", lambda event: found.extend(event["registrations"]))
+    devtools.send("ServiceWorker.enable")
+    page.wait_for_timeout(300)
+    worker, home = page.context.service_workers[0], urlparse(base)
+    def deliver(text):
+        devtools.send("ServiceWorker.deliverPushMessage", dict(origin=f"{home.scheme}://{home.netloc}", registrationId=found[0]["registrationId"],
+                      data=json.dumps(dict(id="a", text=text, at=round(time.time() * 1000)))))
+        page.wait_for_timeout(700)
+        return worker.evaluate("async () => (await registration.getNotifications()).map(({ title, body }) => [title, body])")
+    # While you look at Glint, it tells you itself.
+    assert deliver("Ringe mamma") == []
+    page.goto("about:blank")
+    [[title, body]] = deliver("Ringe mamma")
+    assert title == "Ringe mamma" and re.fullmatch(r"Reminder · \d\d:\d\d", body), (title, body)
+    page.goto(base)
+    expect(page.locator("#status")).to_have_text("Classic", timeout=60000)
+    page.wait_for_timeout(300)
+    assert worker.evaluate("async () => (await registration.getNotifications()).length") == 0
+
+
 def two_devices(page, name, press, gemini):
     """What you do here shows up on another device with the passcode, and the other way around."""
     here, there = page, page.context.browser.new_page(viewport=dict(width=820, height=1000))
@@ -1936,6 +2011,7 @@ with sync_playwright() as pw:
             by_voice(page, name, press, gemini)
             in_writing(page, name, press, gemini)
             coding(page, name, press, gemini)
+            closed(page, name, press, gemini)
             by_itself(page, name, press, gemini)
             if name == "desktop":
                 two_devices(page, name, press, gemini)

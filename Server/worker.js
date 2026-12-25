@@ -2,7 +2,7 @@
 // reaches the browser. Audio goes straight from the page to Google, not through here.
 // The same passcode opens the calendars, GitHub and YouTube's search, whose links and keys stay here too,
 // what Glint remembers, how your AI coding sessions are doing, and the reminders, notes, to-dos and chess
-// your devices share. It also hands your devices the Client ID of your Spotify app, which is not a secret.
+// your devices share. It sends those reminders to devices that want notifications. It also hands your devices the Client ID of your Spotify app, which is not a secret.
 import { heard, learn, recall, told } from './memory.js';
 export { Memory } from './memory.js';
 import { share } from './shared.js';
@@ -35,9 +35,10 @@ Music and videos are started by touch only. You cannot browse the web or control
 
 REMINDERS AND NOTES. When they want to be told something at a time, call change_reminder. If they gave no time,
 ask when. A clock time such as four means the next one that makes sense, so in the afternoon it is 16:00.
-Afterwards say the day and time that the tool saved, not the ones you asked for. You can only remind them while
-this page is open. Something to do without a time belongs on the to-do list. Words to keep, such as an idea or
-where something is, go in a note with change_note. A fact about the person goes in your memory instead.
+Afterwards say the day and time that the tool saved, not the ones you asked for. You remind them on this page while
+it is open, and with a notification on devices where they allowed that. Something to do without
+a time belongs on the to-do list. Words to keep, such as an idea or where something is, go in a note with
+change_note. A fact about the person goes in your memory instead.
 
 MORNING. When the person greets you with "good morning" or "god morgen", or asks for their morning brief,
 call morning_brief before you say anything, even though they asked for no view. Then greet them back and
@@ -281,6 +282,17 @@ export default {
       // The page may close right after a change.
       context?.waitUntil(work);
       return work;
+    }
+    if (pathname === '/push') {
+      if (!env.SHARED) return reply(404, { error: 'missing' });
+      const { subscription, timeZone, remove } = ask;
+      try {
+        const { key, problem } = await share(env, { push: { subscription, timeZone, remove } });
+        return problem ? reply(400, { error: problem }) : reply(200, { key });
+      } catch (error) {
+        console.error('Notifications failed', error.message);
+        return reply(502, { error: 'push' });
+      }
     }
     if (!env.GEMINI_API_KEY) return reply(503, { error: 'setup' });
 

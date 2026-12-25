@@ -19,6 +19,7 @@ import { Alerts } from './alerts.js';
 import { Agents, tools } from './agents.js';
 import { Star } from './star.js';
 import { Sync } from './sync.js';
+import { Push } from './push.js';
 import { livelier } from './chess.js';
 import { flow, grow, spring } from './liquid.js';
 
@@ -28,7 +29,7 @@ const touch = $('touch');
 const exit = $('exit');
 const loading = $('loading');
 const preference = matchMedia('(prefers-reduced-motion: reduce)');
-let reduced = preference.matches, bare = false, api, frame, last, exitTimer, pager, clock, nightClock, calendar, timer, today, player, github, youtube, memory, notes, game, keypad, focus, actions, alerts, star, sync, agents;
+let reduced = preference.matches, bare = false, api, frame, last, exitTimer, pager, clock, nightClock, calendar, timer, today, player, github, youtube, memory, notes, game, keypad, focus, actions, alerts, star, sync, agents, push;
 
 function options() {
   api.Options(reduced);
@@ -760,6 +761,8 @@ let rung;
 function alertUp(alert) {
   const { kind } = alert, name = alert.keys.join();
   const sad = kind === 'build' || kind === 'cancelled';
+  // This device shows a notification instead.
+  if (kind === 'reminder' && document.hidden && push.on) return false;
   // A failed build can wait until morning, and it makes no sound.
   if (kind === 'build' && night) return false;
   if (kind !== 'build' && rung !== name) {
@@ -822,6 +825,7 @@ function showAlerts(on) {
   $('bell').title = `${on ? 'Glint speaks up by itself' : 'Glint stays quiet'} (B)`;
   calendar.watched = github.watched = agents.watched = on;
   if (!on) alerts.current = null;
+  push.want(on);
   checkAlerts();
 }
 
@@ -1003,7 +1007,9 @@ function connect() {
     if (alertsOn()) timer.prepare();
     say(alertsOn() ? 'Glint tells you about reminders, meetings, builds, AI sessions and when to leave' : 'Glint stays quiet');
     noted = true;
+    if (alertsOn()) push.offer();
   };
+  push = new Push($('push'), { server: voiceServer, onNote: note, onReady: message => { say(message); noted = true; } });
   for (const kind of ['pointerdown', 'keydown']) document.addEventListener(kind, () => touched = performance.now(), true);
   sync = new Sync({
     server: voiceServer, prefer: livelier,
@@ -1016,6 +1022,7 @@ function connect() {
   sync.start();
   agents.start();
   showAlerts(localStorage.getItem('glint-alerts') !== 'off');
+  push.start();
   setInterval(checkAlerts, 1000);
   actions = voice({ go: open, timer, calendar, today, youtube, github, memory, notes, game });
   if (new URLSearchParams(location.search).has('state')) pager.go(music);
