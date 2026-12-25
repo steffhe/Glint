@@ -128,22 +128,22 @@ internal sealed class Face : Control
         double bounce = Reduced ? 0 : Sin(15 * hop) * Exp(-4.2 * hop);
         // While Glint thinks, the eye on the side it looks to narrows and the other one grows.
         double narrow = Clamp(.5 - .5 * side * motion.Turn, 0, 1);
-        double size = Clamp(1 + side * p.Skew + p.Think * (.2 - .36 * narrow) + .14 * p.Love, .4, 1.8);
+        double size = Clamp(1 + side * p.Skew + p.Think * (.09 - .16 * narrow) + .08 * p.Love, .4, 1.8);
         // The eye on the leading side moves first and the other catches up.
         double lead = .5 + .5 * side * Clamp(motion.SpeedX / 250, -1, 1);
         double gazeX = motion.TrailX + (motion.X - motion.TrailX) * lead;
         double gazeY = motion.TrailY + (motion.Y - motion.TrailY) * lead;
         double cx = side * (EyeX + 10 * p.Love) + gazeX;
         double cy = EyeY + gazeY + breath + 64 * p.Doze - 11 * p.Surprise + 22 * p.Sad
-            - 84 * bounce * p.Joy - 60 * side * p.Skew;
+            - 60 * bounce * p.Joy - 60 * side * p.Skew;
         // Laughing shakes the eyes, and a heart beats.
         double laugh = Reduced ? 0 : Max(0, p.Joy) * Max(0, p.Speak);
-        cy -= 24 * laugh * Abs(Sin(9 * motion.Time + .5 * side));
-        double beat = Reduced ? 0 : .13 * p.Love * Pow(Max(0, Sin(5.6 * motion.Time - .35 * side)), 3);
+        cy -= 17 * laugh * Abs(Sin(9 * motion.Time + .5 * side));
+        double beat = Reduced ? 0 : .08 * p.Love * Pow(Max(0, Sin(5.6 * motion.Time - .35 * side)), 3);
 
         double voice = Reduced || buddy.Playing ? 0 : (buddy.Voice ?? 0) * p.Listen;
         double shut = 1 - motion.Closure;
-        double rx = (RadiusX + 30 * p.Surprise) * (1 + .2 * shut);
+        double rx = (RadiusX + 25 * p.Surprise) * (1 + .2 * shut);
         double wide = 1 + motion.Jelly, tall = 1 / wide;
         double wink = side * motion.Wink;
 
@@ -172,7 +172,7 @@ internal sealed class Face : Control
             double sad = p.Sad + (lag.Sad - p.Sad) * late, cheer = p.Cheer + (lag.Cheer - p.Cheer) * late;
             double doze = p.Doze + (lag.Doze - p.Doze) * late, love = p.Love + (lag.Love - p.Love) * late;
             double arch = Max(p.Joy + (lag.Joy - p.Joy) * late, wink);
-            double ry = (RadiusY * (open + (lagOpen - open) * late) + 46 * (p.Surprise + (lag.Surprise - p.Surprise) * late))
+            double ry = (RadiusY * (open + (lagOpen - open) * late) + 32 * (p.Surprise + (lag.Surprise - p.Surprise) * late))
                 * (1 + .07 * voice) * motion.Closure;
             double x = rx * c, y = ry * s;
             // Soft limits press lids into the eye and leave rounded corners.

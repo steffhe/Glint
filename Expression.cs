@@ -13,23 +13,23 @@ internal readonly record struct Pose(double Left, double Right, double Joy = 0,
     // A feeling reshapes the eyes and bends the mouth of whatever Glint is doing.
     public static Pose For(Mood mood, Feeling feeling) => For(mood) + feeling switch
     {
-        Feeling.Happy => new(.06, .06, Cheer: 1, Smile: 1, Blush: .8, Skew: .09),
-        Feeling.Amused => new(0, 0, Joy: 1, Smile: 1, Blush: 1, Skew: .16),
-        Feeling.Surprised => new(0, 0, Surprise: .85, Skew: .1),
-        Feeling.Loving => new(0, 0, Love: 1, Smile: .9, Blush: 1, Skew: -.08),
-        Feeling.Sad => new(-.1, -.1, Sad: 1, Smile: -1, Skew: .1),
-        Feeling.Curious => new(-.16, .1, Smile: .35, Skew: .24),
+        Feeling.Happy => new(.06, .06, Cheer: 1, Smile: 1, Blush: .8, Skew: .05),
+        Feeling.Amused => new(0, 0, Joy: 1, Smile: 1, Blush: 1, Skew: .08),
+        Feeling.Surprised => new(0, 0, Surprise: .85, Skew: .05),
+        Feeling.Loving => new(0, 0, Love: 1, Smile: .9, Blush: 1, Skew: -.04),
+        Feeling.Sad => new(-.1, -.1, Sad: 1, Smile: -1, Skew: .05),
+        Feeling.Curious => new(-.16, .1, Smile: .35, Skew: .12),
         _ => default
     };
 
     public static Pose For(Mood mood) => mood switch
     {
-        Mood.Listening => new(1.08, 1.08, Listen: 1, Smile: .5, Skew: .07),
+        Mood.Listening => new(1.08, 1.08, Listen: 1, Smile: .5, Skew: .03),
         Mood.Thinking => new(1, 1, Think: 1),
         Mood.Speaking => new(1, 1, Speak: 1),
-        Mood.Happy => new(1, 1, Joy: 1, Smile: 1, Blush: 1, Skew: .08),
+        Mood.Happy => new(1, 1, Joy: 1, Smile: 1, Blush: 1, Skew: .04),
         Mood.Sleeping => new(1, 1, Doze: 1),
-        Mood.Surprised => new(1, 1, Surprise: 1, Skew: .08),
+        Mood.Surprised => new(1, 1, Surprise: 1, Skew: .05),
         _ => new(1, 1)
     };
 
@@ -172,7 +172,7 @@ internal sealed class Expression
 
     public void Release() => followUntil = 0;
 
-    // Darts up to something above the face, whose lower edge is at y, and presses against it.
+    // Looks up towards something above the face, whose lower edge is at y.
     public void Peek(double x, double y, double now)
     {
         (peekX, peekY) = (x, y);
@@ -310,7 +310,7 @@ internal sealed class Expression
 
         // How far the eyes can go before they touch the edge, and a little further.
         double push = Max(0, roam - .6) / .4;
-        double farX = ReachX + roam * (Clamp(EdgeX - EyeX - RadiusX, ReachX, 800) - ReachX) + 60 * push;
+        double farX = ReachX + roam * (Clamp(EdgeX - EyeX - RadiusX, ReachX, 800) - ReachX) + 40 * push;
         double farUp = ReachY + roam * (Clamp(EdgeY + EyeY - RadiusY, ReachY, 480) - ReachY) + 45 * push;
         double farDown = ReachY + roam * (Clamp(EdgeY - EyeY - RadiusY, ReachY, 480) - ReachY) + 45 * push;
         double goX = dx * ReachX, goY = dy * ReachY, turning = thinkSide;
@@ -323,23 +323,24 @@ internal sealed class Expression
         double pace = 17;
         if (mood == Mood.Thinking)
         {
-            // It looks away, and in a long thought from one corner to the other.
-            if ((int)(Age / 3.4) % 2 == 1) turning = -turning;
-            goX = -turning * farX * (.95 + .05 * Sin(1.9 * Age));
-            goY = -Min(farUp, 330) * (.6 + .1 * Sin(1.3 * Age));
+            // It looks away without going to the edge. A long thought slowly changes sides.
+            if ((int)(Age / 7) % 2 == 1) turning = -turning;
+            goX = -turning * Max(ReachX, .45 * farX);
+            goY = -Max(ReachY, .35 * Min(farUp, 330));
             lean = -.05 * turning;
-            pace = 9;
+            pace = 7;
         }
-        // It jumps, hits the ceiling and drops.
-        if (mood == Mood.Surprised && Age < .26) (goX, goY) = (0, -farUp);
+        // A small jump.
+        if (mood == Mood.Surprised && Age < .26) (goX, goY) = (0, -Max(ReachY, .4 * Min(farUp, 300)));
         double peek = now - peekAt;
         Ceiling = -EdgeY;
-        // First at the alert, then at you, and once more to make sure you saw it.
-        if (peek is > .75 and < 2.3 || peek is > 3.2 and < 4.1 && mood == Mood.Surprised)
+        // One look at the alert, then back at you.
+        if (peek is > .75 and < 2.1)
         {
             Ceiling = Max(-EdgeY, peekY);
             goX = Clamp(.3 * peekX, -farX, farX);
-            goY = Min(-ReachY, Ceiling - EyeY + RadiusY - 35) * roam;
+            pace = 11;
+            goY = Min(-ReachY, .5 * (Ceiling - EyeY + RadiusY)) * roam;
         }
 
         // The eyes lead the tilt. A still pointer eventually releases attention.

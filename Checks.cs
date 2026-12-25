@@ -154,7 +154,7 @@ internal static class Checks
         if (Peak() > .1) throw new InvalidOperationException("The liquid never settled.");
     }
 
-    // The eyes go to the edges in big moments, and stay near the middle otherwise.
+    // The eyes move further in big moments, and stay near the middle otherwise.
     private static void Edges()
     {
         const double touch = Companion.EyeX + Companion.RadiusX;
@@ -175,10 +175,10 @@ internal static class Checks
             return (x, up);
         }
 
-        if (Reach((c, _) => c.Select(Mood.Thinking, 1), 1).X + touch < 750)
-            throw new InvalidOperationException("Thinking did not reach the edge.");
-        if (Reach((c, _) => c.Select(Mood.Surprised, 1), 1, .5).Up < 200)
-            throw new InvalidOperationException("Glint did not jump.");
+        if (Reach((c, _) => c.Select(Mood.Thinking, 1), 1, 10).X is var away && (away < 1.5 * Companion.ReachX || away + touch > 750))
+            throw new InvalidOperationException("Thinking looked away too little or too far.");
+        if (Reach((c, _) => c.Select(Mood.Surprised, 1), 1, .5).Up is < 60 or > 160)
+            throw new InvalidOperationException("Glint did not make a small jump.");
         if (Reach((_, m) => m.Follow(1, 0, 1, true), 1, 1.5).X + touch < 750)
             throw new InvalidOperationException("A finger did not guide the eyes to the edge.");
         if (Reach((_, m) => m.Follow(1, 0, 1), 1, 1.5).X > 1.2 * Companion.ReachX)

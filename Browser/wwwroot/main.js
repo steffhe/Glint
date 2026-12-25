@@ -780,7 +780,7 @@ function alertUp(alert) {
     if (sad) api.Feel('Sad');
   }
   showNotice(alert);
-  // The eyes run up to see what it says.
+  // The eyes look up at it.
   if (free && pager.page === 0 && !notice.hidden) {
     const box = $('notice').getBoundingClientRect(), middle = onFace(0, 0);
     api.Peek((box.x + box.width / 2 - middle.x) / middle.scale, (box.y + 44 - middle.y) / middle.scale);
