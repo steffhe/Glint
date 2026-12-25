@@ -10,6 +10,7 @@
   <!-- The Client ID of a Spotify app. It is not a secret. Leave it empty to get it from the voice server, or let each browser ask for one. -->
   <meta name="glint-spotify" content="">
   <link rel="icon" href="./glint.svg">
+  <link rel="manifest" href="./manifest.webmanifest">
   <link rel="preload" href="./fonts/barlow-latin-500.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="./fonts/barlow-latin-600.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="./fonts/barlow-condensed-latin-700.woff2" as="font" type="font/woff2" crossorigin>
@@ -316,6 +317,24 @@
         <button type="submit" value="save" class="primary">Save</button>
         <button type="submit" value="remove" formnovalidate>Remove</button>
         <button type="submit" value="cancel" formnovalidate>Cancel</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="push" aria-labelledby="push-title">
+    <form method="dialog">
+      <h2 id="push-title">When Glint is closed</h2>
+      <p>Glint can still tell you things on this device, as notifications. Your Cloudflare Worker sends them.</p>
+      <div class="kinds">
+        <label class="switch"><input type="checkbox" name="reminder" checked> Reminders</label>
+        <label class="switch"><input type="checkbox" name="meeting" checked> Meetings</label>
+        <label class="switch"><input type="checkbox" name="leave" checked> When to leave</label>
+        <label class="switch"><input type="checkbox" name="build" checked> Failed builds</label>
+        <label class="switch"><input type="checkbox" name="agent" checked> AI sessions that need you</label>
+      </div>
+      <label data-passcode>Passcode <input name="passcode" type="password" autocomplete="current-password" required></label>
+      <div class="actions">
+        <button type="submit" value="allow" class="primary">Allow notifications</button>
+        <button type="submit" value="cancel" formnovalidate>Not now</button>
       </div>
     </form>
   </dialog>

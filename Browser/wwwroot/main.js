@@ -19,6 +19,7 @@ import { Alerts } from './alerts.js';
 import { Agents, tools } from './agents.js';
 import { Star } from './star.js';
 import { Sync } from './sync.js';
+import { Push } from './push.js';
 import { livelier } from './chess.js';
 import { flow, grow, spring } from './liquid.js';
 
@@ -28,7 +29,7 @@ const touch = $('touch');
 const exit = $('exit');
 const loading = $('loading');
 const preference = matchMedia('(prefers-reduced-motion: reduce)');
-let reduced = preference.matches, bare = false, api, frame, last, exitTimer, pager, clock, nightClock, calendar, timer, today, player, github, youtube, memory, notes, game, keypad, focus, actions, alerts, star, sync, agents;
+let reduced = preference.matches, bare = false, api, frame, last, exitTimer, pager, clock, nightClock, calendar, timer, today, player, github, youtube, memory, notes, game, keypad, focus, actions, alerts, star, sync, agents, push;
 
 function options() {
   api.Options(reduced);
@@ -760,6 +761,8 @@ let rung;
 function alertUp(alert) {
   const { kind } = alert, name = alert.keys.join();
   const sad = kind === 'build' || kind === 'cancelled';
+  // This device shows a notification instead.
+  if (document.hidden && push.tells(kind)) return false;
   // A failed build can wait until morning, and it makes no sound.
   if (kind === 'build' && night) return false;
   if (kind !== 'build' && rung !== name) {
@@ -789,6 +792,7 @@ function alertUp(alert) {
 
 function checkAlerts() {
   focus.check();
+  push.follow(today.going);
   checkBuilds();
   // You may have ticked it off on another device already.
   if (alertsOn() && sync.settled) alerts.check();
@@ -822,13 +826,19 @@ function showAlerts(on) {
   $('bell').title = `${on ? 'Glint speaks up by itself' : 'Glint stays quiet'} (B)`;
   calendar.watched = github.watched = agents.watched = on;
   if (!on) alerts.current = null;
+  push.want(on);
   checkAlerts();
 }
 
 // Opens what the alert is about.
 function openNotice() {
-  const { kind } = alerts.current, trains = today.going?.trains;
+  const { kind } = alerts.current;
   alerts.dismiss();
+  openAbout(kind);
+}
+
+function openAbout(kind) {
+  const trains = today.going?.trains;
   if (kind === 'meeting') {
     calendar.today();
     open('clock', 3);
@@ -837,7 +847,7 @@ function openNotice() {
   else if (kind === 'reminder') open('notes', 0);
   else {
     open('today', trains ? 0 : 2);
-    if (kind !== 'soon') today.go(null);
+    if (['leave', 'cancelled'].includes(kind)) today.go(null);
   }
 }
 
@@ -1003,7 +1013,9 @@ function connect() {
     if (alertsOn()) timer.prepare();
     say(alertsOn() ? 'Glint tells you about reminders, meetings, builds, AI sessions and when to leave' : 'Glint stays quiet');
     noted = true;
+    if (alertsOn()) push.offer();
   };
+  push = new Push($('push'), { server: voiceServer, onNote: note, onReady: message => { say(message); noted = true; } });
   for (const kind of ['pointerdown', 'keydown']) document.addEventListener(kind, () => touched = performance.now(), true);
   sync = new Sync({
     server: voiceServer, prefer: livelier,
@@ -1016,6 +1028,19 @@ function connect() {
   sync.start();
   agents.start();
   showAlerts(localStorage.getItem('glint-alerts') !== 'off');
+  push.start();
+  // You tapped a notification, which either opened this page or found it open.
+  const about = new URLSearchParams(location.search).get('about');
+  if (about) {
+    history.replaceState(null, '', location.pathname);
+    openAbout(about);
+  }
+  navigator.serviceWorker?.addEventListener('message', ({ data }) => {
+    if (!data?.about) return;
+    if (bare) faceOnly(false);
+    nightOff();
+    openAbout(data.about);
+  });
   setInterval(checkAlerts, 1000);
   actions = voice({ go: open, timer, calendar, today, youtube, github, memory, notes, game });
   if (new URLSearchParams(location.search).has('state')) pager.go(music);

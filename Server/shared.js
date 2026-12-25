@@ -1,8 +1,11 @@
 // Reminders, notes, to-dos and chess, shared by every device with the passcode. Each device keeps a copy
 // of its own, works without this, and sends only what changed. Browser/wwwroot/sync.js is the other half.
+// Notifications live here too, because most of them are about the reminders.
+import { Notifier } from './notify.js';
+
 const most = 500;
 const text = longest => value => typeof value === 'string' && value.trim() && value.length <= longest;
-const time = value => Number.isFinite(value);
+const time = value => Number.isFinite(value) && Math.abs(value) < 8e15;  // As far as a date goes.
 const maybe = check => value => value === undefined || check(value);
 const sum = value => Array.isArray(value) && value.length === 3 && value.every(count => Number.isInteger(count) && Math.abs(count) < 1e6);
 
@@ -25,10 +28,12 @@ const valid = (kind, value) => {
 
 // A Durable Object: one small store that handles one change at a time.
 export class Shared {
-  constructor({ storage }) { this.storage = storage; }
+  constructor({ storage }, env) { Object.assign(this, { storage, notifier: new Notifier(storage, env) }); }
 
   async fetch(request) {
     const ask = await request.json();
+    if (ask.push) return Response.json(await this.notifier.device(ask.push));
+    if (ask.waiting) return Response.json({ store: '', ...await this.notifier.waiting() });
     let shared = await this.storage.get('shared');
     const fresh = !shared;
     // The name tells a device that the storage started over. An empty one must not empty the devices.
@@ -36,6 +41,7 @@ export class Shared {
     const { store, version } = shared;
     if (ask.store === store && Array.isArray(ask.changes)) for (const change of ask.changes) this.change(shared, change ?? {});
     if (fresh || shared.version !== version) await this.storage.put('shared', shared);
+    if (shared.version !== version) await this.notifier.plan();
     const known = ask.store === store && ask.version === shared.version;
     return Response.json({ store, version: shared.version, ...!known && { items: shared.items } });
   }
@@ -58,10 +64,12 @@ export class Shared {
     if (item) items[index] = next;
     else items.push(next);
   }
+
+  alarm() { return this.notifier.alarm(); }
 }
 
-export async function share(env, { store, version, changes }) {
-  const response = await env.SHARED.get(env.SHARED.idFromName('glint')).fetch('https://shared/', { method: 'POST', body: JSON.stringify({ store, version, changes }) });
+export async function share(env, { store, version, changes, push, waiting }) {
+  const response = await env.SHARED.get(env.SHARED.idFromName('glint')).fetch('https://shared/', { method: 'POST', body: JSON.stringify({ store, version, changes, push, waiting }) });
   if (!response.ok) throw new Error(`The shared storage answered ${response.status}`);
   return response.json();
 }

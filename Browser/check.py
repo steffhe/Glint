@@ -39,6 +39,7 @@ class FakeGemini:
         self.shared, self.version = {}, 0
         self.spotify = None
         self.computer, self.sessions = False, []
+        self.devices = []
         self.serve(page)
         page.route_web_socket(lambda url: url.startswith("wss://generativelanguage.googleapis.com/"), self.connect)
 
@@ -53,6 +54,7 @@ class FakeGemini:
         page.route("https://voice.test/shared", self.share)
         page.route("https://voice.test/spotify", self.client)
         page.route("https://voice.test/agents", self.agents)
+        page.route("https://voice.test/push", self.push)
 
     def page(self, route):
         response = route.fetch()
@@ -70,6 +72,20 @@ class FakeGemini:
         if ask["passcode"] != "sparkle":
             return route.fulfill(status=401, headers=cors, json=dict(error="passcode"))
         route.fulfill(headers=cors, json=dict(token="auth_tokens/test", model="gemini-4-live"))
+
+    def push(self, route):
+        cors = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Content-Type"}
+        if route.request.method == "OPTIONS":
+            return route.fulfill(status=204, headers=cors)
+        ask = json.loads(route.request.post_data)
+        assert ask["passcode"] == "sparkle"
+        if "subscription" in ask:
+            assert ask["timeZone"]
+            self.kinds, self.going = ask["kinds"], ask["going"]
+            self.devices = [ask["subscription"]["endpoint"]]
+        if "remove" in ask:
+            self.devices.remove(ask["remove"])
+        route.fulfill(headers=cors, json=dict(key="BAUG"))
 
     def events(self, route):
         cors = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Content-Type"}
@@ -1730,6 +1746,85 @@ def by_itself(page, name, press, gemini):
     expect(notice).to_be_hidden()
 
 
+def closed(page, name, press, gemini):
+    """Glint can be installed as an app, and it tells you things when it is closed."""
+    devtools = page.context.new_cdp_session(page)
+    manifest = devtools.send("Page.getAppManifest")
+    assert manifest["url"].endswith("/glint/manifest.webmanifest") and not manifest["errors"], manifest
+    # These windows are private, where nothing can be installed. That must be the only thing in the way.
+    problems = [each["errorId"] for each in devtools.send("Page.getInstallabilityErrors")["installabilityErrors"]]
+    assert set(problems) <= {"in-incognito"}, problems
+    page.context.grant_permissions(["notifications", "microphone"])
+    # Stands in for the browser's push service, which checks can't reach.
+    page.add_init_script("""{ let current = null;
+        PushManager.prototype.getSubscription = async () => current;
+        PushManager.prototype.subscribe = async ({ applicationServerKey }) => current = { endpoint: 'https://push.test/1', options: { applicationServerKey },
+            toJSON: () => ({ endpoint: 'https://push.test/1', keys: {} }), unsubscribe: async () => { current = null; return true; } }; }""")
+    page.reload()
+    expect(page.locator("#status")).to_have_text("Classic", timeout=60000)
+    dialog = page.locator("#push")
+    press("#bell")
+    press("#bell")
+    expect(dialog).to_be_visible()
+    expect(dialog.locator("[name=passcode]")).to_be_hidden()
+    assert dialog.evaluate("each => each.getBoundingClientRect().top >= 0 && each.getBoundingClientRect().bottom <= innerHeight")
+    page.wait_for_timeout(700)
+    page.screenshot(path=f"screens/{name}-notifications.png")
+    press("#push [value=cancel]")
+    expect(dialog).to_be_hidden()
+    assert not gemini.devices
+    press("#bell")
+    press("#bell")
+    press("#push [name=build]")
+    press("#push [value=allow]")
+    expect(page.locator("#hint")).to_have_text("Glint now tells you things here when it is closed")
+    assert gemini.kinds == ["reminder", "meeting", "leave", "agent"] and gemini.going is None, (gemini.kinds, gemini.going)
+    assert gemini.devices == ["https://push.test/1"]
+    # The bell takes it along, and lets you choose again.
+    press("#bell")
+    page.wait_for_timeout(500)
+    assert not gemini.devices
+    press("#bell")
+    page.wait_for_timeout(500)
+    assert gemini.devices
+    expect(dialog.locator("[value=allow]")).to_have_text("Save")
+    expect(dialog.locator("[name=build]")).not_to_be_checked()
+    press("#push [value=cancel]")
+
+    found = []
+    devtools.on("ServiceWorker.workerRegistrationUpdated", lambda event: found.extend(event["registrations"]))
+    devtools.send("ServiceWorker.enable")
+    page.wait_for_timeout(300)
+    worker, home = page.context.service_workers[0], urlparse(base)
+    def deliver(kind, title):
+        devtools.send("ServiceWorker.deliverPushMessage", dict(origin=f"{home.scheme}://{home.netloc}", registrationId=found[0]["registrationId"],
+                      data=json.dumps(dict(id="a", kind=kind, title=title, body="Text", at=round(time.time() * 1000)))))
+        page.wait_for_timeout(700)
+        return worker.evaluate("async () => (await registration.getNotifications()).map(({ title, body }) => [title, body])")
+    # While you look at Glint, it tells you itself.
+    assert deliver("reminder", "Ringe mamma") == []
+    page.goto("about:blank")
+    assert deliver("reminder", "Ringe mamma") == [["Ringe mamma", "Text"]]
+    # A tap on one opens what it is about.
+    page.goto(base + "?about=reminder")
+    expect(page.locator("#status")).to_have_text("Classic", timeout=60000)
+    page.wait_for_timeout(300)
+    assert worker.evaluate("async () => (await registration.getNotifications()).length") == 0
+    assert "about" not in page.url
+    level(page, 0, "notes")
+    worker.evaluate("async () => { for (const each of await clients.matchAll({ type: 'window' })) each.postMessage({ about: 'meeting' }); }")
+    level(page, 3, "clock")
+    # The server gets to know which departure you want to catch.
+    page.evaluate("""() => { localStorage['glint-going'] = JSON.stringify({ id: 'test 1', at: Date.now() + 36e5, walk: 5, line: 'L2', to: 'Ski', stop: { id: 'NSR:StopPlace:1' } }); }""")
+    page.reload()
+    expect(page.locator("#status")).to_have_text("Classic", timeout=60000)
+    page.wait_for_timeout(1500)
+    assert gemini.going and gemini.going["id"] == "test 1", gemini.going
+    page.evaluate("delete localStorage['glint-going']")
+    page.reload()
+    expect(page.locator("#status")).to_have_text("Classic", timeout=60000)
+
+
 def two_devices(page, name, press, gemini):
     """What you do here shows up on another device with the passcode, and the other way around."""
     here, there = page, page.context.browser.new_page(viewport=dict(width=820, height=1000))
@@ -1936,6 +2031,7 @@ with sync_playwright() as pw:
             by_voice(page, name, press, gemini)
             in_writing(page, name, press, gemini)
             coding(page, name, press, gemini)
+            closed(page, name, press, gemini)
             by_itself(page, name, press, gemini)
             if name == "desktop":
                 two_devices(page, name, press, gemini)
