@@ -124,7 +124,7 @@ The bell at the top turns the notifications on and off along with the rest. Turn
 
 The Worker wakes up when something is due and sends it through the push service of your browser, which is Google's for Chrome. The text is encrypted, so only your device can read it. The service sees that a message comes from Glint's address, and when. The Worker keeps an address for each device, the departure you chose, your meetings for the next three hours and the keys for this in its storage, so there is nothing to set up. It only looks at your calendars and GitHub by itself while a device wants to know about them.
 
-The app is the same web page and keeps no copy of it, so it is always the latest version and needs a connection to open. `manifest.webmanifest` describes the app, `push.js` asks for permission, `sw.js` shows the notifications, `Server/notify.js` decides when to send one and `Server/push.js` sends it.
+The app is the same web page and keeps no copy of it, so it is always the latest version and needs a connection to open. Browsers may hold on to some files for ten minutes, so if Glint can't start right after an update, it fetches all of them again. `manifest.webmanifest` describes the app, `push.js` asks for permission, `sw.js` shows the notifications, `Server/notify.js` decides when to send one and `Server/push.js` sends it.
 
 ### Glint speaks up
 

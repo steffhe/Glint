@@ -1183,7 +1183,7 @@ function connect() {
   requestAnimationFrame(animate);
 }
 
-$('retry').onclick = () => location.reload();
+if (window.wake) wake.began = true;
 try {
   const { dotnet } = await import('./_framework/dotnet.js');
   const runtime = await dotnet.create();
@@ -1194,6 +1194,11 @@ try {
   connect();
 } catch (error) {
   console.error(error);
-  loading.querySelector('span').textContent = 'Glint couldn’t start.';
-  $('retry').hidden = false;
+  // The browser may still show an older page without this.
+  if (window.wake) wake.failed();
+  else {
+    loading.querySelector('span').textContent = 'Glint couldn’t start.';
+    $('retry').hidden = false;
+    $('retry').onclick = () => location.reload();
+  }
 }
