@@ -49,13 +49,22 @@ public sealed partial class WebApp : Application
         }
     }
 
+    // Far lets the eyes go all the way to the edge.
     [JSExport]
-    public static void Look(double x, double y)
+    public static void Look(double x, double y, bool far)
     {
         double now = Clock.Elapsed.TotalSeconds;
         Buddy.Activity(now);
-        Motion.Follow(x, y, now);
+        Motion.Follow(x, y, now, far);
     }
+
+    // The bottom of an alert above the face, in the face's own coordinates.
+    [JSExport]
+    public static void Peek(double x, double y) => Motion.Peek(x, y, Clock.Elapsed.TotalSeconds);
+
+    // How much of the screen the big moments may use, from 0 to 1.
+    [JSExport]
+    public static void Roam(double share) => face.Roam = share;
 
     // Keeps Glint from falling asleep.
     [JSExport]

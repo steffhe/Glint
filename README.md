@@ -262,7 +262,9 @@ Try **Play demo** to see a 9.5-second conversation. Move the pointer over the fa
 
 ## Design
 
-[Capshots Classic](https://github.com/steffhe/Capshots/blob/main/Assets/Scripts/Core/FaceDesigns.cs) has two solid oval eyes and no resting mouth. Glint keeps their 2:3 proportions, separation and limited gaze, and fills a dark screen without an outline. A win turns the eyes into soft arches with a grin and four-point glints. A surprised wake-up shows wide eyes with pupils. Listening tilts the head and sends sound waves out beside the eyes, thinking narrows one eye under a rising thought, speaking opens a mouth in syllables, and sleep closes the lids with drifting z's.
+[Capshots Classic](https://github.com/steffhe/Capshots/blob/main/Assets/Scripts/Core/FaceDesigns.cs) has two solid oval eyes and no resting mouth. Glint keeps their 2:3 proportions, separation, and fills a dark screen without an outline. A win turns the eyes into soft arches with a grin and four-point glints. A surprised wake-up shows wide eyes with pupils. Listening tilts the head and sends sound waves out beside the eyes, thinking narrows one eye under a rising thought, speaking opens a mouth in syllables, and sleep closes the lids with drifting z's.
+
+Most of the time the gaze is limited too, so Glint seems to look at you, also while you talk together. In bigger moments the eyes move further: a thought makes Glint look away to one side, a surprise makes it hop, and an alert makes it look up. Only your finger or pointer takes them all the way to the edge of the screen, where they flatten and slip a little out of view. In feelings, the two eyes differ a little in size, most of all when Glint is curious.
 
 Every movement runs on springs. Eyes and mouth are each one soft outline that morphs between expressions, stretches along fast glances and wobbles as it settles. The eye behind the glance and the mouth catch up a moment later.
 

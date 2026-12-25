@@ -380,7 +380,15 @@ function hear() {
   api.Hear(Math.sqrt(sum / samples.length));
 }
 
+// How far the eyes may go. A smaller face has no real edge to press against, and beside something else it stays where it is.
+function room() {
+  if (pager.page !== 0 || night || writing()) return 0;
+  const { classList } = document.body;
+  return choosing() || classList.contains('talking') && classList.contains('subtitled') ? .55 : 1;
+}
+
 function update() {
+  api.Roam(room());
   hear();
   const state = api.Tick();
   if (!state) return;
@@ -496,7 +504,7 @@ function moveStar(dt, now) {
   // Glint can't help looking, unless you guide the eyes yourself.
   if (star.flying && star.speed > 150 && !down && now - chased > 500 && [0, table].some(page => Math.abs(pager.offset(page, pager.position)) < 1)) {
     const box = $('visor').getBoundingClientRect();
-    api.Look(2 * (star.x - box.x) / box.width - 1, 2 * (star.y - box.y) / box.height - 1);
+    api.Look(2 * (star.x - box.x) / box.width - 1, 2 * (star.y - box.y) / box.height - 1, false);
   }
 }
 
@@ -763,7 +771,8 @@ function alertUp(alert) {
   noticed = performance.now();
   if (youtube.playing) say(`${alert.title} · ${alert.text}`);
   // Don't pull you away from what you are doing. The notice is enough then.
-  if (!occupied()) {
+  const free = !occupied();
+  if (free) {
     nightOff();
     reaction = sad ? 'Classic' : 'Surprised';
     reactUntil = performance.now() + (sad ? 14000 : 5000);
@@ -771,6 +780,11 @@ function alertUp(alert) {
     if (sad) api.Feel('Sad');
   }
   showNotice(alert);
+  // The eyes look up at it.
+  if (free && pager.page === 0 && !notice.hidden) {
+    const box = $('notice').getBoundingClientRect(), middle = onFace(0, 0);
+    api.Peek((box.x + box.width / 2 - middle.x) / middle.scale, (box.y + 44 - middle.y) / middle.scale);
+  }
 }
 
 function checkAlerts() {
@@ -903,7 +917,7 @@ function connect() {
     onLook: square => {
       if (pager.page !== table) return;
       const at = centre(square.getBoundingClientRect()), { x, y } = centre(game.seat.getBoundingClientRect());
-      api.Look(Math.max(-1, Math.min(1, (at.x - x) / 200)), Math.max(-1, Math.min(1, (at.y - y) / 200)));
+      api.Look(Math.max(-1, Math.min(1, (at.x - x) / 200)), Math.max(-1, Math.min(1, (at.y - y) / 200)), false);
       clearTimeout(glance);
       glance = setTimeout(() => api.Select('release'), 1200);
     }
@@ -1069,7 +1083,7 @@ function connect() {
     if (!e.isPrimary) return;
     if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) dragged = true;
     const r = touch.getBoundingClientRect();
-    api.Look(2 * (e.clientX - r.left) / r.width - 1, 2 * (e.clientY - r.top) / r.height - 1);
+    api.Look(2 * (e.clientX - r.left) / r.width - 1, 2 * (e.clientY - r.top) / r.height - 1, true);
     if (e.pointerType === 'mouse') revealExit();
   };
   touch.onpointerleave = () => api.Select('release');

@@ -40,6 +40,7 @@ internal static class Checks
             throw new InvalidOperationException("Classic proportions changed.");
         Motion();
         Liquid();
+        Edges();
         Voice();
         Conversation();
         return 0;
@@ -153,6 +154,45 @@ internal static class Checks
         if (Peak() > .1) throw new InvalidOperationException("The liquid never settled.");
     }
 
+    // The eyes move further in big moments, and stay near the middle otherwise.
+    private static void Edges()
+    {
+        const double touch = Companion.EyeX + Companion.RadiusX;
+        // The farthest the eyes get to the sides and up.
+        static (double X, double Up) Reach(Action<Companion, Expression> begin, double roam, double seconds = 3)
+        {
+            var buddy = new Companion();
+            var motion = new Expression(new Random(5)) { Roam = roam };
+            double x = 0, up = 0, start = 1;
+            for (double t = 0; t < start + seconds; t += .016)
+            {
+                if (t >= start && buddy.Revision == 0 && x == 0) begin(buddy, motion);
+                buddy.Update(t);
+                motion.Advance(buddy, t, false);
+                if (t < start) continue;
+                (x, up) = (Math.Max(x, Math.Abs(motion.X)), Math.Max(up, -motion.Y));
+            }
+            return (x, up);
+        }
+
+        if (Reach((c, _) => c.Select(Mood.Thinking, 1), 1, 10).X is var away && (away < 1.5 * Companion.ReachX || away + touch > 750))
+            throw new InvalidOperationException("Thinking looked away too little or too far.");
+        if (Reach((c, _) => c.Select(Mood.Surprised, 1), 1, .5).Up is < 60 or > 160)
+            throw new InvalidOperationException("Glint did not make a small jump.");
+        if (Reach((_, m) => m.Follow(1, 0, 1, true), 1, 1.5).X + touch < 750)
+            throw new InvalidOperationException("A finger did not guide the eyes to the edge.");
+        if (Reach((_, m) => m.Follow(1, 0, 1), 1, 1.5).X > 1.2 * Companion.ReachX)
+            throw new InvalidOperationException("A glance went too far.");
+        if (Reach((c, m) => { c.Select(Mood.Speaking, 1); m.Follow(1, -1, 1, true); }, 1).X > 1.2 * Companion.ReachX)
+            throw new InvalidOperationException("Glint looked away while it spoke.");
+        foreach (var mood in Enum.GetValues<Mood>())
+        {
+            var (x, up) = Reach((c, _) => c.Select(mood, 1), 0);
+            if (x > Companion.ReachX || up > Companion.ReachY)
+                throw new InvalidOperationException($"{mood} needed more room than there is.");
+        }
+    }
+
     private static void Motion()
     {
         var buddy = new Companion();
@@ -161,8 +201,8 @@ internal static class Checks
         {
             buddy.Update(t);
             motion.Advance(buddy, t, reduce);
-            if (Math.Abs(motion.X) > Companion.ReachX || Math.Abs(motion.Y) > Companion.ReachY)
-                throw new InvalidOperationException("Gaze escaped the Classic face bounds.");
+            if (Math.Abs(motion.X) > motion.EdgeX || Math.Abs(motion.Y) > motion.EdgeY)
+                throw new InvalidOperationException("Gaze escaped the screen.");
         }
 
         At(0);

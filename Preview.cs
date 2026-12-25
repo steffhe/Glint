@@ -43,7 +43,7 @@ internal static class Preview
         const int width = 364, height = 600;
         var buddy = new Companion();
         var motion = new Expression(new Random(7));
-        var face = new Face(buddy, motion);
+        var face = new Face(buddy, motion) { Roam = 0 };
         var size = new Size(width, height);
         face.Measure(size);
         face.Arrange(new Rect(size));

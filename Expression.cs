@@ -6,39 +6,42 @@ namespace Glint;
 // Continuous weights let a new gesture start from the pose already on screen.
 internal readonly record struct Pose(double Left, double Right, double Joy = 0,
     double Doze = 0, double Surprise = 0, double Listen = 0, double Think = 0, double Speak = 0,
-    double Love = 0, double Sad = 0, double Cheer = 0, double Smile = 0, double Blush = 0)
+    double Love = 0, double Sad = 0, double Cheer = 0, double Smile = 0, double Blush = 0,
+    double Skew = 0)
 {
+    // Skew makes the right eye larger and the left one smaller.
     // A feeling reshapes the eyes and bends the mouth of whatever Glint is doing.
     public static Pose For(Mood mood, Feeling feeling) => For(mood) + feeling switch
     {
-        Feeling.Happy => new(0, 0, Cheer: 1, Smile: 1, Blush: .8),
-        Feeling.Amused => new(0, 0, Joy: 1, Smile: 1, Blush: 1),
-        Feeling.Surprised => new(0, 0, Surprise: .85),
-        Feeling.Loving => new(0, 0, Love: 1, Smile: .9, Blush: 1),
-        Feeling.Sad => new(-.06, -.06, Sad: 1, Smile: -1),
-        Feeling.Curious => new(-.16, .14, Smile: .35),
+        Feeling.Happy => new(.06, .06, Cheer: 1, Smile: 1, Blush: .8, Skew: .05),
+        Feeling.Amused => new(0, 0, Joy: 1, Smile: 1, Blush: 1, Skew: .08),
+        Feeling.Surprised => new(0, 0, Surprise: .85, Skew: .05),
+        Feeling.Loving => new(0, 0, Love: 1, Smile: .9, Blush: 1, Skew: -.04),
+        Feeling.Sad => new(-.1, -.1, Sad: 1, Smile: -1, Skew: .05),
+        Feeling.Curious => new(-.16, .1, Smile: .35, Skew: .12),
         _ => default
     };
 
     public static Pose For(Mood mood) => mood switch
     {
-        Mood.Listening => new(1.08, 1.08, Listen: 1, Smile: .5),
-        Mood.Thinking => new(1, 1.04, Think: 1),
+        Mood.Listening => new(1.08, 1.08, Listen: 1, Smile: .5, Skew: .03),
+        Mood.Thinking => new(1, 1, Think: 1),
         Mood.Speaking => new(1, 1, Speak: 1),
-        Mood.Happy => new(1, 1, Joy: 1, Smile: 1, Blush: 1),
+        Mood.Happy => new(1, 1, Joy: 1, Smile: 1, Blush: 1, Skew: .04),
         Mood.Sleeping => new(1, 1, Doze: 1),
-        Mood.Surprised => new(1, 1, Surprise: 1),
+        Mood.Surprised => new(1, 1, Surprise: 1, Skew: .05),
         _ => new(1, 1)
     };
 
     public static Pose operator +(Pose a, Pose b) => new(a.Left + b.Left, a.Right + b.Right,
         a.Joy + b.Joy, a.Doze + b.Doze, a.Surprise + b.Surprise,
         a.Listen + b.Listen, a.Think + b.Think, a.Speak + b.Speak,
-        a.Love + b.Love, a.Sad + b.Sad, a.Cheer + b.Cheer, a.Smile + b.Smile, a.Blush + b.Blush);
+        a.Love + b.Love, a.Sad + b.Sad, a.Cheer + b.Cheer, a.Smile + b.Smile, a.Blush + b.Blush,
+        a.Skew + b.Skew);
 
     public static Pose operator *(Pose a, double k) => new(a.Left * k, a.Right * k,
         a.Joy * k, a.Doze * k, a.Surprise * k, a.Listen * k, a.Think * k, a.Speak * k,
-        a.Love * k, a.Sad * k, a.Cheer * k, a.Smile * k, a.Blush * k);
+        a.Love * k, a.Sad * k, a.Cheer * k, a.Smile * k, a.Blush * k, a.Skew * k);
 }
 
 // A damped spring keeps its velocity when the target changes, so motion never restarts.
@@ -114,15 +117,29 @@ internal sealed class Expression
     public Skin MouthSkin { get; } = new();
     // The same pose a moment later. Lower edges follow upper ones, like something poured.
     public Pose Lag { get; private set; } = Pose.For(Mood.Classic);
-    private Spring x, y, trailX, trailY, tilt, jelly;
+    private Spring x, y, trailX, trailY, tilt, jelly, turn;
+    private bool far;
+    private double thinkSide = -1;
+    private double roam = 1, peekAt = double.NegativeInfinity, peekX, peekY;
+    // How far the screen reaches from the middle of the face, in its own coordinates.
+    public double EdgeX { get; set; } = 750;
+    public double EdgeY { get; set; } = 450;
+    // How much of that the big moments may use. At 1 the eyes press against the edge, at 0 they stay near the middle.
+    public double Roam { get; set; } = 1;
+    // Usually the top of the screen. While Glint peeks at an alert, it is the alert.
+    public double Ceiling { get; private set; } = -450;
+    // The side of the raised eye and the thought, from -1 to 1. Glint looks the other way.
+    public double Turn => turn.Value;
+    private double LimitX => ReachX + roam * Max(0, EdgeX - ReachX);
+    private double LimitY => ReachY + roam * Max(0, EdgeY - ReachY);
     public Pose Current { get; private set; } = Pose.For(Mood.Classic);
-    public double X => Clamp(x.Value, -ReachX, ReachX);
-    public double Y => Clamp(y.Value, -ReachY, ReachY);
+    public double X => Clamp(x.Value, -LimitX, LimitX);
+    public double Y => Clamp(y.Value, -LimitY, LimitY);
     public double SpeedX => x.Speed;
     public double SpeedY => y.Speed;
     // The trailing eye and the mouth follow the gaze a moment later.
-    public double TrailX => Clamp(trailX.Value, -ReachX, ReachX);
-    public double TrailY => Clamp(trailY.Value, -ReachY, ReachY);
+    public double TrailX => Clamp(trailX.Value, -LimitX, LimitX);
+    public double TrailY => Clamp(trailY.Value, -LimitY, LimitY);
     public double Tilt => tilt.Value;
     // Positive widens the soft shapes, negative makes them taller.
     public double Jelly => jelly.Value;
@@ -143,8 +160,10 @@ internal sealed class Expression
         return t * t * (3 - 2 * t);
     }
 
-    public void Follow(double x, double y, double now)
+    // A finger or a pointer can guide the eyes all the way to the edge. Anything else only earns a glance.
+    public void Follow(double x, double y, double now, bool far = false)
     {
+        this.far = far;
         pointerX = Clamp(x, -1, 1);
         pointerY = Clamp(y, -1, 1);
         followUntil = now + 1.65;
@@ -152,6 +171,19 @@ internal sealed class Expression
     }
 
     public void Release() => followUntil = 0;
+
+    // Looks up towards something above the face, whose lower edge is at y.
+    public void Peek(double x, double y, double now)
+    {
+        (peekX, peekY) = (x, y);
+        peekAt = now;
+    }
+
+    // Small moves stay small. Only the last stretch goes for the edge.
+    private static double Stretch(double at, double near, double far) => at * near + at * at * at * Max(0, far - near);
+
+    // A long dart doesn't throw the liquid harder than it can take.
+    private static double Soften(double push) => 40000 * Tanh(push / 40000);
 
     public void Chase(double now)
     {
@@ -173,8 +205,13 @@ internal sealed class Expression
         last = now;
         var mood = model.MoodNow;
         bool changed = model.Revision != revision;
+        roam += (Clamp(Roam, 0, 1) - roam) * (1 - Exp(-6 * dt));
+        if (Abs(Roam - roam) < .001) roam = Roam;
         if (changed)
         {
+            // Unless a thought is still fading, the next one starts on the other side.
+            if (mood == Mood.Thinking && revision >= 0 && Current.Think < .05)
+                turn = new Spring { Value = thinkSide = -thinkSide };
             if (mood == Mood.Happy && model.Feeling == Feeling.None) joyAt = model.Since;
             if (model.Feeling == Feeling.Amused && feeling != Feeling.Amused) joyAt = now;
             feeling = model.Feeling;
@@ -209,6 +246,8 @@ internal sealed class Expression
         if (reduce)
         {
             x = y = trailX = trailY = tilt = jelly = default;
+            turn = new Spring { Value = 1 };
+            Ceiling = -EdgeY;
             LeftSkin.Rest();
             RightSkin.Rest();
             MouthSkin.Rest();
@@ -238,13 +277,12 @@ internal sealed class Expression
             lean = dx * .075;
         }
         if (mood == Mood.Listening && !following) lean = .05;
-        if (mood == Mood.Thinking) { dx = .75; dy = -.9; lean = -.045; }
         // Wide eyes still follow what surprised them.
         if (mood is Mood.Sleeping or Mood.Happy || mood == Mood.Surprised && !following) dx = dy = lean = 0;
         switch (feeling)
         {
-            case Feeling.Curious: lean = .085; break;
-            case Feeling.Sad: dy = .55; lean = -.035; break;
+            case Feeling.Curious: lean = .14; break;
+            case Feeling.Sad: dy = 1; lean = -.06; break;
             case Feeling.Loving or Feeling.Amused: (dx, dy) = (.4 * dx, .4 * dy); break;
         }
 
@@ -270,6 +308,41 @@ internal sealed class Expression
             }
         }
 
+        // How far the eyes can go before they touch the edge, and a little further.
+        double push = Max(0, roam - .6) / .4;
+        double farX = ReachX + roam * (Clamp(EdgeX - EyeX - RadiusX, ReachX, 800) - ReachX) + 40 * push;
+        double farUp = ReachY + roam * (Clamp(EdgeY + EyeY - RadiusY, ReachY, 480) - ReachY) + 45 * push;
+        double farDown = ReachY + roam * (Clamp(EdgeY - EyeY - RadiusY, ReachY, 480) - ReachY) + 45 * push;
+        double goX = dx * ReachX, goY = dy * ReachY, turning = thinkSide;
+        bool attentive = mood is Mood.Listening or Mood.Speaking;
+        if (StarSize > 0) goX *= 1 + 1.6 * roam;
+        else if (following && far && mood == Mood.Classic)
+            (goX, goY) = (Stretch(dx, ReachX, farX), Stretch(dy, ReachY, dy < 0 ? farUp : farDown));
+        else if (!attentive && !following && feeling == Feeling.None) (goX, goY) = (goX * (1 + .8 * roam), goY * (1 + .5 * roam));
+        if (feeling == Feeling.Sad) goY += 28;
+        double pace = 17;
+        if (mood == Mood.Thinking)
+        {
+            // It looks away without going to the edge. A long thought slowly changes sides.
+            if ((int)(Age / 7) % 2 == 1) turning = -turning;
+            goX = -turning * Max(ReachX, .45 * farX);
+            goY = -Max(ReachY, .35 * Min(farUp, 330));
+            lean = -.05 * turning;
+            pace = 7;
+        }
+        // A small jump.
+        if (mood == Mood.Surprised && Age < .26) (goX, goY) = (0, -Max(ReachY, .4 * Min(farUp, 300)));
+        double peek = now - peekAt;
+        Ceiling = -EdgeY;
+        // One look at the alert, then back at you.
+        if (peek is > .75 and < 2.1)
+        {
+            Ceiling = Max(-EdgeY, peekY);
+            goX = Clamp(.3 * peekX, -farX, farX);
+            pace = 11;
+            goY = Min(-ReachY, .5 * (Ceiling - EyeY + RadiusY)) * roam;
+        }
+
         // The eyes lead the tilt. A still pointer eventually releases attention.
         // Small fixed steps make the springs behave alike at any frame rate.
         var (frequency, damping) = mood switch
@@ -289,10 +362,11 @@ internal sealed class Expression
             lagSpeed += ((Current + Lag * -1) * (22 * 22) + lagSpeed * (-2 * .55 * 22)) * h;
             Lag += lagSpeed * h;
             double fromX = x.Speed, fromY = y.Speed;
-            x.Step(dx * ReachX, 17, .68, h);
-            y.Step(dy * ReachY, 17, .68, h);
+            x.Step(goX, pace, .68, h);
+            y.Step(goY, pace, .68, h);
             trailX.Step(x.Value, 19, .6, h);
             trailY.Step(y.Value, 19, .6, h);
+            turn.Step(turning, 8, .8, h);
             tilt.Step(lean, 8.5, .5, h);
             jelly.Step(0, 16, .2, h);
             shoveX += x.Speed - fromX;
@@ -300,7 +374,7 @@ internal sealed class Expression
             skinTime += h;
             // The skins are heavier to compute and stay smooth at half the rate.
             if (skinTime < .006) continue;
-            double pushX = shoveX / skinTime, pushY = shoveY / skinTime;
+            double pushX = Soften(shoveX / skinTime), pushY = Soften(shoveY / skinTime);
             LeftSkin.Step(pushX, pushY, buzz, now, skinTime);
             RightSkin.Step(pushX, pushY, buzz, now, skinTime);
             MouthSkin.Step(.6 * pushX, .6 * pushY, 0, now, skinTime);
