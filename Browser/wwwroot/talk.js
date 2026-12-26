@@ -56,6 +56,7 @@ export class Talk {
   #failures = 0;
   #lastExchange = 0;
   #ended = false;
+  #farewell;  // When to hang up, once you have said goodbye.
   #aloud = false;
   ready = false;
   paused = false;
@@ -150,12 +151,19 @@ export class Talk {
   levels() {
     const speaking = this.#context?.currentTime < this.#playUntil;
     if (speaking || this.#busy && !this.voice) this.#lastExchange = performance.now();
-    else if (this.#leaving && !this.#pending.size && !this.#owed) this.#reopen();
+    else if (this.#leaving && !this.#pending.size && !this.#owed && !this.#farewell) this.#reopen();
     if (performance.now() - this.#lastExchange > quietLimit) this.stop('quiet');
     if (this.#ended || !this.#context) return [0, -1];
     while (this.#cues[0]?.at <= this.#context.currentTime) this.#cues.shift().run();
+    if (!speaking && performance.now() > this.#farewell) {
+      this.stop('goodbye');
+      return [0, -1];
+    }
     return [this.voice ? volume(this.#input, this.#samples) : 0, speaking ? volume(this.#output, new Float32Array(1024)) : -1];
   }
+
+  // You said goodbye, so hang up as soon as Glint has said it too.
+  finish() { this.#farewell = performance.now() + patience; }
 
   stop(reason) {
     if (this.#ended) return;
@@ -255,6 +263,7 @@ export class Talk {
   async #reopen(limited = false) {
     this.#leaving = false;
     this.#drop();
+    if (this.#farewell) return this.stop('goodbye');
     if (++this.#failures > 3) return this.stop('connection');
     try {
       // What the limit refused was never answered, and may not be in Gemini's memory.
@@ -286,6 +295,7 @@ export class Talk {
     if (!serverContent) return;
     if (serverContent.inputTranscription?.text) this.#onHeard(serverContent.inputTranscription.text);
     if (serverContent.interrupted) {
+      if (this.#farewell) return this.stop('goodbye');
       // What you just wrote still needs its answer.
       if (this.voice) this.#answered();
       this.#hush();
@@ -309,6 +319,11 @@ export class Talk {
       this.#failures = 0;
       // While an action is under way, its own answer brings the reply.
       if (this.#pending.size) return;
+      if (this.#farewell) {
+        // Its goodbye can come in a turn of its own.
+        this.#farewell = performance.now() + (this.#owed ? 2500 : 0);
+        return;
+      }
       if (!this.#owed) this.#busy = false;
       this.#answerCalls();
       if (this.#owed) this.#expect(2500);

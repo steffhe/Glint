@@ -139,11 +139,11 @@ function talkOff(ended, reason) {
   memory.save();
   // What you made Glint forget must not come back with the last conversation.
   past = reason === 'connection' || forgot ? null : { handle: ended.handle, at: Date.now() };
-  const problem = reason && (problems[reason] ?? 'The conversation was cut off.');
+  const problem = reason && reason !== 'goodbye' && (problems[reason] ?? 'The conversation was cut off.');
   if (ended.voice) {
     api.Hear(-1);
-    showTalk('off', problem, reason);
-  } else if (reason && reason !== 'quiet') {
+    showTalk('off', problem, problem);
+  } else if (problem && reason !== 'quiet') {
     unsend();
     rest();
     say(problem, problem);
@@ -1139,6 +1139,10 @@ function connect() {
   });
   setInterval(checkAlerts, 1000);
   actions = voice({ go: open, timer, calendar, today, youtube, github, memory, notes, game,
+    leave: () => {
+      if (talk?.voice) talk.finish();
+      return Boolean(talk?.voice);
+    },
     camera: async open => open && !talk?.voice ? 'The camera only works while they talk with you out loud.' : look(open, true) });
   if (new URLSearchParams(location.search).has('state')) pager.go(music);
   player.returned();

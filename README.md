@@ -209,7 +209,7 @@ Open http://127.0.0.1:8028/ in a browser. Anything shipped to the browser is pub
 
 ## Real conversation
 
-**Talk** connects the browser to [Gemini Live](https://aistudio.google.com/docs/models/gemini-4-live). Glint listens, thinks and answers out loud, and its mouth follows the real voice. You can interrupt it. Gemini also picks a feeling when a reply has one, so Glint looks happy, amused, surprised, loving, sad or curious as it talks. Your voice is sent to Google while you talk. The conversation ends when you press **End talk**, hide the tab, start music or a video, or stay quiet for three minutes.
+**Talk** connects the browser to [Gemini Live](https://aistudio.google.com/docs/models/gemini-4-live). Glint listens, thinks and answers out loud, and its mouth follows the real voice. You can interrupt it. Gemini also picks a feeling when a reply has one, so Glint looks happy, amused, surprised, loving, sad or curious as it talks. Your voice is sent to Google while you talk. The conversation ends when you say goodbye, such as "goodbye Glint" or "ha det, Glint", press **End talk**, hide the tab, start music or a video, or stay quiet for three minutes.
 
 **Subtitles** show what Glint says in step with its voice, under the face or the view, also with **Face only**. Switch them off with the button beside **End talk**, or with the S key. Your browser remembers the choice.
 

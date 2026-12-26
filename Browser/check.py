@@ -1489,6 +1489,18 @@ def by_voice(page, name, press, gemini):
     assert len(gemini.conversations) == talks + 1, gemini.conversations
     assert gemini.conversations[-1]["conversation"][0] == dict(who="you", text="Jeg har en katt."), gemini.conversations[-1]
     press("#tv button")
+    # After a goodbye, Glint has the last word and hangs up.
+    press("#talk")
+    expect(page.locator("#talk")).to_have_text("End talk")
+    assert call("end_conversation")["ending"]
+    expect(page.locator("#talk")).to_have_text("End talk")
+    second = dict(inlineData=dict(mimeType="audio/pcm;rate=24000", data=base64.b64encode(bytes(48000)).decode()))
+    gemini.send(serverContent=dict(modelTurn=dict(parts=[second])))
+    gemini.send(serverContent=dict(turnComplete=True))
+    page.wait_for_timeout(500)
+    assert page.locator("#talk").inner_text() == "End talk", "The goodbye was cut off"
+    expect(page.locator("#talk")).to_have_text("Talk", timeout=2000)
+    assert "problem" not in page.locator("#hint").get_attribute("class")
 
 
 def by_camera(page, name, press, gemini):
