@@ -92,6 +92,14 @@ public sealed partial class WebApp : Application
             Buddy.Feel(feeling, Clock.Elapsed.TotalSeconds);
     }
 
+    // A face from the menu. It stays, unlike a feeling in a conversation.
+    [JSExport]
+    public static void Show(string name)
+    {
+        if (Enum.TryParse<Feeling>(name, out var feeling) && Enum.IsDefined(feeling))
+            Buddy.Show(feeling, Clock.Elapsed.TotalSeconds);
+    }
+
     [JSExport]
     public static void Options(bool reduced)
     {
@@ -117,6 +125,6 @@ public sealed partial class WebApp : Application
         face.Advance(now, changed);
         if (!changed) return null;
         lastRevision = Buddy.Revision;
-        return (Buddy.Playing ? "demo:" : "") + Buddy.MoodNow;
+        return (Buddy.Playing ? "demo:" : "") + (Buddy.Showing ? Buddy.Feeling.ToString() : Buddy.MoodNow.ToString());
     }
 }

@@ -27,6 +27,7 @@
     <symbol id="camera-icon" viewBox="0 0 24 24"><path d="M9 5h6l1.5 2.5H19a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9.5a2 2 0 0 1 2-2h2.5z"/><circle cx="12" cy="13" r="3.5"/></symbol>
     <symbol id="lines" viewBox="0 0 24 24"><path d="M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM7 12h3M14 12h3M7 16h7M18 16h-.01"/></symbol>
     <symbol id="spotify" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z"/></symbol>
+    <symbol id="sort-icon" viewBox="0 0 24 24"><path d="M4 6h.01M4 12h.01M4 18h.01M9 6h11M9 12h11M9 18h11"/></symbol>
     <symbol id="waves" viewBox="0 0 24 24"><path d="M3 9q3-5 6 0t6 0 6 0M3 16q3-5 6 0t6 0 6 0"/></symbol>
     <symbol id="hey-icon" viewBox="0 0 24 24"><path d="M5 8a7 7 0 0 1 14 0c0 5-4.5 5.5-5 9.5a3.5 3.5 0 0 1-6.5 1.5M9 9a3 3 0 0 1 6 0c0 2-2.5 2.5-2.5 4.5"/></symbol>
     <symbol id="mic-icon" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
@@ -176,12 +177,12 @@
         <button aria-label="Glint" disabled></button>
         <button aria-label="Clock" disabled></button>
         <button aria-label="Today" disabled></button>
+        <button aria-label="Reminders and notes" disabled></button>
         <button aria-label="Music" disabled></button>
         <button aria-label="YouTube" disabled></button>
         <button aria-label="Keys" disabled></button>
         <button aria-label="GitHub" disabled></button>
         <button aria-label="Memory" disabled></button>
-        <button aria-label="Reminders and notes" disabled></button>
         <button aria-label="Chess" disabled></button>
       </nav>
       <div id="menu" role="group" aria-label="Faces and motion" hidden>
@@ -192,6 +193,10 @@
           <button data-mood="Speaking"><svg viewBox="0 0 40 26"><ellipse cx="12" cy="9" rx="4" ry="6"/><ellipse cx="28" cy="9" rx="4" ry="6"/><ellipse cx="20" cy="21" rx="5" ry="3.5"/></svg>Speak</button>
           <button data-mood="Happy"><svg viewBox="0 0 40 26"><path d="M6 12q5-9 10 0m8 0q5-9 10 0M16 19q4 5 8 0"/></svg>Happy</button>
           <button data-mood="Sleeping"><svg viewBox="0 0 40 26"><path d="M6 12q5 6 10 0m8 0q5 6 10 0"/></svg>Sleep</button>
+          <button data-mood="Surprised" data-feeling><svg viewBox="0 0 40 26"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M12 2.5a5 7 0 1 0 0 14a5 7 0 1 0 0-14zM12 6a2.2 3.4 0 1 1 0 6.8a2.2 3.4 0 1 1 0-6.8zM28 2.5a5 7 0 1 0 0 14a5 7 0 1 0 0-14zM28 6a2.2 3.4 0 1 1 0 6.8a2.2 3.4 0 1 1 0-6.8z"/><ellipse cx="20" cy="21.5" rx="2" ry="2.8"/></svg>Surprised</button>
+          <button data-mood="Loving" data-feeling><svg viewBox="0 0 40 26"><path fill="currentColor" stroke="none" d="M12 16C2 9 6 2.5 12 6.5C18 2.5 22 9 12 16zM28 16C18 9 22 2.5 28 6.5C34 2.5 38 9 28 16z"/><path d="M17 20q3 3 6 0"/></svg>Loving</button>
+          <button data-mood="Sad" data-feeling><svg viewBox="0 0 40 26"><path fill="currentColor" stroke="none" d="M7.5 9.5L16 5q1.5 10-4 10.5q-4 0-4.5-6zM32.5 9.5L24 5q-1.5 10 4 10.5q4 0 4.5-6z"/><path d="M17 22q3-3 6 0"/></svg>Sad</button>
+          <button data-mood="Curious" data-feeling><svg viewBox="0 0 40 26"><ellipse cx="12" cy="12" rx="3.6" ry="4.6"/><ellipse cx="28" cy="10.5" rx="4.6" ry="7.5"/><path d="M17.5 21.5q2.5 1.5 5 0"/></svg>Curious</button>
         </div>
         <div class="tools">
           <button id="demo" disabled><svg><use href="#play"/></svg><span>Play demo</span></button>
@@ -199,6 +204,7 @@
           <button id="mic" aria-pressed="false" title="React to your voice (V)" disabled><svg><use href="#mic-icon"/></svg><span>Mic off</span></button>
           <button id="hey" aria-pressed="false" title="Start talking by saying “Hey Glint” (H)" disabled hidden><svg><use href="#hey-icon"/></svg><span>Hey Glint</span></button>
           <button id="motion" aria-pressed="true" disabled><svg><use href="#waves"/></svg><span>Motion on</span></button>
+          <button id="sort" title="Choose your pages (P)" disabled><svg><use href="#sort-icon"/></svg><span>Pages</span></button>
         </div>
       </div>
       <div class="actions">
@@ -303,9 +309,21 @@
       </div>
     </form>
   </dialog>
+  <dialog id="arrange" aria-labelledby="arrange-title">
+    <form method="dialog">
+      <h2 id="arrange-title">Your pages</h2>
+      <p>Untick the ones you don’t want to swipe through, and drag to change the order. A hidden page still works, and opens when you ask Glint for it or tap an alert.</p>
+      <ul></ul>
+      <div class="actions">
+        <button type="submit" value="done" class="primary">Done</button>
+        <button value="reset">Reset</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="todo" aria-labelledby="todo-title">
     <form method="dialog">
       <h2 id="todo-title">Add to-do</h2>
+      <div class="todos"></div>
       <label>What do you need to do? <input maxlength="80" autocomplete="off"></label>
       <div class="actions">
         <button type="submit" value="add" class="primary">Add</button>

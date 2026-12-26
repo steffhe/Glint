@@ -9,6 +9,7 @@ import { Today } from './today.js';
 import { Player } from './player.js';
 import { Keypad } from './keypad.js';
 import { kinds, layouts } from './keys.js';
+import { Pages } from './pages.js';
 import { Focus } from './focus.js';
 import { GitHub } from './github.js';
 import { YouTube } from './youtube.js';
@@ -48,12 +49,32 @@ function options() {
 // The microphone feeds a volume meter in this tab. Audio is never recorded or sent.
 let mic;
 const samples = new Float32Array(2048);
-const hints = [$('hint').textContent, 'Swipe up for the calendar · Down for a timer', 'Swipe up for departures · Down for trains', 'Swipe up for a list · Down for volume', 'Hold a video to change it', 'Swipe up for more keys · Hold one to change it', 'Swipe up for builds and pull requests', 'Swipe up for what we’ve talked about', 'Swipe up for your notes · Tap one to change it', 'Tap or drag a piece to move it · Tap Glint for a hint'];
+const welcome = $('hint').textContent;
+
+// The views that have more above or below.
+const inside = page => ({ [clockPage]: calendar, [todayPage]: today, [music]: player, [video]: youtube, [code]: github, [mind]: memory, [pad]: notes, [keys]: keypad })[page]?.pager;
+
+// What you can do right here, also when you have swiped up or down.
+function hint() {
+  const at = inside(pager.page)?.page, last = at === inside(pager.page)?.pages.length - 1;
+  switch (pager.page) {
+    case clockPage: return ['Swipe up for the clock', 'Swipe up for the calendar · Down for a timer',
+      voiceServer ? 'Tap a day to see what’s on · Swipe up for your events' : 'Swipe down for the clock'][at] ?? 'Swipe down for the calendar';
+    case todayPage: return today.choosable ? 'Tap a departure to hear when to leave' : at < 1 ? 'Swipe up for your day' : at > 1 ? 'Swipe down for your day' : 'Swipe up for departures · Down for trains';
+    case pad: return at < notes.below ? 'Swipe up for your notes · Tap one to change it' : 'Swipe down for your reminders · Tap one to change it';
+    case music: return !player.source ? 'Swipe for more' : at < 1 ? 'Swipe up for the song' : at > 1 ? 'Swipe down for the song' : 'Swipe up for a list · Down for volume';
+    case video: return youtube.found?.length ? 'Hold a video to save it' : youtube.videos.length ? 'Hold a video to change it' : 'Swipe for more';
+    case keys: return last ? 'Swipe down for more keys · Hold one to change it' : 'Swipe up for more keys · Hold one to change it';
+    case code: return !github.data ? 'Swipe for more' : at < 1 ? 'Swipe up for builds and pull requests' : 'Tap one to open it on GitHub';
+    case mind: return !memory.notes ? 'Swipe for more' : at < memory.talks ? 'Swipe up for what we’ve talked about' : 'Swipe down for what I know about you';
+    case table: return 'Tap or drag a piece to move it · Tap Glint for a hint';
+    default: return notice.hidden || folding ? pager.order.length > 1 ? welcome : 'Tap the star for faces and pages' : 'Tap the alert to open it · Swipe it up to put it away';
+  }
+}
 
 // The line at the bottom belongs to the open page until something more urgent needs it.
 function say(message, problem) {
-  const empty = pager.page === music && !player.source || pager.page === code && !github.data || pager.page === video && !youtube.videos.length || pager.page === mind && !memory.notes;
-  $('hint').textContent = message || (pager.page === todayPage && today.choosable ? 'Tap a departure to hear when to leave' : pager.page === video && youtube.found?.length ? 'Hold a video to save it' : empty ? 'Swipe for more' : hints[pager.page]);
+  $('hint').textContent = message || hint();
   $('hint').classList.toggle('resting', !message);
   $('hint').classList.toggle('problem', Boolean(problem));
 }
@@ -575,8 +596,8 @@ function onFace(x, y) {
 
 // It hops from dot to dot, as far as you have swiped. Between the last and the first is one long jump.
 function home() {
-  const { position } = pager, page = Math.floor(position), part = position - page;
-  const [from, to] = [page, page + 1].map(at => dots[(at % dots.length + dots.length) % dots.length].getBoundingClientRect());
+  const { position, order } = pager, page = Math.floor(position), part = position - page;
+  const [from, to] = [page, page + 1].map(at => dots[order[(at % order.length + order.length) % order.length]].getBoundingClientRect());
   const seen = from.width && getComputedStyle($('pages')).visibility === 'visible';
   const a = seen ? centre(from) : { x: innerWidth / 2, y: innerHeight }, b = seen ? centre(to) : a;
   const jump = Math.min(56, .32 * Math.abs(b.x - a.x));
@@ -679,10 +700,12 @@ function markStar() {
   });
 }
 
+let place;  // The open page, and the page inside it.
 function animate(time) {
   const dt = (time - (last ?? time)) / 1000;
   last = time;
   pager.step(dt);
+  tidy();
   player.pager.step(dt);
   calendar.step(dt);
   today.pager.step(dt);
@@ -692,6 +715,9 @@ function animate(time) {
   notes.pager.step(dt);
   keypad.pager.step(dt);
   timer.step(dt, reduced);
+  const here = `${pager.page} ${inside(pager.page)?.page}`;
+  if (here !== place && $('hint').classList.contains('resting')) say();
+  place = here;
   if (night) nightClock.step(dt, true);
   if (pager.pages[clockPage].style.visibility !== 'hidden') clock.step(dt, reduced);
   // Follow the display's refresh rate. Static, reduced-motion poses need less work.
@@ -706,6 +732,13 @@ function animate(time) {
 function act(command) {
   pager.go(0);
   api.Select(command);
+  update();
+}
+
+// A face that is a feeling. It stays until something else happens.
+function show(feeling) {
+  pager.go(0);
+  api.Show(feeling);
   update();
 }
 
@@ -795,7 +828,35 @@ function timeUp() {
   celebrate(pager.page === 0 ? () => ({ ...onFace(0, -330), size: 18 }) : null);
 }
 
-const clockPage = 1, todayPage = 2, music = 3, video = 4, keys = 5, code = 6, mind = 7, pad = 8, table = 9;
+const clockPage = 1, todayPage = 2, pad = 3, music = 4, video = 5, keys = 6, code = 7, mind = 8, table = 9;
+
+// What a conversation and the list of pages call them.
+const views = { face: 0, clock: clockPage, today: todayPage, notes: pad, music, youtube: video, shortcuts: keys, github: code, memory: mind, chess: table };
+let pages;
+
+// The pages you chose, and the open one even if you have hidden it.
+function arrange() {
+  const chosen = pages.order.map(name => views[name]), shown = pages.shown.map(name => views[name]);
+  showOrder([0, ...chosen.filter(page => shown.includes(page) || page === pager.page)]);
+}
+
+function showOrder(order) {
+  $('pages').replaceChildren(...order.map(page => dots[page]));
+  pager.arrange(order);
+  if (pager.page === 0 && $('hint').classList.contains('resting')) say();
+}
+
+// Goes to a page. A hidden one comes in beside the open page, and leaves again when you do.
+function visit(page) {
+  const { order } = pager;
+  if (!order.includes(page)) showOrder(order.toSpliced(order.indexOf(pager.page) + 1, 0, page));
+  pager.go(page);
+}
+
+function tidy() {
+  if (pager.position !== pager.target || pager.drag || pager.order.length === pages.shown.length + 1) return;
+  if (pager.order.some(page => page !== 0 && page !== pager.page && !pages.shown.some(name => views[name] === page))) arrange();
+}
 
 // A widget's problem stays until it is solved or you leave the page.
 let noted = false;
@@ -806,13 +867,13 @@ function note(problem) {
 }
 
 // Opens a view for the conversation, and a page inside it.
-function open(name, inside) {
-  const view = { face: 0, clock: clockPage, today: todayPage, music, youtube: video, shortcuts: keys, github: code, memory: mind, notes: pad, chess: table }[name];
-  const inner = { clock: calendar.pager, today: today.pager, github: github.pager, memory: memory.pager, notes: notes.pager, shortcuts: keypad.pager }[name];
+function open(name, level) {
+  const view = views[name];
+  const inner = inside(view);
   const away = pager.pages[view].style.visibility === 'hidden';
-  pager.go(view);
-  if (inside == null) return;
-  inner.turn(inside);
+  visit(view);
+  if (level == null) return;
+  inner.turn(level);
   // Out of sight, there is nothing to slide past.
   if (away) inner.jump();
 }
@@ -854,6 +915,7 @@ function showNotice(alert) {
       folding = null;
     };
   }
+  if (pager.page === 0 && $('hint').classList.contains('resting')) say();
 }
 
 // Whether you are in the middle of something Glint shouldn't pull you away from.
@@ -1097,7 +1159,7 @@ function connect() {
   }, true);
   pager = new Pager($('stage'), {
     loop: true, enabled: () => !night && !youtube.playing, size: () => $('screen').clientWidth,
-    pages: [touch, $('clock'), $('today'), $('player'), $('youtube'), $('keypad'), $('github'), $('memory'), $('notes'), $('chess')], dots,
+    pages: [touch, $('clock'), $('today'), $('notes'), $('player'), $('youtube'), $('keypad'), $('github'), $('memory'), $('chess')], dots,
     // The face is drawn on a canvas, which slides its own contents.
     onPlace: (index, offset) => index === 0 && (placeFace(offset), true),
     onPage: page => {
@@ -1129,6 +1191,9 @@ function connect() {
       markStar();
     }
   });
+  pages = new Pages($('arrange'), Object.fromEntries(Object.entries(views).slice(1).map(([name, page]) => [name, dots[page].getAttribute('aria-label')])), { onChange: arrange });
+  arrange();
+  $('sort').onclick = () => pages.ask();
   player = new Player($('player'), $('music'), $('stage'), {
     app: document.querySelector('meta[name=glint-spotify]').content, server: voiceServer,
     // Music and Glint's voice must not play at the same time.
@@ -1164,7 +1229,29 @@ function connect() {
       sessions: night ? null : agents.sessions, quiet: focus.on
     })
   });
-  notice.onclick = openNotice;
+  // A tap opens what it is about. A swipe up only puts it away, and turns no pages.
+  let from, flicked = false;
+  notice.onpointerdown = e => {
+    e.stopPropagation();
+    flicked = false;
+    from = e.clientY;
+    notice.setPointerCapture(e.pointerId);
+  };
+  notice.onpointermove = e => {
+    if (from == null) return;
+    const up = Math.min(0, e.clientY - from);
+    if (up < -6) flicked = true;
+    notice.style.translate = `0 ${up}px`;
+  };
+  notice.onpointerup = notice.onpointercancel = e => {
+    const away = e.type === 'pointerup' && e.clientY - from < -20;
+    from = null;
+    notice.style.translate = '';
+    if (away) alerts.dismiss();
+    // The click comes right after, or not at all.
+    setTimeout(() => flicked = false, 30);
+  };
+  notice.onclick = () => { if (!flicked) openNotice(); };
   $('bell').onclick = () => {
     showAlerts(!alertsOn());
     if (alertsOn()) timer.prepare();
@@ -1205,12 +1292,13 @@ function connect() {
       return Boolean(talk?.voice);
     },
     camera: async open => open && !talk?.voice ? 'The camera only works while they talk with you out loud.' : look(open, true) });
-  if (new URLSearchParams(location.search).has('state')) pager.go(music);
+  if (new URLSearchParams(location.search).has('state')) visit(music);
   player.returned();
   $('stage').addEventListener('pointerdown', revealExit);
-  for (const button of document.querySelectorAll('button')) button.disabled = false;
+  // The dots of hidden pages are not on the page.
+  for (const button of [...document.querySelectorAll('button'), ...dots]) button.disabled = false;
   game.mark();
-  for (const button of choices) button.onclick = () => act(button.dataset.mood);
+  for (const button of choices) button.onclick = () => 'feeling' in button.dataset ? show(button.dataset.mood) : act(button.dataset.mood);
   // These two are for watching.
   $('demo').onclick = () => { choose(false); act('demo'); };
   $('chase').onclick = () => { choose(false); act('chase'); };
@@ -1331,21 +1419,21 @@ function connect() {
       e.preventDefault();
       return;
     }
-    const inner = { [clockPage]: calendar.pager, [todayPage]: today.pager, [music]: player.pager, [video]: youtube.pager, [code]: github.pager, [mind]: memory.pager, [pad]: notes.pager, [keys]: keypad.pager };
-    if (/^[1-6]$/.test(key)) choices[Number(key) - 1].click();
+    const inner = inside(pager.page);
+    if (/^\d$/.test(key)) choices[(Number(key) + 9) % 10].click();
     else if (key === 'arrowleft' || key === 'arrowright') {
       if (e.target.matches('input')) return;
       pager.turn(pager.target + (key === 'arrowleft' ? -1 : 1));
     }
-    else if ((key === 'arrowup' || key === 'arrowdown') && inner[pager.page] && !youtube.playing) {
+    else if ((key === 'arrowup' || key === 'arrowdown') && inner && !youtube.playing) {
       if (e.target.matches('input')) return;
-      const { target } = inner[pager.page];
-      inner[pager.page].turn(target + (key === 'arrowup' ? -1 : 1));
+      inner.turn(inner.target + (key === 'arrowup' ? -1 : 1));
     }
     else if ((key === 'arrowup' || key === 'arrowdown') && pager.page === 0) write(!writing());
     else if (key === 'd') $('demo').click();
     else if (key === 'c') $('chase').click();
     else if (key === 'm') $('motion').click();
+    else if (key === 'p') $('sort').click();
     else if (key === 't') $('talk').click();
     else if (key === 'v') $('mic').click();
     else if (key === 'h') $('hey').click();
@@ -1357,7 +1445,7 @@ function connect() {
     else if (key === 'w') faceOnly(!bare, false);
     else if (key === 'n') nightOn();
     else if (key === 'b') $('bell').click();
-    else if (key === 'escape') choosing() ? choose(false) : seeing() ? look(false) : youtube.playing ? youtube.close() : writing() ? write(false) : bare ? faceOnly(false) : act('Classic');
+    else if (key === 'escape') choosing() ? choose(false) : !notice.hidden && !folding ? alerts.dismiss() : seeing() ? look(false) : youtube.playing ? youtube.close() : writing() ? write(false) : bare ? faceOnly(false) : act('Classic');
     else return;
     e.preventDefault();
   });

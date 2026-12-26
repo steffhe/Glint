@@ -60,7 +60,7 @@ test('A train key skips what is cancelled or gone', () => {
 
 test('GitHub keys count reviews apart from your own, and a build key can follow one repository', () => {
   const visited = [], opened = [], url = 'https://github.com/steffhe/Glint/pull/1';
-  const github = { data: { builds: [{ repo: 'A', title: 'One', state: 'success', url }, { repo: 'B', title: 'Two', state: 'running', url }], pulls: [{ state: 'review', url }, { state: 'open', url }, { state: 'draft', url }] } };
+  const github = { below: 2, data: { builds: [{ repo: 'A', title: 'One', state: 'success', url }, { repo: 'B', title: 'Two', state: 'running', url }], pulls: [{ state: 'review', url }, { state: 'open', url }, { state: 'draft', url }] } };
   const { review, pulls, build } = kinds({ github, visit: url => visited.push(url), open: (...where) => opened.push(where) });
   assert.deepEqual([review.read({}).value, pulls.read({}).value], ['1', '2']);
   assert.deepEqual([build.read({ which: '#1' }).label, build.read({ which: 'B' }).state, build.read({ which: '#3' }).label], ['A', 'running', 'No build']);

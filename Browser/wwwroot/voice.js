@@ -80,11 +80,11 @@ export function voice({ go, timer, calendar, today, youtube, github, memory, not
   };
   const code = async (page, pick) => {
     const { data } = github;
-    go('github', page);
+    go('github', page());
     const problem = await github.latest();
     if (!github.data) return { problem };
     // The first answer adds the pages below.
-    if (!data) go('github', page);
+    if (!data) go('github', page());
     return pick(github);
   };
   const recall = async (kind, page) => {
@@ -123,9 +123,9 @@ export function voice({ go, timer, calendar, today, youtube, github, memory, not
     },
     youtube: () => go('youtube'),
     shortcuts: () => go('shortcuts'),
-    github: () => code(0, ({ facts }) => facts),
-    builds: () => code(1, ({ data }) => ({ builds: data.builds.map(({ repo, title, state }) => ({ repo, title, state })) })),
-    pull_requests: () => code(2, ({ data }) => ({ pull_requests: data.pulls.map(({ repo, title, state }) => ({ repo, title, state })) })),
+    github: () => code(() => 0, ({ facts }) => facts),
+    builds: () => code(() => 1, ({ data }) => ({ builds: data.builds.map(({ repo, title, state }) => ({ repo, title, state })) })),
+    pull_requests: () => code(() => github.below, ({ data }) => ({ pull_requests: data.pulls.map(({ repo, title, state }) => ({ repo, title, state })) })),
     memory: () => recall('fact', () => 0),
     reminders: () => {
       go('notes', 0);

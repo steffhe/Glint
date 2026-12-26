@@ -121,7 +121,8 @@ class FakeGemini:
             days=[dict(date=(date.today() - timedelta(len(counts) - 1 - i)).isoformat(), count=count, level=min(count, 4))
                   for i, count in enumerate(counts)],
             builds=[item("Glint", "Set all text in Barlow", "success" if self.passed else "failure" if self.failed else "running"), item("Capshots", "Tune the HUD spacing on small screens", "failure"),
-                    item("a-repository-with-a-long-name", "Update", "success")],
+                    item("a-repository-with-a-long-name", "Update", "success"),
+                    item("Website", "New front page", "success"), item("Notes", "Fix typo", "cancelled")],
             pulls=[item("Capshots", "Add a replay camera", "review"), item("Glint", "Set all text in Barlow", "open")]))
 
     def memory(self, route):
@@ -625,7 +626,7 @@ def keypad(page, name, press, touch, at):
     press("#touch")
     expect(page.locator("#night")).to_be_hidden()
     press('#pages [aria-label="Keys"]')
-    at(5)
+    at(6)
     expect(everyday.nth(1)).to_have_attribute("aria-pressed", "true")
     expect(everyday.nth(1)).to_contain_text("29:")
     expect(everyday.nth(0)).to_have_text("Timer")
@@ -639,16 +640,16 @@ def keypad(page, name, press, touch, at):
     at(2)
     level(page, 0, "today")
     press('#pages [aria-label="Keys"]')
-    at(5)
+    at(6)
 
     for index in (1, 2, 3):
         swipe(page, -1, touch, vertical=True)
         level(page, index, "keypad")
     # Starting a swipe on a key must not press it.
     swipe(page, 1, touch)
-    at(4)
-    swipe(page, -1, touch)
     at(5)
+    swipe(page, -1, touch)
+    at(6)
     assert page.evaluate("opened.length") == 0
     for _ in range(3):
         page.keyboard.press("ArrowDown")
@@ -805,12 +806,24 @@ def views(page, name, press, touch, at):
         page.locator("#todo input").fill(item)
         page.keyboard.press("Enter")
     expect(page.locator(".todos .add")).to_contain_text("1 more")
-    press(".todos button >> text=Ringe Ola")
+    # The button shows all of them, and one can be ticked off there too.
+    press(".todos .add")
+    every = page.locator("#todo .todos button")
+    expect(every).to_have_count(4)
+    page.wait_for_timeout(700)
+    page.screenshot(path=f"screens/{name}-todos.png")
+    press("#todo .todos button >> text=Pakke")
+    expect(every.nth(3)).to_have_attribute("aria-pressed", "true")
+    press("#todo .todos button >> text=Pakke")
+    expect(every.nth(3)).to_have_attribute("aria-pressed", "false")
+    press("#todo [value=cancel]")
+    expect(page.locator("#todo")).to_be_hidden()
+    press("#overview .todos button >> text=Ringe Ola")
     page.wait_for_function("star().burst")
     page.wait_for_timeout(300)
     page.screenshot(path=f"screens/{name}-today.png")
-    expect(page.locator(".todos")).to_contain_text("Pakke", timeout=5000)
-    expect(page.locator(".todos")).not_to_contain_text("Ringe Ola")
+    expect(page.locator("#overview .todos")).to_contain_text("Pakke", timeout=5000)
+    expect(page.locator("#overview .todos")).not_to_contain_text("Ringe Ola")
     swipe(page, -1, touch, vertical=True)
     level(page, 2, "today")
     calls = page.locator("[aria-label=Departures] .call")
@@ -1069,228 +1082,9 @@ def widgets(page, name, press, gemini):
 
     views(page, name, press, touch, at)
 
-    swipe(page, -1, touch)
-    at(3)
-    page.locator("[data-player=files]").set_input_files([
-        dict(name=title, mimeType="audio/wav", buffer=voice.read_bytes()) for title in ("Song 10.wav", "Song 2.wav")])
-    toggle = page.locator("[data-player=toggle]")
-    expect(page.locator("[data-player=title]")).to_have_text("Song 2")
-    expect(toggle).to_have_attribute("aria-label", "Pause")
-    expect(page.locator("[data-player=time]")).to_contain_text("/ 0:04")
-    press("[data-player=next]")
-    expect(page.locator("[data-player=title]")).to_have_text("Song 10")
-    page.wait_for_function("+document.querySelector('[data-player=seek]').value > .1")
-    page.screenshot(path=f"screens/{name}-music.png")
-    centre = lambda box: box["x"] + box["width"] / 2
-    assert abs(centre(toggle.bounding_box()) - centre(page.locator("#stage").bounding_box())) < 2
-    press("[data-player=toggle]")
-    expect(toggle).to_have_attribute("aria-label", "Play")
-    line = page.locator("[data-player=seek]").bounding_box()
-    (page.touchscreen.tap if touch else page.mouse.click)(line["x"] + line["width"] * .5, line["y"] + line["height"] / 2)
-    page.wait_for_function("Math.abs(document.querySelector('[data-player=seek]').value - .5) < .02")
-    swipe(page, 1, touch, vertical=True)
-    level(page, 0)
-    press("[data-player=shuffle]")
-    expect(page.locator("[data-player=shuffle]")).to_have_attribute("aria-pressed", "true")
-    swipe(page, -1, touch, vertical=True)
-    level(page, 1)
-    swipe(page, -1, touch, vertical=True)
-    level(page, 2)
-    press(".list button >> text=Song 2")
-    level(page, 1)
-    expect(page.locator("[data-player=title]")).to_have_text("Song 2")
-    press("[data-player=toggle]")
-
-    swipe(page, -1, touch)
-    at(4)
-    asked = []
-    def youtube(route):
-        asked.append(route.request.url)
-        if "/oembed" in route.request.url:
-            return route.fulfill(headers={"Access-Control-Allow-Origin": "*"}, json=dict(title="Liquid motion in twelve minutes"))
-        route.fulfill(content_type="text/html", body="<body style='margin:0;background:#333'>")
-    page.route("https://www.youtube.com/**", youtube)
-    page.route("https://i.ytimg.com/**", lambda route: route.fulfill(
-        content_type="image/svg+xml", body="<svg xmlns='http://www.w3.org/2000/svg' width='320' height='180'><path fill='#73b0d4' d='M0 0h320v180H0z'/></svg>"))
-    page.screenshot(path=f"screens/{name}-youtube-start.png")
-    form = page.locator("#video")
-    press("#youtube .add")
-    form.locator("[name=url]").fill("vg.no")
-    press("#video [value=save]")
-    expect(form).to_be_visible()
-    for link, title in (("https://youtu.be/dQw4w9WgXcQ?si=x", ""), ("https://www.youtube.com/playlist?list=PLabcdefghijklmnop", "Focus"),
-                        ("https://www.youtube.com/watch?v=abcdefghijk", "Lo-fi")):
-        press("#youtube .add") if form.get_attribute("open") is None else None
-        form.locator("[name=url]").fill(link)
-        form.locator("[name=name]").fill(title)
-        press("#video [value=save]")
-    saved = page.locator("#youtube .tiles button:not(.add)")
-    expect(saved).to_have_count(3)
-    expect(saved.first).to_have_text("Liquid motion in twelve minutes")
-    page.wait_for_timeout(300)
-    expect(page.locator("#hint")).to_have_text("Hold a video to change it")
-    page.screenshot(path=f"screens/{name}-youtube.png")
-    saved.first.tap() if touch else saved.first.click()
-    frame = page.locator(".tube iframe")
-    expect(frame).to_have_attribute("src", re.compile(r"^https://www\.youtube\.com/embed/dQw4w9WgXcQ\?autoplay=1"))
-    page.wait_for_timeout(700)
-    page.screenshot(path=f"screens/{name}-video.png")
-    # YouTube's rules: at least 200 by 200 pixels, and nothing on top.
-    box = frame.bounding_box()
-    assert box["width"] >= 200 and box["height"] >= 200, box
-    assert page.evaluate("""([x, y, w, h]) => [.04, .5, .96].every(i => [.04, .5, .96].every(j =>
-        document.elementFromPoint(x + w * i, y + h * j)?.tagName === 'IFRAME'))""", list(box.values()))
-    press("#tv button")
-    expect(frame).to_have_count(0)
-    at(4)
-    saved.first.click(button="right")
-    press("#video [value=remove]")
-    expect(saved).to_have_count(2)
-    # Search, watch a result and save another one.
-    page.evaluate("localStorage.removeItem('glint-youtube-search')")
-    find = page.locator("#youtube .find input")
-    find.fill("lava & lamps")
-    page.keyboard.press("Enter")
-    page.screenshot(path=f"screens/{name}-youtube-key.png")
-    page.locator("#connect-youtube input").fill("sparkle")
-    follow(page)
-    page.evaluate("window.shape0 = star().shape")
-    press("#connect-youtube .primary")
-    expect(saved).to_have_count(12)
-    expect(saved.first).to_have_text("Lava lamps & liquid shapes, part 1")
-    expect(find).to_have_value("lava & lamps")
-    expect(page.locator("#hint")).to_have_text("Hold a video to save it")
-    page.wait_for_timeout(300)
-    page.screenshot(path=f"screens/{name}-youtube-search.png")
-    # Only the results scroll, and the wobble never brings up the page's scrollbars.
-    still = find.bounding_box()
-    page.evaluate("""() => { window.moved = 0; window.spill = 0; const root = document.documentElement; (function look() {
-        moved = Math.max(moved, Math.abs(document.querySelector('.find').getBoundingClientRect().top - (window.top0 ??= document.querySelector('.find').getBoundingClientRect().top)));
-        spill = Math.max(spill, root.scrollWidth - innerWidth, root.scrollHeight - innerHeight); requestAnimationFrame(look); })(); }""")
-    swipe(page, -1, touch, vertical=True)
-    level(page, 1, "youtube")
-    assert find.bounding_box() == still and page.evaluate("moved") == 0
-    saved.nth(4).tap() if touch else saved.nth(4).click()
-    expect(frame).to_have_attribute("src", re.compile("/embed/video-00004"))
-    press("#tv button")
-    saved.nth(4).click(button="right")
-    expect(page.locator("#video-title")).to_have_text("Save this video")
-    press("#video [value=save]")
-    expect(page.locator("#hint")).to_have_text("Saved to your videos")
-    for text, answer in (("nothing", "Nothing found"), ("too many", None)):
-        find.fill(text)
-        page.keyboard.press("Enter")
-        if answer:
-            expect(page.locator("#youtube .videos p")).to_have_text(answer)
-    expect(page.locator("#hint")).to_have_text("No searches left today.")
-    expect(saved).to_have_count(3)
-    expect(saved.nth(2)).to_have_text("Lava lamps & liquid shapes, part 5")
-    # Typing in the search bar is not a shortcut key.
-    find.fill("")
-    find.press_sequentially("m2 fd")
-    expect(find).to_have_value("m2 fd")
-    expect(page.locator("#motion")).to_have_attribute("aria-pressed", "true")
-    at(4)
-    page.keyboard.press("Escape")
-    # Leaving the page stops the video.
-    saved.first.tap() if touch else saved.first.click()
-    expect(frame).to_have_count(1)
-    page.keyboard.press("ArrowLeft")
-    at(3)
-    expect(frame).to_have_count(0)
-
-    swipe(page, -1, touch)
-    at(4)
-    swipe(page, -1, touch)
-    at(5)
-    keypad(page, name, press, touch, at)
-
-    swipe(page, -1, touch)
-    at(6)
-    press("#github button")
-    page.screenshot(path=f"screens/{name}-github-setup.png")
-    press("#connect-github .primary")
-    facts = page.locator(".facts span")
-    expect(facts).to_have_count(3)
-    expect(facts.nth(0)).to_have_text("0 today")
-    expect(facts.nth(1)).to_have_text("3 days in a row")
-    page.wait_for_timeout(400)
-    page.screenshot(path=f"screens/{name}-github.png")
-    for index, (title, count) in enumerate([("Builds", 3), ("Pull requests", 2)], 1):
-        swipe(page, -1, touch, vertical=True)
-        level(page, index, "github")
-        expect(page.locator(f'[aria-label="{title}"] .job')).to_have_count(count)
-        page.screenshot(path=f"screens/{name}-{title.split()[0].lower()}.png")
-
-    # The developer keys know the same.
-    press('#pages [aria-label="Keys"]')
-    at(5)
-    swipe(page, -1, touch, vertical=True)
-    level(page, 1, "keypad")
-    keys = page.locator('[aria-label="Developer keys"] .key')
-    expect(keys.nth(0)).to_have_attribute("data-state", "running")
-    expect(keys.nth(1)).to_have_attribute("aria-label", "Capshots, failed, Tune the HUD spacing on small screens")
-    expect(keys.nth(3)).to_have_text("1To review")
-    expect(keys.nth(5)).to_have_text("0Contributions")
-    fits(page, "Developer keys")
-    page.wait_for_timeout(700)
-    page.screenshot(path=f"screens/{name}-keys-developer.png")
-    press('[aria-label="Developer keys"] .key:nth-child(2)')
-    assert page.evaluate("opened.at(-1)") == "https://github.com/steffhe/Capshots/failure"
-    keys.nth(2).click(button="right")
-    page.locator("#key [name=which]").select_option("Glint")
-    press("#key [value=save]")
-    expect(keys.nth(2)).to_contain_text("Glint")
-    swipe(page, -1, touch)
-    at(6)
-
-    # What Glint remembers, with the conversations below. Each note takes two taps to delete.
-    day = 86400000
-    said = ["Heter Steffen", "Liker sterk kaffe, og helst fra en liten kopp om morgenen før alle de andre i huset har stått opp",
-            "Works as a developer and made Glint", "Har en katt som heter Pus"]
-    gemini.notes = [dict(number=i, kind="fact", text=text, at=time.time() * 1000 - i * day) for i, text in enumerate(said, 1)] + [
-        dict(number=5, kind="talk", text="Planla en hyttetur til Hemsedal i romjula.", at=time.time() * 1000 - day)]
-    passcode = page.evaluate("localStorage.getItem('glint-passcode')")
-    page.evaluate("localStorage.removeItem('glint-passcode')")
-    swipe(page, -1, touch)
-    at(7)
-    press("#memory .primary")
-    page.locator("#open-memory [name=passcode]").fill(passcode)
-    page.screenshot(path=f"screens/{name}-memory-setup.png")
-    press("#open-memory .primary")
-    notes = page.locator("#memory .note")
-    expect(notes).to_have_count(5)
-    page.wait_for_timeout(400)
-    assert page.evaluate("""() => { const stage = document.getElementById('stage').getBoundingClientRect();
-        return [...document.querySelectorAll('#memory .panel:not([inert]) > *')].every(each => { const box = each.getBoundingClientRect();
-            return box.top >= stage.top && box.bottom <= stage.bottom && box.left >= 0 && box.right <= innerWidth; }); }""")
-    cut = "(() => { const text = document.querySelectorAll('#memory .note span')[1]; return text.scrollHeight > text.clientHeight + 2; })()"
-    assert page.evaluate(cut)
-    press("#memory .note:nth-of-type(2) span")
-    assert not page.evaluate(cut)
-    press("#memory .note:nth-of-type(2) span")
-    press("#memory .note:nth-of-type(2) button")
-    page.screenshot(path=f"screens/{name}-memory.png")
-    expect(notes).to_have_count(5)
-    press("#memory .sure")
-    expect(notes).to_have_count(4)
-    assert [note["number"] for note in gemini.notes] == [1, 3, 4, 5], gemini.notes
-    swipe(page, -1, touch, vertical=True)
-    level(page, 1, "memory")
-    expect(page.locator("#memory .panel:not([inert]) .note")).to_contain_text("Hemsedal")
-    page.wait_for_timeout(400)
-    page.screenshot(path=f"screens/{name}-conversations.png")
-    swipe(page, -1, touch, vertical=True)
-    level(page, 2, "memory")
-    page.screenshot(path=f"screens/{name}-forget-everything.png")
-    press("#memory .panel:not([inert]) button")
-    press("#memory .sure")
-    expect(page.locator("#memory .panel").first).to_contain_text("Tell me your name")
-    assert gemini.notes == []
-
     # Reminders, with notes below. Without a page to ask, both can be typed.
     swipe(page, -1, touch)
-    at(8)
+    at(3)
     expect(page.locator("#notes .panel")).to_have_count(2)
     page.screenshot(path=f"screens/{name}-reminders-empty.png")
     open_panel, form = page.locator("#notes .panel:not([inert])"), page.locator("#reminder")
@@ -1345,6 +1139,226 @@ def widgets(page, name, press, gemini):
     press("#notes .slip >> text=Nøkkelen")
     press("#note [value=remove]")
     expect(slips).to_have_count(1)
+
+    swipe(page, -1, touch)
+    at(4)
+    page.locator("[data-player=files]").set_input_files([
+        dict(name=title, mimeType="audio/wav", buffer=voice.read_bytes()) for title in ("Song 10.wav", "Song 2.wav")])
+    toggle = page.locator("[data-player=toggle]")
+    expect(page.locator("[data-player=title]")).to_have_text("Song 2")
+    expect(toggle).to_have_attribute("aria-label", "Pause")
+    expect(page.locator("[data-player=time]")).to_contain_text("/ 0:04")
+    press("[data-player=next]")
+    expect(page.locator("[data-player=title]")).to_have_text("Song 10")
+    page.wait_for_function("+document.querySelector('[data-player=seek]').value > .1")
+    page.screenshot(path=f"screens/{name}-music.png")
+    centre = lambda box: box["x"] + box["width"] / 2
+    assert abs(centre(toggle.bounding_box()) - centre(page.locator("#stage").bounding_box())) < 2
+    press("[data-player=toggle]")
+    expect(toggle).to_have_attribute("aria-label", "Play")
+    line = page.locator("[data-player=seek]").bounding_box()
+    (page.touchscreen.tap if touch else page.mouse.click)(line["x"] + line["width"] * .5, line["y"] + line["height"] / 2)
+    page.wait_for_function("Math.abs(document.querySelector('[data-player=seek]').value - .5) < .02")
+    swipe(page, 1, touch, vertical=True)
+    level(page, 0)
+    press("[data-player=shuffle]")
+    expect(page.locator("[data-player=shuffle]")).to_have_attribute("aria-pressed", "true")
+    swipe(page, -1, touch, vertical=True)
+    level(page, 1)
+    swipe(page, -1, touch, vertical=True)
+    level(page, 2)
+    press(".list button >> text=Song 2")
+    level(page, 1)
+    expect(page.locator("[data-player=title]")).to_have_text("Song 2")
+    press("[data-player=toggle]")
+
+    swipe(page, -1, touch)
+    at(5)
+    asked = []
+    def youtube(route):
+        asked.append(route.request.url)
+        if "/oembed" in route.request.url:
+            return route.fulfill(headers={"Access-Control-Allow-Origin": "*"}, json=dict(title="Liquid motion in twelve minutes"))
+        route.fulfill(content_type="text/html", body="<body style='margin:0;background:#333'>")
+    page.route("https://www.youtube.com/**", youtube)
+    page.route("https://i.ytimg.com/**", lambda route: route.fulfill(
+        content_type="image/svg+xml", body="<svg xmlns='http://www.w3.org/2000/svg' width='320' height='180'><path fill='#73b0d4' d='M0 0h320v180H0z'/></svg>"))
+    page.screenshot(path=f"screens/{name}-youtube-start.png")
+    form = page.locator("#video")
+    press("#youtube .add")
+    form.locator("[name=url]").fill("vg.no")
+    press("#video [value=save]")
+    expect(form).to_be_visible()
+    for link, title in (("https://youtu.be/dQw4w9WgXcQ?si=x", ""), ("https://www.youtube.com/playlist?list=PLabcdefghijklmnop", "Focus"),
+                        ("https://www.youtube.com/watch?v=abcdefghijk", "Lo-fi")):
+        press("#youtube .add") if form.get_attribute("open") is None else None
+        form.locator("[name=url]").fill(link)
+        form.locator("[name=name]").fill(title)
+        press("#video [value=save]")
+    saved = page.locator("#youtube .tiles button:not(.add)")
+    expect(saved).to_have_count(3)
+    expect(saved.first).to_have_text("Liquid motion in twelve minutes")
+    page.wait_for_timeout(300)
+    expect(page.locator("#hint")).to_have_text("Hold a video to change it")
+    page.screenshot(path=f"screens/{name}-youtube.png")
+    saved.first.tap() if touch else saved.first.click()
+    frame = page.locator(".tube iframe")
+    expect(frame).to_have_attribute("src", re.compile(r"^https://www\.youtube\.com/embed/dQw4w9WgXcQ\?autoplay=1"))
+    page.wait_for_timeout(700)
+    page.screenshot(path=f"screens/{name}-video.png")
+    # YouTube's rules: at least 200 by 200 pixels, and nothing on top.
+    box = frame.bounding_box()
+    assert box["width"] >= 200 and box["height"] >= 200, box
+    assert page.evaluate("""([x, y, w, h]) => [.04, .5, .96].every(i => [.04, .5, .96].every(j =>
+        document.elementFromPoint(x + w * i, y + h * j)?.tagName === 'IFRAME'))""", list(box.values()))
+    press("#tv button")
+    expect(frame).to_have_count(0)
+    at(5)
+    saved.first.click(button="right")
+    press("#video [value=remove]")
+    expect(saved).to_have_count(2)
+    # Search, watch a result and save another one.
+    page.evaluate("localStorage.removeItem('glint-youtube-search')")
+    find = page.locator("#youtube .find input")
+    find.fill("lava & lamps")
+    page.keyboard.press("Enter")
+    page.screenshot(path=f"screens/{name}-youtube-key.png")
+    page.locator("#connect-youtube input").fill("sparkle")
+    follow(page)
+    page.evaluate("window.shape0 = star().shape")
+    press("#connect-youtube .primary")
+    expect(saved).to_have_count(12)
+    expect(saved.first).to_have_text("Lava lamps & liquid shapes, part 1")
+    expect(find).to_have_value("lava & lamps")
+    expect(page.locator("#hint")).to_have_text("Hold a video to save it")
+    page.wait_for_timeout(300)
+    page.screenshot(path=f"screens/{name}-youtube-search.png")
+    # Only the results scroll, and the wobble never brings up the page's scrollbars.
+    still = find.bounding_box()
+    page.evaluate("""() => { window.moved = 0; window.spill = 0; const root = document.documentElement; (function look() {
+        moved = Math.max(moved, Math.abs(document.querySelector('.find').getBoundingClientRect().top - (window.top0 ??= document.querySelector('.find').getBoundingClientRect().top)));
+        spill = Math.max(spill, root.scrollWidth - innerWidth, root.scrollHeight - innerHeight); requestAnimationFrame(look); })(); }""")
+    swipe(page, -1, touch, vertical=True)
+    level(page, 1, "youtube")
+    assert find.bounding_box() == still and page.evaluate("moved") == 0
+    saved.nth(4).tap() if touch else saved.nth(4).click()
+    expect(frame).to_have_attribute("src", re.compile("/embed/video-00004"))
+    press("#tv button")
+    saved.nth(4).click(button="right")
+    expect(page.locator("#video-title")).to_have_text("Save this video")
+    press("#video [value=save]")
+    expect(page.locator("#hint")).to_have_text("Saved to your videos")
+    for text, answer in (("nothing", "Nothing found"), ("too many", None)):
+        find.fill(text)
+        page.keyboard.press("Enter")
+        if answer:
+            expect(page.locator("#youtube .videos p")).to_have_text(answer)
+    expect(page.locator("#hint")).to_have_text("No searches left today.")
+    expect(saved).to_have_count(3)
+    expect(saved.nth(2)).to_have_text("Lava lamps & liquid shapes, part 5")
+    # Typing in the search bar is not a shortcut key.
+    find.fill("")
+    find.press_sequentially("m2 fd")
+    expect(find).to_have_value("m2 fd")
+    expect(page.locator("#motion")).to_have_attribute("aria-pressed", "true")
+    at(5)
+    page.keyboard.press("Escape")
+    # Leaving the page stops the video.
+    saved.first.tap() if touch else saved.first.click()
+    expect(frame).to_have_count(1)
+    page.keyboard.press("ArrowLeft")
+    at(4)
+    expect(frame).to_have_count(0)
+
+    swipe(page, -1, touch)
+    at(5)
+    swipe(page, -1, touch)
+    at(6)
+    keypad(page, name, press, touch, at)
+
+    swipe(page, -1, touch)
+    at(7)
+    press("#github button")
+    page.screenshot(path=f"screens/{name}-github-setup.png")
+    press("#connect-github .primary")
+    facts = page.locator(".facts span")
+    expect(facts).to_have_count(3)
+    expect(facts.nth(0)).to_have_text("0 today")
+    expect(facts.nth(1)).to_have_text("3 days in a row")
+    page.wait_for_timeout(400)
+    page.screenshot(path=f"screens/{name}-github.png")
+    # The fifth build has a page of its own.
+    for index, (title, count) in enumerate([("Builds", 4), ("Builds", 1), ("Pull requests", 2)], 1):
+        swipe(page, -1, touch, vertical=True)
+        level(page, index, "github")
+        expect(page.locator(f'.panel:not([inert])[aria-label="{title}"] .job')).to_have_count(count)
+        page.screenshot(path=f"screens/{name}-{title.split()[0].lower()}.png")
+
+    # The developer keys know the same.
+    press('#pages [aria-label="Keys"]')
+    at(6)
+    swipe(page, -1, touch, vertical=True)
+    level(page, 1, "keypad")
+    keys = page.locator('[aria-label="Developer keys"] .key')
+    expect(keys.nth(0)).to_have_attribute("data-state", "running")
+    expect(keys.nth(1)).to_have_attribute("aria-label", "Capshots, failed, Tune the HUD spacing on small screens")
+    expect(keys.nth(3)).to_have_text("1To review")
+    expect(keys.nth(5)).to_have_text("0Contributions")
+    fits(page, "Developer keys")
+    page.wait_for_timeout(700)
+    page.screenshot(path=f"screens/{name}-keys-developer.png")
+    press('[aria-label="Developer keys"] .key:nth-child(2)')
+    assert page.evaluate("opened.at(-1)") == "https://github.com/steffhe/Capshots/failure"
+    keys.nth(2).click(button="right")
+    page.locator("#key [name=which]").select_option("Glint")
+    press("#key [value=save]")
+    expect(keys.nth(2)).to_contain_text("Glint")
+    swipe(page, -1, touch)
+    at(7)
+
+    # What Glint remembers, with the conversations below. Each note takes two taps to delete.
+    day = 86400000
+    said = ["Heter Steffen", "Liker sterk kaffe, og helst fra en liten kopp om morgenen før alle de andre i huset har stått opp",
+            "Works as a developer and made Glint", "Har en katt som heter Pus"]
+    gemini.notes = [dict(number=i, kind="fact", text=text, at=time.time() * 1000 - i * day) for i, text in enumerate(said, 1)] + [
+        dict(number=5, kind="talk", text="Planla en hyttetur til Hemsedal i romjula.", at=time.time() * 1000 - day)]
+    passcode = page.evaluate("localStorage.getItem('glint-passcode')")
+    page.evaluate("localStorage.removeItem('glint-passcode')")
+    swipe(page, -1, touch)
+    at(8)
+    press("#memory .primary")
+    page.locator("#open-memory [name=passcode]").fill(passcode)
+    page.screenshot(path=f"screens/{name}-memory-setup.png")
+    press("#open-memory .primary")
+    notes = page.locator("#memory .note")
+    expect(notes).to_have_count(5)
+    page.wait_for_timeout(400)
+    assert page.evaluate("""() => { const stage = document.getElementById('stage').getBoundingClientRect();
+        return [...document.querySelectorAll('#memory .panel:not([inert]) > *')].every(each => { const box = each.getBoundingClientRect();
+            return box.top >= stage.top && box.bottom <= stage.bottom && box.left >= 0 && box.right <= innerWidth; }); }""")
+    cut = "(() => { const text = document.querySelectorAll('#memory .note span')[1]; return text.scrollHeight > text.clientHeight + 2; })()"
+    assert page.evaluate(cut)
+    press("#memory .note:nth-of-type(2) span")
+    assert not page.evaluate(cut)
+    press("#memory .note:nth-of-type(2) span")
+    press("#memory .note:nth-of-type(2) button")
+    page.screenshot(path=f"screens/{name}-memory.png")
+    expect(notes).to_have_count(5)
+    press("#memory .sure")
+    expect(notes).to_have_count(4)
+    assert [note["number"] for note in gemini.notes] == [1, 3, 4, 5], gemini.notes
+    swipe(page, -1, touch, vertical=True)
+    level(page, 1, "memory")
+    expect(page.locator("#memory .panel:not([inert]) .note")).to_contain_text("Hemsedal")
+    page.wait_for_timeout(400)
+    page.screenshot(path=f"screens/{name}-conversations.png")
+    swipe(page, -1, touch, vertical=True)
+    level(page, 2, "memory")
+    page.screenshot(path=f"screens/{name}-forget-everything.png")
+    press("#memory .panel:not([inert]) button")
+    press("#memory .sure")
+    expect(page.locator("#memory .panel").first).to_contain_text("Tell me your name")
+    assert gemini.notes == []
 
     swipe(page, -1, touch)
     at(9)
@@ -1429,38 +1443,38 @@ def by_voice(page, name, press, gemini):
     page.screenshot(path=f"screens/{name}-ask-timer.png")
     assert call("set_timer", action="stop")["timer"] == "off"
     builds = call("open_view", view="builds")
-    at(6, 1, "github")
-    assert [build["state"] for build in builds["builds"]] == ["running", "failure", "success"], builds
+    at(7, 1, "github")
+    assert [build["state"] for build in builds["builds"]] == ["running", "failure", "success", "success", "cancelled"], builds
     videos = call("find_videos", search="lava lamps")
-    at(4)
+    at(5)
     assert gemini.searches[-1] == "lava lamps" and videos["videos"][0] == "Lava lamps & liquid shapes, part 1", videos
     assert "problem" in call("delete_everything")
     # What you say in words is kept for the notes, but nothing from before you ask Glint to forget.
     gemini.send(serverContent=dict(inputTranscription=dict(text="Jeg heter Steffen, og jeg liker te.")))
     assert call("remember", text="Heter Steffen") == dict(saved=True, number=1)
     remembered = call("open_view", view="memory")
-    at(7, 0, "memory")
+    at(8, 0, "memory")
     assert remembered["notes"] == [dict(number=1, text="Heter Steffen")], remembered
     page.wait_for_timeout(700)
     page.screenshot(path=f"screens/{name}-ask-memory.png")
     assert call("open_view", view="conversations") == dict(notes=[])
-    at(7, 1, "memory")
+    at(8, 1, "memory")
     assert call("forget", numbers=[1]) == dict(forgotten=1) and "problem" in call("forget", numbers=[1])
     gemini.send(serverContent=dict(inputTranscription=dict(text="Jeg har en ")))
     gemini.send(serverContent=dict(inputTranscription=dict(text="katt.")))
     saved = call("change_reminder", action="add", text="Ringe pappa", time="23:59", date=ahead.isoformat())
-    at(8, 0, "notes")
+    at(3, 0, "notes")
     assert saved["saved"]["time"] == "23:59" and saved["saved"]["day"].startswith(ahead.strftime("%A")), saved
     page.wait_for_timeout(700)
     page.screenshot(path=f"screens/{name}-ask-reminder.png")
     assert "time" in call("change_reminder", action="add", text="Ringe pappa")["problem"]
     assert "Ringe pappa" not in str(call("change_reminder", action="delete", text="pappa"))
     assert call("change_note", action="add", text="Wifi-ruteren står i boden") == dict(saved=True)
-    at(8, 1, "notes")
+    at(3, 1, "notes")
     assert call("open_view", view="notes")["notes"][0] == "Wifi-ruteren står i boden"
     assert call("change_note", action="delete", text="boden") == dict(deleted="Wifi-ruteren står i boden")
     assert call("open_view", view="music") == dict(note="The music is controlled by touch only.")
-    at(3)
+    at(4)
     # A feeling beside a question is answered together with it, or Gemini may wait for it in silence.
     gemini.send(toolCall=dict(functionCalls=[dict(id="mood", name="show_feeling", args=dict(feeling="happy")),
                                              dict(id="both", name="open_view", args=dict(view="face"))]))
@@ -1501,6 +1515,110 @@ def by_voice(page, name, press, gemini):
     assert page.locator("#talk").inner_text() == "End talk", "The goodbye was cut off"
     expect(page.locator("#talk")).to_have_text("Talk", timeout=2000)
     assert "problem" not in page.locator("#hint").get_attribute("class")
+
+
+def ordering(page, name, press, gemini):
+    """You choose the pages and their order. A hidden page still opens when something needs it."""
+    touch = name != "desktop"
+    def dots():
+        return [dot.get_attribute("aria-label") for dot in page.locator("#pages button").all()]
+    def here(label):
+        expect(page.locator("#pages [aria-current=true]")).to_have_attribute("aria-label", label)
+    def chosen():
+        return page.locator("#arrange li").evaluate_all("rows => rows.map(row => row.dataset.page)")
+    def drag(row, onto):
+        a, b = (page.locator(f"#arrange li[data-page={each}] button").bounding_box() for each in (row, onto))
+        x, y, end = a["x"] + a["width"] / 2, a["y"] + a["height"] / 2, b["y"] + b["height"] / 2
+        steps = [(x, y + (end - y) * i / 10) for i in range(11)]
+        if touch:
+            client = page.context.new_cdp_session(page)
+            for i, (px, py) in enumerate(steps):
+                client.send("Input.dispatchTouchEvent", dict(type="touchMove" if i else "touchStart", touchPoints=[dict(x=px, y=py)]))
+                page.wait_for_timeout(30)
+            page.screenshot(path=f"screens/{name}-pages-drag.png")
+            client.send("Input.dispatchTouchEvent", dict(type="touchEnd", touchPoints=[]))
+            client.detach()
+        else:
+            page.mouse.move(*steps[0])
+            page.mouse.down()
+            for step in steps:
+                page.mouse.move(*step)
+                page.wait_for_timeout(30)
+            page.screenshot(path=f"screens/{name}-pages-drag.png")
+            page.mouse.up()
+    usual = dots()
+    assert len(usual) == 10, usual
+    here("Glint")
+    press("#pages [aria-current=true]")
+    press("#sort")
+    dialog = page.locator("#arrange")
+    expect(dialog).to_be_visible()
+    page.wait_for_timeout(900)
+    page.screenshot(path=f"screens/{name}-pages.png")
+    drag("today", "clock")
+    page.wait_for_timeout(600)
+    assert chosen()[:3] == ["today", "clock", "notes"], chosen()
+    # The arrow keys do the same.
+    page.locator("#arrange li[data-page=chess] button").focus()
+    page.keyboard.press("ArrowUp")
+    assert chosen()[-2:] == ["chess", "memory"], chosen()
+    assert page.evaluate("document.activeElement.closest('li').dataset.page") == "chess"
+    for hidden in ("github", "youtube", "memory", "music", "shortcuts"):
+        press(f"#arrange li[data-page={hidden}] input")
+    page.wait_for_timeout(500)
+    page.screenshot(path=f"screens/{name}-pages-chosen.png")
+    press("#arrange [value=done]")
+    expect(dialog).to_be_hidden()
+    mine = ["Glint", "Today", "Clock", "Reminders and notes", "Chess"]
+    assert dots() == mine, dots()
+    page.keyboard.press("Escape")
+    expect(page.locator("#menu")).to_be_hidden()
+    for label in mine[1:] + ["Glint"]:
+        swipe(page, -1, touch)
+        here(label)
+        page.wait_for_timeout(500)
+    follow(page)
+    # Your choice is still there after a reload.
+    page.reload()
+    page.wait_for_selector("#status:text-is('Classic')", timeout=60000)
+    assert dots() == mine, dots()
+    # Glint can open a hidden page, which leaves when you do.
+    gemini.mute = True
+    press("#talk")
+    expect(page.locator("#talk")).to_have_text("End talk")
+    gemini.send(toolCall=dict(functionCalls=[dict(id="hidden", name="open_view", args=dict(view="github"))]))
+    here("GitHub")
+    assert dots() == ["Glint", "GitHub", *mine[1:]], dots()
+    expect(page.locator("#pages [aria-label=GitHub]")).to_be_enabled()
+    follow(page)
+    press("#talk")
+    expect(page.locator("#talk")).to_have_text("Talk")
+    gemini.mute = False
+    if page.locator("#pages [aria-current=true]").get_attribute("aria-label") == "GitHub":
+        page.keyboard.press("ArrowRight")
+        here("Today")
+    expect(page.locator("#pages button")).to_have_count(5)
+    assert dots() == mine, dots()
+    # With every page hidden, there is only the face, and nowhere to swipe.
+    page.keyboard.press("p")
+    for hidden in ("today", "clock", "notes", "chess"):
+        press(f"#arrange li[data-page={hidden}] input")
+    press("#arrange [value=done]")
+    expect(dialog).to_be_hidden()
+    if page.locator("#pages button").count() > 1:
+        page.keyboard.press("ArrowRight")
+    here("Glint")
+    expect(page.locator("#pages button")).to_have_count(1)
+    swipe(page, -1, touch)
+    here("Glint")
+    page.wait_for_timeout(500)
+    follow(page)
+    page.screenshot(path=f"screens/{name}-one-page.png")
+    page.keyboard.press("p")
+    press("#arrange [value=reset]")
+    page.keyboard.press("Escape")
+    expect(dialog).to_be_hidden()
+    assert dots() == usual, dots()
 
 
 def by_name(page, name, press, gemini):
@@ -1835,7 +1953,7 @@ def by_itself(page, name, press, gemini):
 
     # A reminder survives a reload, waits until you tap it, and can come back ten minutes later.
     page.evaluate("""() => { const at = performance.timeOrigin + performance.now() + 5 * 60000;
-        localStorage['glint-reminders'] = JSON.stringify([{ id: 'a', text: 'Ringe mamma', at }, { id: 'b', text: 'Vanne', at: at + 864e5, repeat: 'daily' }]); }""")
+        localStorage['glint-reminders'] = JSON.stringify([{ id: 'a', text: 'Ringe mamma', at }, { id: 'b', text: 'Vanne', at: at + 864e5, repeat: 'daily' }, { id: 'c', text: 'Steke brød', at: at + 20 * 60000 }]); }""")
     page.reload()
     expect(status).to_have_text("Classic", timeout=60000)
     rested()
@@ -1858,7 +1976,30 @@ def by_itself(page, name, press, gemini):
     expect(notice).to_have_text("ReminderRinge mamma")
     press("#notes .due .tick")
     expect(notice).to_be_hidden()
-    expect(page.locator("#notes .tick")).to_have_count(1, timeout=5000)
+    expect(page.locator("#notes .tick")).to_have_count(2, timeout=5000)
+    # A swipe up puts an alert away without opening anything, and the reminder stays in the list.
+    skip(10)
+    expect(notice).to_contain_text("Steke brød")
+    page.wait_for_timeout(1500)
+    press('#pages [aria-label="Clock"]')
+    page.wait_for_timeout(900)
+    box = notice.bounding_box()
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    if name == "desktop":
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x, y - 30, steps=5)
+        page.mouse.up()
+    else:
+        client = page.context.new_cdp_session(page)
+        for kind, up in (("touchStart", 0), ("touchMove", 10), ("touchMove", 20), ("touchMove", 30), ("touchEnd", None)):
+            client.send("Input.dispatchTouchEvent", dict(type=kind, touchPoints=[] if up is None else [dict(x=x, y=max(1, y - up))]))
+            page.wait_for_timeout(16)
+        client.detach()
+    expect(notice).to_be_hidden()
+    expect(page.locator('#pages [aria-label="Clock"]')).to_have_attribute("aria-current", "true")
+    expect(page.locator("#notes .due")).to_have_count(1)
+    level(page, 1, "clock")
     page.evaluate("delete localStorage['glint-reminders']")
 
     # A meeting wakes Glint, also at night.
@@ -2000,14 +2141,14 @@ def two_devices(page, name, press, gemini):
         gemini.shared.clear()
         here.reload()
         expect(here.locator("#status")).to_have_text("Classic", timeout=60000)
-        expect(here.locator("#today .todos button span")).to_have_text(["Milk", "Bread"])
+        expect(here.locator("#overview .todos button span")).to_have_text(["Milk", "Bread"])
         there.goto(base)
         there.evaluate("""() => { localStorage['glint-passcode'] = 'sparkle'; localStorage['glint-todo'] = JSON.stringify(['Milk', 'Lamp']);
             localStorage['glint-notes'] = JSON.stringify([{ id: 'n', text: 'The key is under the mat' }]); localStorage['glint-chess-record'] = '{"1":[1,0,0]}'; }""")
         there.reload()
         expect(there.locator("#status")).to_have_text("Classic", timeout=60000)
         # Both lists are kept, without the double, and the game goes on where it was.
-        expect(there.locator("#today .todos button span")).to_have_text(["Milk", "Bread", "Lamp"])
+        expect(there.locator("#overview .todos button span")).to_have_text(["Milk", "Bread", "Lamp"])
         expect(there.locator("#chess [aria-label^=e4]")).to_have_attribute("aria-label", "e4, white pawn")
         there.locator("#pages button").nth(9).click()
         there.wait_for_timeout(900)
@@ -2019,12 +2160,12 @@ def two_devices(page, name, press, gemini):
         expect(there.locator("#chess p")).to_have_text(re.compile("^Glint: "), timeout=15000)
         there.locator("#pages button").nth(2).click()
         there.wait_for_timeout(900)
-        there.locator("#today .todos button").first.click()
+        there.locator("#overview .todos button").first.click()
         expect(here.locator("#notes .slip")).to_have_text(["The key is under the mat"], timeout=soon)
         expect(here.locator("#chess [aria-label^=f3]")).to_have_attribute("aria-label", "f3, white knight", timeout=soon)
-        expect(here.locator("#today .todos button span")).to_have_text(["Bread", "Lamp"], timeout=soon)
+        expect(here.locator("#overview .todos button span")).to_have_text(["Bread", "Lamp"], timeout=soon)
         assert here.evaluate("JSON.parse(localStorage['glint-chess']).played.length") == 4
-        there.locator("#pages button").nth(8).click()
+        there.locator("#pages button").nth(3).click()
         there.wait_for_timeout(900)
         there.screenshot(path=f"screens/{name}-second-device.png")
         assert not problems, problems
@@ -2084,12 +2225,16 @@ with sync_playwright() as pw:
             page.wait_for_timeout(350)
             page.screenshot(path=f"screens/{name}.png")
             poses = set()
-            for mood in ("Classic", "Listening", "Thinking", "Speaking", "Happy", "Sleeping"):
+            for mood in ("Classic", "Listening", "Thinking", "Speaking", "Happy", "Sleeping", "Surprised", "Loving", "Sad", "Curious"):
                 press(f'[data-mood="{mood}"]')
                 expect(status).to_have_text(mood)
                 page.wait_for_timeout(180)
                 poses.add(page.locator("#stage").screenshot())
-            assert len(poses) == 6, "Expected six distinct rendered expressions"
+            assert len(poses) == 10, "Expected ten distinct rendered expressions"
+            # A chosen feeling stays, and a tap ends it.
+            page.wait_for_timeout(3500)
+            expect(status).to_have_text("Curious")
+            press('[data-mood="Sleeping"]')
             press("#touch")
             expect(status).to_have_text("Surprised")
             press("#pages [aria-current=true]") if page.locator("#menu").is_hidden() else None
@@ -2189,6 +2334,7 @@ with sync_playwright() as pw:
             expect(page.locator("#status")).to_be_visible()
             spotify(page, name, press, gemini)
             by_voice(page, name, press, gemini)
+            ordering(page, name, press, gemini)
             by_name(page, name, press, gemini)
             by_camera(page, name, press, gemini)
             in_writing(page, name, press, gemini)

@@ -294,6 +294,7 @@ export class Today {
 
   askTodo() {
     this.todoDialog.querySelector('input').value = '';
+    this.fill();
     this.todoDialog.showModal();
   }
 
@@ -313,23 +314,35 @@ export class Today {
 
   draw() {
     const shown = this.todos.slice(0, perPage - 1), more = this.todos.length - shown.length;
-    const add = make('button', 'add', more ? `+ Add · ${more} more` : '+ Add to-do');
+    const add = make('button', 'add', more ? `+ Add · See ${more} more` : '+ Add to-do');
     add.onclick = () => this.askTodo();
-    this.list.replaceChildren(...shown.map(todo => {
-      const button = todo.button = make('button'), text = make('span', '', todo.text);
-      button.append(make('i'), text);
-      button.title = todo.text;
-      button.setAttribute('aria-pressed', String(Boolean(todo.done)));
-      button.onclick = () => this.tick(todo);
-      return button;
-    }), add);
+    this.list.replaceChildren(...shown.map(todo => todo.button = this.item(todo)), add);
+    this.fill();
+  }
+
+  // The dialog has room for all of them.
+  fill() {
+    const { todoDialog, todos } = this;
+    todoDialog.querySelector('h2').textContent = todos.length ? 'To-dos' : 'Add to-do';
+    todoDialog.querySelector('[value=cancel]').textContent = todos.length ? 'Close' : 'Cancel';
+    todoDialog.querySelector('.todos').replaceChildren(...todos.map(todo => todo.twin = this.item(todo)));
+  }
+
+  item(todo) {
+    const button = make('button');
+    button.type = 'button';
+    button.append(make('i'), make('span', '', todo.text));
+    button.title = todo.text;
+    button.setAttribute('aria-pressed', String(Boolean(todo.done)));
+    button.onclick = () => this.tick(todo);
+    return button;
   }
 
   // A finished one stays a few seconds, in case you hit the wrong one.
   tick(todo) {
     todo.done = !todo.done;
     if (todo.done) this.onDone(todo);
-    todo.button?.setAttribute('aria-pressed', String(todo.done));
+    for (const button of [todo.button, todo.twin]) button?.setAttribute('aria-pressed', String(todo.done));
     this.store();
     clearTimeout(this.clearing);
     this.clearing = setTimeout(() => {

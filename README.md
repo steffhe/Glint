@@ -21,7 +21,7 @@ The face, clock, timer, keypad, chess, reminders, notes, weather and departures 
 
 ## Browser controls
 
-Tap the face to celebrate or wake Glint. Drag to guide the eyes, and swipe sideways for [widgets](#widgets). Tap the [star](#the-star) at the bottom to choose an expression, play the demo, try **Chase**, or switch the microphone or the motion on and off. **Face only** hides the controls and fills the window, and **Full screen** fills the whole screen where the browser supports it. On a phone they are the two icons at the top right. The W and F keys do the same. Tap to reveal the exit button, double-tap or press Escape to return. Motion starts off when your device requests reduced motion.
+Tap the face to celebrate or wake Glint. Drag to guide the eyes, and swipe sideways for [widgets](#widgets). Tap the [star](#the-star) at the bottom to choose one of ten faces, play the demo, try **Chase**, [choose your pages](#your-pages), or switch the microphone or the motion on and off. **Face only** hides the controls and fills the window, and **Full screen** fills the whole screen where the browser supports it. On a phone they are the two icons at the top right. The W and F keys do the same. The number keys 1 to 9 and 0 choose the faces. Tap to reveal the exit button, double-tap or press Escape to return. Motion starts off when your device requests reduced motion.
 
 Turn on **Mic** behind the star (or press V) and talk. Glint listens while you speak, the waves beside its eyes follow your volume, and speech wakes it from sleep. The page only measures loudness. Audio is never recorded and never leaves your device. The microphone starts off and turns off when you hide the tab. With motion off, Glint still switches to listening but the waves stay still.
 
@@ -39,18 +39,24 @@ With the motion off, it simply stands where it belongs.
 
 ### Widgets
 
-Swipe left or right on the face to go around a clock, Today, music, YouTube, keys, GitHub, Glint's memory, reminders and notes, and chess. The dots below it, where the star shows the open page, and the arrow keys do the same. Choosing an expression or starting **Talk** brings the face back.
+Swipe left or right on the face to go around a clock, Today, reminders and notes, music, YouTube, keys, GitHub, Glint's memory, and chess. The dots below it, where the star shows the open page, and the arrow keys do the same. Choosing an expression or starting **Talk** brings the face back.
 
 - **Clock** follows your device's time zone and language, and always shows 24-hour time. Swipe up for a calendar with today marked, and use its arrows to see other months. Below it are [your own events](#your-calendars). Tap a day to list what comes from then on.
 - **Timer** is above the clock. Swipe down, set the minutes and tap the drop to start or pause it. It empties as time runs out, and then Glint looks surprised and rings. Keep the page open, because a phone may not ring from a closed page or with the screen off.
-- **Today** shows the weather, your next event and a to-do list. Tap a to-do to tick it off. The list is saved in your browser and [shared with your other devices](#your-devices). Swipe up for departures from your stop in Norway, which you choose by tapping the weather. Swipe down for trains from another station. Its list shows only trains, so buses that replace them are left out.
+- **Today** shows the weather, your next event and a to-do list. Tap a to-do to tick it off. There is room for three, and the button beside them shows all of them and adds new ones. The list is saved in your browser and [shared with your other devices](#your-devices). Swipe up for departures from your stop in Norway, which you choose by tapping the weather. Swipe down for trains from another station. Its list shows only trains, so buses that replace them are left out.
+- **Reminders and notes** keeps what Glint should remember for you. Press + to add a reminder, which can repeat, or [ask Glint](#real-conversation). Tap the circle when it is done, or the text to change it. Swipe up for your notes. Both are saved in your browser and [shared with your other devices](#your-devices).
 - **Music** controls [Spotify](#spotify), or plays audio files you choose from your device. The files are never uploaded, and you choose them again after a reload. Swipe down for volume, shuffle and repeat, and swipe up for your playlists or files. The up and down arrow keys work too, here and on the clock.
 - **YouTube** finds videos when you [add a key](#youtube-search), and plays videos and playlists you save by pasting their links. Hold a result to save it, or a saved one to change or remove it. The list is saved in your browser. YouTube's own player opens in a plain screen, because [its rules](https://developers.google.com/youtube/terms/required-minimum-functionality) don't allow anything to cover it, and it may show ads. Some owners don't allow their videos outside YouTube, so there is a link to open them there. Music pauses when a video starts.
 - **Keys** is a [keypad](#keys) with nine keys on each layout. Swipe up for the next layout.
 - **GitHub** shows [your contributions](#your-github). Swipe up for the latest builds and for open pull requests, and tap one to open it.
 - **Memory** shows [what Glint remembers](#memory) about you. Swipe up for your earlier conversations. Tap a long note to read all of it, and tap its cross twice to delete it. The last page deletes everything.
-- **Reminders and notes** keeps what Glint should remember for you. Press + to add a reminder, which can repeat, or [ask Glint](#real-conversation). Tap the circle when it is done, or the text to change it. Swipe up for your notes. Both are saved in your browser and [shared with your other devices](#your-devices).
-- **Chess** is last, so it is also one swipe right from the face. Glint sits by the board and is your [opponent](#chess).
+- **Chess** is last to begin with, so it is also one swipe right from the face. Glint sits by the board and is your [opponent](#chess).
+
+### Your pages
+
+Tap the star and then **Pages** (or press P) to choose what you swipe through. Untick a page to hide it, and drag the handle to change the order, or use the up and down arrows on it. The face always comes first. Each device keeps its own choice.
+
+A hidden page still does its work. Its reminders and alerts still come, and it opens when you ask Glint for it, tap an alert or use a key that leads there. It leaves again when you go to another page.
 
 ### Chess
 
@@ -135,9 +141,9 @@ Glint also tells you things by itself while the page is open:
 - **Builds:** Glint looks sad when one of [your builds](#your-github) fails. Builds that had failed before it first looked don't count.
 - **AI sessions:** when [Claude, Codex or Copilot](#ai-coding-sessions) has needed you for a few seconds. In night mode this waits until morning.
 - **When to leave:** tap a train or another departure and say how many minutes you need to get there. Glint tells you five minutes before you have to go, and again when it is time. It follows delays and tells you if the departure is cancelled. It keeps track of one departure at a time.
-- **Reminders:** at the time you chose, and until you tap the alert. If the page was closed then, Glint tells you when you open it. The list keeps the reminder until you tick it off, with a button to hear it again in ten minutes.
+- **Reminders:** at the time you chose, and until you tap the alert or swipe it away. If the page was closed then, Glint tells you when you open it. The list keeps the reminder until you tick it off, with a button to hear it again in ten minutes.
 
-The star brings a line at the top that says what it is about. Tap it to open that view and put the alert away. Meetings, departures and AI sessions also ring one soft bell and reminders ring two. Meetings, departures and reminders wake Glint from night mode, while a failed build waits quietly until morning. If you are talking, writing or using a view, Glint shows only the line. The bell button at the top, or the B key, turns all of this on and off.
+The star brings a line at the top that says what it is about. Tap it to open that view and put the alert away, or swipe it up (or press Escape) to put it away and stay where you are. Meetings, departures and AI sessions also ring one soft bell and reminders ring two. Meetings, departures and reminders wake Glint from night mode, while a failed build waits quietly until morning. If you are talking, writing or using a view, Glint shows only the line. The bell button at the top, or the B key, turns all of this on and off.
 
 When the page is closed, or the phone has stopped it because the screen is off, you need [notifications](#glint-as-an-app). After a reload, the browser may keep the bell silent until you touch the page.
 
@@ -193,7 +199,7 @@ Google allows [100 searches a day](https://developers.google.com/youtube/data/de
 
 The text is set in [Barlow](https://github.com/jpt/barlow) (SIL Open Font License): Condensed Bold for headings, SemiBold for values and times, Medium for the interface and Regular for descriptions. It is part of the site in `Browser/wwwroot/fonts`. The clock's digits are drawn as lines, so they can bend into each other.
 
-To add a widget, put a `section` in `#widgets` and a dot in `#pages` in `index.html`, then add it to the list of pages in `main.js`. `pager.js` handles the swiping. `star.js` moves the star and `main.js` decides where it is needed, while `liquid.js` lets lists and dialogs grow out of what you tapped. The desktop app has no widgets yet.
+To add a widget, put a `section` in `#widgets` and a dot in `#pages` in `index.html`, then add it to the list of pages and to `views` in `main.js`. `pager.js` handles the swiping, and `pages.js` which pages you see. `star.js` moves the star and `main.js` decides where it is needed, while `liquid.js` lets lists and dialogs grow out of what you tapped. The desktop app has no widgets yet.
 
 The browser project shares the desktop renderer, expressions and behavior. GitHub Actions tests the published site on a desktop and two phone layouts, side by side, before deploying pushes to `main`. Pull requests only run the checks. Pages uses GitHub Actions as its source.
 

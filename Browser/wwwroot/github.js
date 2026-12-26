@@ -40,6 +40,9 @@ export class GitHub {
 
   get linked() { return Boolean(localStorage.getItem('glint-github') && localStorage.getItem('glint-passcode')); }
 
+  // The page where the pull requests begin.
+  get below() { return 1 + Math.max(1, Math.ceil((this.data?.builds.length ?? 0) / perPage)); }
+
   home() { this.pager.use(this.pager.pages, this.pager.dots, 0); }
 
   // Ask only while you look or Glint watches the builds: every two minutes, or every minute while something builds.
@@ -101,8 +104,8 @@ export class GitHub {
   }
 
   draw() {
-    const pages = this.data ? [this.overview(), this.list('Builds', 'No builds yet', this.data.builds),
-      this.list('Pull requests', 'No open pull requests', this.data.pulls)] : [this.start()];
+    const pages = this.data ? [this.overview(), ...this.list('Builds', 'No builds yet', this.data.builds),
+      ...this.list('Pull requests', 'No open pull requests', this.data.pulls)] : [this.start()];
     this.root.querySelectorAll('.panel').forEach(page => page.remove());
     this.levels.before(...pages);
     const dots = pages.map(() => make('i'));
@@ -160,7 +163,10 @@ export class GitHub {
   }
 
   list(title, none, items) {
-    return this.panel(title, ...items.length ? items.slice(0, perPage).map(item => this.row(item)) : [make('p', '', none)]);
+    const pages = [];
+    for (let i = 0; i === 0 || i < items.length; i += perPage)
+      pages.push(this.panel(title, ...items.length ? items.slice(i, i + perPage).map(item => this.row(item)) : [make('p', '', none)]));
+    return pages;
   }
 
   row({ repo, title, state, url }) {

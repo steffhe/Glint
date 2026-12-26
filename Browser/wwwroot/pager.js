@@ -12,11 +12,11 @@ export class Pager {
   swiped = false;
   reduced = false;
 
-  // In a loop, the pages go around. The size is how far one page travels. onPlace moves a page
+  // In a loop, the pages go around, unless there is only one. The size is how far one page travels. onPlace moves a page
   // that doesn't follow the --x or --y property, and enabled can switch the swiping off. The
   // screen is the part that wobbles.
   constructor(stage, { axis = 'x', loop = false, size, pages, dots, onPlace, onPage, enabled = () => true, screen = stage.querySelector('#screen') }) {
-    Object.assign(this, { stage, axis, loop, size, onPlace, onPage, enabled, screen });
+    Object.assign(this, { stage, axis, looped: loop, size, onPlace, onPage, enabled, screen });
     stage.addEventListener('pointerdown', e => this.down(e));
     stage.addEventListener('pointermove', e => this.move(e));
     stage.addEventListener('pointerup', e => this.up(e));
@@ -28,7 +28,25 @@ export class Pager {
     this.use(pages, dots, 0);
   }
 
-  get page() { return wrap(this.target, this.pages.length); }
+  // The pages you can swipe to, in order. Without a choice, that is all of them.
+  get order() { return this.chosen ?? this.pages.map((page, index) => index); }
+  get count() { return this.chosen?.length ?? this.pages.length; }
+  get loop() { return this.looped && this.count > 1; }
+  get page() {
+    const at = wrap(this.target, this.count);
+    return this.chosen ? this.chosen[at] : at;
+  }
+
+  // Chooses the pages and their order. The open page has to be one of them, and stays where it is.
+  arrange(order) {
+    const moved = order.indexOf(this.page) - this.target;
+    this.chosen = order;
+    this.target += moved;
+    this.position += moved;
+    if (this.drag?.active) this.drag.from += moved;
+    this.settle();
+    this.draw();
+  }
 
   use(pages, dots, index) {
     Object.assign(this, { pages, dots, target: index });
@@ -44,7 +62,9 @@ export class Pager {
   }
 
   offset(index, from) {
-    const count = this.pages.length;
+    const { count } = this;
+    if (this.chosen) index = this.chosen.indexOf(index);
+    if (index < 0) return count + 1;
     return this.loop ? wrap(index - from + count / 2, count) - count / 2 : index - from;
   }
 
@@ -52,7 +72,7 @@ export class Pager {
   go(index) { this.turn(this.target + this.offset(index, this.target)); }
 
   turn(target) {
-    if (!this.loop) target = clamp(target, 0, this.pages.length - 1);
+    if (!this.loop) target = clamp(target, 0, this.count - 1);
     if (target === this.target) return;
     this.target = target;
     this.settle();
@@ -103,7 +123,7 @@ export class Pager {
     drag.time = e.timeStamp;
     this.position = drag.from + clamp((drag.start - at) / size, -1, 1);
     // Past the last page, the contents resist.
-    if (!this.loop) this.position += .75 * (clamp(this.position, 0, this.pages.length - 1) - this.position);
+    if (!this.loop) this.position += .75 * (clamp(this.position, 0, this.count - 1) - this.position);
     this.speed = drag.speed;
     this.draw();
   }

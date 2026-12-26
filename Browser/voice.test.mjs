@@ -30,7 +30,7 @@ function glint(more = {}) {
       talks: 2, load: async () => undefined, about: kind => [{ number: 7, kind, text: 'Liker kaffe', at: now }],
       remember: async text => text ? { number: 8 } : { problem: 'Empty.' }, forget: async numbers => ({ forgot: numbers.includes(7) ? 1 : 0 }),
     },
-    github: { data: { builds: [{ repo: 'a', title: 'b', state: 'success', url: 'x' }], pulls: [] }, facts: { contributions_today: 1 }, latest: async () => undefined },
+    github: { below: 2, data: { builds: [{ repo: 'a', title: 'b', state: 'success', url: 'x' }], pulls: [] }, facts: { contributions_today: 1 }, latest: async () => undefined },
     notes: {
       below: 1, open: [reminder], notes: [{ text: 'Nøkkelen ligger under matta' }], tell: ({ text, at }) => ({ text, at }), today: () => [{ text: 'Ringe mamma', time: '16:00' }],
       find: (list, text) => list.find(each => text && each.text.includes(text)) ?? null, add: (text, at) => ({ reminder: { text, at } }),

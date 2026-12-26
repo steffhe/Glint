@@ -42,6 +42,16 @@ internal sealed class Companion
         Revision++;
     }
 
+    // A face you chose, which stays until something else happens.
+    public void Show(Feeling feeling, double now)
+    {
+        Select(Mood.Classic, now);
+        Feel(feeling, now);
+        feelUntil = double.PositiveInfinity;
+    }
+
+    public bool Showing => Feeling != Feeling.None && double.IsPositiveInfinity(feelUntil);
+
     private void Shift(Mood mood, double now)
     {
         Playing = false;
