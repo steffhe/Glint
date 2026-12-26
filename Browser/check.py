@@ -1702,6 +1702,9 @@ def by_camera(page, name, press, gemini):
         return shown
     gemini.mute = True
     gemini.pictures.clear()
+    # When each one is taken. The first can be slow to encode, so they may arrive closer together.
+    page.evaluate("""() => { const taken = window.taken = [], { toBlob } = HTMLCanvasElement.prototype;
+        HTMLCanvasElement.prototype.toBlob = function (...how) { taken.push(performance.now()); return toBlob.apply(this, how); }; }""")
     whole = page.locator("#screen").bounding_box()
     # One tap starts the conversation too.
     press("#look")
@@ -1713,9 +1716,9 @@ def by_camera(page, name, press, gemini):
     page.wait_for_timeout(1700)
     page.screenshot(path=f"screens/{name}-camera.png")
     page.wait_for_timeout(2500)
-    times = [at for at, _ in gemini.pictures]
-    assert 2 <= len(times) <= 5, times
-    assert all(b - a > .6 for a, b in zip(times, times[1:])), times
+    assert 2 <= len(gemini.pictures) <= 5, len(gemini.pictures)
+    times = page.evaluate("taken")
+    assert all(b - a >= 1000 for a, b in zip(times, times[1:])), times
     # Gemini gets the same cut that you see.
     width, height = page.evaluate("""async data => { const picture = await createImageBitmap(await (await fetch(`data:image/jpeg;base64,${data}`)).blob());
         return [picture.width, picture.height]; }""", base64.b64encode(gemini.pictures[0][1]).decode())
