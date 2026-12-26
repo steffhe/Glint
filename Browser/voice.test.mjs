@@ -38,6 +38,7 @@ function glint(more = {}) {
       ...Object.fromEntries(['tick', 'remove', 'postpone', 'change'].map(name => [name, (...args) => changed.push([name, ...args.slice(1)])])),
     },
     game: { tell: () => ({ level: 'Easy', turn: 'the person' }) },
+    camera: async open => { changed.push(['camera', open]); return ''; },
     ...more,
   });
   return { actions, went, todos, changed };
@@ -194,4 +195,14 @@ test('the forecast covers today and tomorrow', () => {
   assert.deepEqual(forecast(hours, now), {
     now: { text: 'Rain', temperature: 5 }, rest_of_today: { low: -1, high: 5 }, tomorrow: { text: 'Snow', low: -4, high: -1 },
   });
+});
+
+test('the camera opens and closes, and says why when it can not', async () => {
+  const { actions, changed } = glint();
+  assert.equal((await actions('use_camera', { action: 'open' })).opened, true);
+  assert.deepEqual(await actions('use_camera', { action: 'close' }), { closed: true });
+  assert.deepEqual(changed, [['camera', true], ['camera', false]]);
+  const blocked = glint({ camera: async () => 'Camera blocked.' });
+  assert.deepEqual(await blocked.actions('use_camera', { action: 'open' }), { problem: 'Camera blocked.' });
+  assert.ok((await actions('use_camera', {})).problem);
 });

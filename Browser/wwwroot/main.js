@@ -1,4 +1,5 @@
 import { Talk } from './talk.js';
+import { Camera } from './camera.js';
 import { Pager } from './pager.js';
 import { Clock, hour } from './clock.js';
 import { Calendar } from './calendar.js';
@@ -29,7 +30,7 @@ const touch = $('touch');
 const exit = $('exit');
 const loading = $('loading');
 const preference = matchMedia('(prefers-reduced-motion: reduce)');
-let reduced = preference.matches, bare = false, api, frame, last, exitTimer, pager, clock, nightClock, calendar, timer, today, player, github, youtube, memory, notes, game, keypad, focus, actions, alerts, star, sync, agents, push;
+let reduced = preference.matches, bare = false, api, frame, last, exitTimer, pager, clock, nightClock, calendar, timer, today, player, github, youtube, memory, notes, game, keypad, focus, actions, alerts, star, sync, agents, push, camera;
 
 function options() {
   api.Options(reduced);
@@ -118,7 +119,7 @@ const problems = {
 function showTalk(state, message, problem) {
   $('talk').querySelector('span').textContent = { off: 'Talk', wait: 'Connecting…', on: 'End talk' }[state];
   $('talk').setAttribute('aria-pressed', String(state === 'on'));
-  $('talk').disabled = state === 'wait';
+  $('talk').disabled = $('look').disabled = state === 'wait';
   for (const button of [...choices, $('demo'), $('mic')]) button.disabled = state !== 'off';
   $('chase').disabled = reduced || state !== 'off';
   say(message, problem);
@@ -133,6 +134,8 @@ let past, forgot = false;
 function talkOff(ended, reason) {
   if (talk !== ended) return;
   talk = null;
+  wanted = false;
+  see(false);
   memory.save();
   // What you made Glint forget must not come back with the last conversation.
   past = reason === 'connection' || forgot ? null : { handle: ended.handle, at: Date.now() };
@@ -175,21 +178,27 @@ let unsent = [], felt, resting;
 const writing = () => document.body.classList.contains('writing');
 let leaving, mouth = false;
 
-// The face glides between the middle of the stage and its place beside the conversation.
+// The face glides between the middle of the stage and its place beside the conversation or the camera.
+const heavy = { duration: 650, easing: 'cubic-bezier(.3,1.35,.5,1)' };
+const outside = () => ({ transform: innerWidth > innerHeight ? 'translateX(100%)' : 'translateY(100%)' });
+function glide(from) {
+  const to = $('screen').getBoundingClientRect(), middle = box => [box.x + box.width / 2, box.y + box.height / 2];
+  const [x, y] = middle(from).map((at, axis) => at - middle(to)[axis]);
+  const size = Math.min(from.width / to.width, from.height / to.height);
+  $('screen').animate([{ transform: `translate(${x}px,${y}px) scale(${size})` }, { transform: 'none' }], heavy);
+}
+
 function write(open, typing = true) {
   if (open === writing() || open && (!voiceServer || night || youtube.playing)) return;
-  const screen = $('screen'), chat = $('chat'), from = screen.getBoundingClientRect();
+  const chat = $('chat'), from = $('screen').getBoundingClientRect();
+  if (open) see(false, false);
   leaving?.cancel();
   document.body.classList.remove('leaving');
   document.body.classList.toggle('writing', open);
   if (!reduced) {
-    const to = screen.getBoundingClientRect(), middle = box => [box.x + box.width / 2, box.y + box.height / 2];
-    const [x, y] = middle(from).map((at, axis) => at - middle(to)[axis]);
-    const size = Math.min(from.width / to.width, from.height / to.height);
-    const spring = { duration: 650, easing: 'cubic-bezier(.3,1.35,.5,1)' };
-    screen.animate([{ transform: `translate(${x}px,${y}px) scale(${size})` }, { transform: 'none' }], spring);
-    const away = { transform: innerWidth > innerHeight ? 'translateX(100%)' : 'translateY(100%)' };
-    if (open) chat.animate([away, { transform: 'none' }], spring);
+    glide(from);
+    const away = outside();
+    if (open) chat.animate([away, { transform: 'none' }], heavy);
     else if (!document.body.classList.contains('talking')) {
       document.body.classList.add('leaving');
       leaving = chat.animate([{ transform: 'none' }, away], { duration: 300, easing: 'ease-in' });
@@ -208,6 +217,81 @@ function write(open, typing = true) {
     rest();
     if (!talk) say();
   }
+}
+
+// What the camera sees takes the place of the written conversation. It lasts as long as you talk.
+let wanted = false, vanishing, glancing;  // wanted: the camera opens as soon as Talk is ready.
+const seeing = () => document.body.classList.contains('seeing');
+function see(open, moving = true) {
+  if (!open) camera.stop();
+  if (open === seeing()) return;
+  const sight = $('sight'), from = $('screen').getBoundingClientRect(), box = sight.getBoundingClientRect();
+  vanishing?.cancel();
+  vanishing = null;
+  document.body.classList.toggle('seeing', open);
+  $('look').setAttribute('aria-pressed', String(open));
+  sight.hidden = !open;
+  if (reduced || !moving) return;
+  glide(from);
+  if (open) return sight.animate([outside(), { transform: 'none' }], heavy);
+  // It slides out from where it was, although the layout no longer has room for it.
+  sight.hidden = false;
+  const stage = $('stage').getBoundingClientRect();
+  const place = { left: `${box.x - stage.x}px`, top: `${box.y - stage.y}px`, right: 'auto', bottom: 'auto', width: `${box.width}px`, height: `${box.height}px` };
+  vanishing = sight.animate([{ ...place, transform: 'none' }, { ...place, ...outside() }], { duration: 300, easing: 'ease-in' });
+  vanishing.onfinish = () => { sight.hidden = true; };
+}
+
+// Resolves to what went wrong, or to nothing at all. With first, Glint gets a picture right away.
+async function look(open, first) {
+  if (!open) {
+    see(false);
+    if (talk?.voice) say('Glint no longer sees through the camera');
+    return '';
+  }
+  if (night) return 'Glint is asleep.';
+  if (seeing()) {
+    if (first) await camera.take();
+    return '';
+  }
+  write(false);
+  if (!talk?.voice) {
+    // Glint only looks while you talk, so begin with that.
+    wanted = true;
+    toggleTalk();
+    return '';
+  }
+  const during = talk;
+  $('look').disabled = true;
+  const problem = await camera.start();
+  $('look').disabled = false;
+  if (talk !== during) {
+    if (!seeing()) camera.stop();
+    return 'The conversation ended.';
+  }
+  if (problem) {
+    say(problem, problem);
+    return problem;
+  }
+  write(false);
+  see(true);
+  say('Point at something and ask · Google Gemini sees it');
+  if (first) {
+    // The camera needs a moment to get used to the light.
+    await new Promise(resolve => setTimeout(resolve, 600));
+    await camera.take();
+  }
+  return '';
+}
+
+// Glint glances at what you show, and the frame around it gives a nudge.
+function pictured(data) {
+  talk?.see(data);
+  const beside = innerWidth > innerHeight;
+  api.Look(beside ? .8 : 0, beside ? .1 : .8, false);
+  clearTimeout(glancing);
+  glancing = setTimeout(() => api.Select('release'), 900);
+  if (!reduced) $('sight').animate([{ scale: 1 }, { scale: .97 }, { scale: 1 }], { duration: 420, easing: 'ease-in-out' });
 }
 
 const readsAloud = () => $('aloud').getAttribute('aria-pressed') === 'true';
@@ -325,7 +409,11 @@ async function talkOn(passcode, voice = true) {
     localStorage.setItem('glint-passcode', passcode);
     if (!voice) return;
     if (document.hidden) next.stop();
-    else showTalk('on', 'Say hello or ask for a view · Google Gemini hears you');
+    else {
+      showTalk('on', 'Say hello or ask for a view · Google Gemini hears you');
+      if (wanted) look(true);
+      wanted = false;
+    }
   } catch (error) {
     console.warn(error);
     const reason = error.code && typeof error.code === 'string' ? error.code : error.name;
@@ -347,7 +435,7 @@ let spoken;
 function ask(voice) {
   spoken = voice;
   $('ask').querySelector('h2').textContent = voice ? 'Talk with Glint' : 'Write to Glint';
-  $('ask').querySelector('p span').textContent = voice ? 'Your voice is sent to Google Gemini while you talk.' : 'What you write is sent to Google Gemini.';
+  $('ask').querySelector('p span').textContent = wanted ? 'Your voice and what the camera sees are sent to Google Gemini while you talk.' : voice ? 'Your voice is sent to Google Gemini while you talk.' : 'What you write is sent to Google Gemini.';
   $('ask').querySelector('.primary').textContent = voice ? 'Talk' : 'Send';
   $('passcode').value = '';
   $('ask').returnValue = '';
@@ -383,7 +471,7 @@ function hear() {
 
 // How far the eyes may go. A smaller face has no real edge to press against, and beside something else it stays where it is.
 function room() {
-  if (pager.page !== 0 || night || writing()) return 0;
+  if (pager.page !== 0 || night || writing() || seeing()) return 0;
   const { classList } = document.body;
   return choosing() || classList.contains('talking') && classList.contains('subtitled') ? .55 : 1;
 }
@@ -392,6 +480,7 @@ function update() {
   api.Roam(room());
   hear();
   const state = api.Tick();
+  camera.step($('status').textContent === 'Listening');
   if (!state) return;
   const playing = state.startsWith('demo:');
   const mood = state.split(':').pop();
@@ -916,6 +1005,13 @@ function connect() {
       return box?.width ? { ...centre(box), size: 15 } : null;
     })
   });
+  camera = new Camera($('sight'), {
+    onPicture: pictured,
+    onEnd: problem => {
+      see(false);
+      say(problem, problem);
+    }
+  });
   focus = new Focus(timer);
   agents = new Agents($('connect-agents'), { server: voiceServer, onNote: note, onChange: checkSessions });
   let glance;
@@ -1042,7 +1138,8 @@ function connect() {
     openAbout(data.about);
   });
   setInterval(checkAlerts, 1000);
-  actions = voice({ go: open, timer, calendar, today, youtube, github, memory, notes, game });
+  actions = voice({ go: open, timer, calendar, today, youtube, github, memory, notes, game,
+    camera: async open => open && !talk?.voice ? 'The camera only works while they talk with you out loud.' : look(open, true) });
   if (new URLSearchParams(location.search).has('state')) pager.go(music);
   player.returned();
   $('stage').addEventListener('pointerdown', revealExit);
@@ -1064,10 +1161,25 @@ function connect() {
   };
   $('ask').onclose = () => {
     if (talk) return;
+    wanted = false;
     unsend();
     rest();
   };
-  $('pen').hidden = $('subtitles').hidden = !voiceServer;
+  $('look').hidden = $('pen').hidden = $('subtitles').hidden = !voiceServer;
+  $('look').onclick = () => look(!seeing());
+  $('sight').querySelector('.shut').onclick = () => look(false);
+  $('sight').querySelector('.turn').onclick = async e => {
+    const button = e.currentTarget;
+    button.disabled = true;
+    const problem = await camera.turn();
+    button.disabled = false;
+    // You may have closed it meanwhile.
+    if (!seeing()) camera.stop();
+    else if (problem) {
+      see(false);
+      say(problem, problem);
+    }
+  };
   $('pen').onclick = () => write(true);
   $('subtitles').onclick = () => showSubtitles(!document.body.classList.contains('subtitled'));
   showSubtitles(localStorage.getItem('glint-subtitles') !== 'off');
@@ -1163,13 +1275,14 @@ function connect() {
     else if (key === 't') $('talk').click();
     else if (key === 'v') $('mic').click();
     else if (key === 's') $('subtitles').click();
+    else if (key === 'l') $('look').click();
     else if (key === '/' && voiceServer) write(true);
     // From the window, F goes on to the whole screen.
     else if (key === 'f') faceOnly(!bare || canFill && !document.fullscreenElement);
     else if (key === 'w') faceOnly(!bare, false);
     else if (key === 'n') nightOn();
     else if (key === 'b') $('bell').click();
-    else if (key === 'escape') choosing() ? choose(false) : youtube.playing ? youtube.close() : writing() ? write(false) : bare ? faceOnly(false) : act('Classic');
+    else if (key === 'escape') choosing() ? choose(false) : seeing() ? look(false) : youtube.playing ? youtube.close() : writing() ? write(false) : bare ? faceOnly(false) : act('Classic');
     else return;
     e.preventDefault();
   });

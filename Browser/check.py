@@ -34,7 +34,7 @@ class FakeGemini:
         self.loud = self.quiet = 0
         self.answers, self.mute, self.written = [], False, []
         self.notes, self.conversations = [], []
-        self.searches = []
+        self.searches, self.pictures = [], []
         self.linked, self.meeting, self.failed, self.passed = False, None, False, False
         self.shared, self.version = {}, 0
         self.spotify = None
@@ -220,6 +220,9 @@ class FakeGemini:
             return
         if "text" in message["realtimeInput"]:
             return self.written.append(message["realtimeInput"]["text"])
+        if "video" in message["realtimeInput"]:
+            assert message["realtimeInput"]["video"]["mimeType"] == "image/jpeg"
+            return self.pictures.append((time.monotonic(), base64.b64decode(message["realtimeInput"]["video"]["data"])))
         audio = message["realtimeInput"]["audio"]
         assert audio["mimeType"] == "audio/pcm;rate=16000"
         data = base64.b64decode(audio["data"])
@@ -1488,6 +1491,89 @@ def by_voice(page, name, press, gemini):
     press("#tv button")
 
 
+def by_camera(page, name, press, gemini):
+    """The camera opens with a tap or by voice, sends pictures only while you speak, and closes with the conversation."""
+    sight, look, hint = page.locator("#sight"), page.locator("#look"), page.locator("#hint")
+    live = lambda: page.evaluate("document.querySelector('#sight video').srcObject?.active ?? false")
+    def settled():
+        page.wait_for_timeout(900)
+        stage, shown, face = (page.locator(each).bounding_box() for each in ("#stage", "#sight", "#screen"))
+        assert shown["x"] >= 0 and shown["x"] + shown["width"] <= stage["width"] + 1, (shown, stage)
+        assert shown["y"] >= stage["y"] and shown["y"] + shown["height"] <= stage["y"] + stage["height"] + 1, (shown, stage)
+        assert face["x"] + face["width"] <= shown["x"] + 1 or face["y"] + face["height"] <= shown["y"] + 1, "The camera covers Glint"
+        assert page.evaluate("document.documentElement.scrollHeight <= innerHeight + 1 && document.documentElement.scrollWidth <= innerWidth")
+        assert page.evaluate("""[...document.querySelectorAll('footer .actions button')].every(each => { const box = each.getBoundingClientRect();
+            return !box.width || box.left >= 0 && box.right <= innerWidth && each.scrollWidth <= each.clientWidth + 1; })"""), "The buttons don't fit"
+        return shown
+    gemini.mute = True
+    gemini.pictures.clear()
+    whole = page.locator("#screen").bounding_box()
+    # One tap starts the conversation too.
+    press("#look")
+    expect(page.locator("#talk")).to_have_text("End talk")
+    expect(sight).to_be_visible()
+    expect(hint).to_contain_text("Google Gemini sees it")
+    shown = settled()
+    page.wait_for_function("document.querySelector('#status').textContent === 'Listening'", timeout=10000)
+    page.wait_for_timeout(1700)
+    page.screenshot(path=f"screens/{name}-camera.png")
+    page.wait_for_timeout(2500)
+    times = [at for at, _ in gemini.pictures]
+    assert 2 <= len(times) <= 5, times
+    assert all(b - a > .6 for a, b in zip(times, times[1:])), times
+    # Gemini gets the same cut that you see.
+    width, height = page.evaluate("""async data => { const picture = await createImageBitmap(await (await fetch(`data:image/jpeg;base64,${data}`)).blob());
+        return [picture.width, picture.height]; }""", base64.b64encode(gemini.pictures[0][1]).decode())
+    assert max(width, height) <= 1024 and abs(width / height - shown["width"] / shown["height"]) < .02, (width, height, shown)
+    Path(f"screens/{name}-picture.jpg").write_bytes(gemini.pictures[0][1])
+    gemini.send(serverContent=dict(inputTranscription=dict(text="Hva slags plante er dette?")))
+    gemini.send(serverContent=dict(outputTranscription=dict(text="Det ser ut som en monstera. Den vil ha lyst, men ikke direkte sol.")))
+    page.wait_for_timeout(300)
+    page.screenshot(path=f"screens/{name}-camera-answer.png")
+    press("#sight .shut")
+    expect(sight).to_be_hidden()
+    assert not live() and page.locator("#talk").text_content() == "End talk"
+    page.wait_for_timeout(900)
+    before = len(gemini.pictures)
+    page.wait_for_function("document.querySelector('#status').textContent === 'Listening'", timeout=10000)
+    page.wait_for_timeout(700)
+    assert len(gemini.pictures) == before, "A picture was sent after the camera closed"
+    # By voice, the first picture is there before Gemini hears that the camera is open.
+    def ask(ident, action):
+        gemini.send(toolCall=dict(functionCalls=[dict(id=ident, name="use_camera", args=dict(action=action))]))
+        for _ in range(120):
+            page.wait_for_timeout(50)
+            if gemini.answers and gemini.answers[-1]["id"] == ident:
+                return gemini.answers[-1]["response"]["result"]
+        raise AssertionError("No answer about the camera")
+    assert ask("camera-1", "open")["opened"] and len(gemini.pictures) > before
+    expect(sight).to_be_visible()
+    # Writing takes its place, and the camera takes writing's.
+    if name != "landscape":
+        press("#pen")
+        expect(sight).to_be_hidden()
+        assert not live()
+        press("#look")
+        expect(sight).to_be_visible()
+        expect(page.locator("#write")).to_be_hidden()
+    assert ask("camera-2", "close") == dict(closed=True)
+    expect(sight).to_be_hidden()
+    page.evaluate("""() => { const media = navigator.mediaDevices, ask = window.open_camera = media.getUserMedia.bind(media);
+        media.getUserMedia = want => want.video ? Promise.reject(new DOMException('', 'NotAllowedError')) : ask(want); }""")
+    press("#look")
+    expect(hint).to_contain_text("Camera blocked")
+    expect(page.locator("#talk")).to_have_text("End talk")
+    page.evaluate("() => { navigator.mediaDevices.getUserMedia = open_camera; }")
+    press("#look")
+    expect(sight).to_be_visible()
+    press("#talk")
+    expect(page.locator("#talk")).to_have_text("Talk")
+    expect(sight).to_be_hidden()
+    assert not live()
+    page.wait_for_timeout(900)
+    assert page.locator("#screen").bounding_box() == whole
+
+
 def in_writing(page, name, press, gemini):
     """A written conversation needs no microphone and makes no sound, and Talk carries it on."""
     page.evaluate("""() => { window.microphones = 0; const media = navigator.mediaDevices, ask = media.getUserMedia.bind(media);
@@ -2051,6 +2137,7 @@ with sync_playwright() as pw:
             expect(page.locator("#status")).to_be_visible()
             spotify(page, name, press, gemini)
             by_voice(page, name, press, gemini)
+            by_camera(page, name, press, gemini)
             in_writing(page, name, press, gemini)
             coding(page, name, press, gemini)
             closed(page, name, press, gemini)

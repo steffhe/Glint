@@ -44,6 +44,12 @@ test('a resumed session keeps its handle', async () => {
   assert.deepEqual(JSON.parse(calls[0].body).bidiGenerateContentSetup.sessionResumption, { handle: 'h1' });
 });
 
+test('Gemini gets pictures sharp enough to read, also between sentences', async () => {
+  const { generationConfig, realtimeInputConfig } = JSON.parse((await ask({ passcode: 'sparkle' })).calls[0].body).bidiGenerateContentSetup;
+  assert.equal(generationConfig.mediaResolution, 'MEDIA_RESOLUTION_HIGH');
+  assert.equal(realtimeInputConfig.turnCoverage, 'TURN_INCLUDES_AUDIO_ACTIVITY_AND_ALL_VIDEO');
+});
+
 test('a conversation gets shorter after the free limit was reached', async () => {
   const window = async body => JSON.parse((await ask({ passcode: 'sparkle', ...body })).calls[0].body).bidiGenerateContentSetup.contextWindowCompression;
   const usual = await window({}), careful = await window({ careful: true });

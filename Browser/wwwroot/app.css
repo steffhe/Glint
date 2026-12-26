@@ -307,6 +307,19 @@ body:is(.writing,.leaving) #write{display:flex;width:min(680px,100%)}
 #write button{flex:none;width:48px;height:48px;padding:0}
 .writing :is(#pen,#subtitles),.talking :is(#demo,#chase,#mic),body:not(.talking) #subtitles{display:none}
 #subtitles[aria-pressed=true]{color:var(--sky)}
+/* What the camera sees, cut to exactly the part that Gemini gets. The face, or an open view, moves aside like it does for writing. */
+body.seeing{--strip:0px}
+body.talking.subtitled.seeing{--words:0px;--strip:66px}
+.bare.seeing{--strip:36px}
+.bare.talking.subtitled.seeing{--words:0px;--strip:102px}
+body.seeing #screen{width:38%;height:calc(100% - var(--strip));margin:0}
+#sight{position:absolute;inset:8px max(16px,env(safe-area-inset-right)) calc(var(--strip,0px) + 8px) 38%;border-radius:28px;overflow:hidden;background:var(--panel)}
+#sight video{display:block;width:100%;height:100%;object-fit:cover}
+#sight .mirror{transform:scaleX(-1)}
+#sight button{position:absolute;top:10px;right:10px;width:48px;height:48px;padding:0;border-radius:50%}
+#sight .turn{right:68px}
+.bare #sight{top:max(66px,env(safe-area-inset-top))}
+#look[aria-pressed=true]{color:var(--sky);background:#20374a}
 /* What Glint tells you by itself. */
 #notice{position:absolute;z-index:1;inset:8px 12px auto;display:flex;justify-content:center;pointer-events:none}
 #notice button{min-width:0;max-width:min(520px,100%);height:44px;gap:9px;padding:0 18px 0 11px;transform-origin:22px 50%;border-radius:99px;font-size:16px;color:#f0f6ff;pointer-events:auto;--dot:var(--gold)}
@@ -429,7 +442,7 @@ body:not(.still) #pages button::before{transition:width .35s cubic-bezier(.3,1.7
 .tools{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .tools button{height:48px;padding:0 6px;gap:7px}
 .tools [aria-pressed=true]{color:var(--sky)}
-body.choosing:not(.writing) #visor{transform:translateY(calc(var(--menu)/-2)) scale(var(--fit))}
+body.choosing:not(.writing,.seeing) #visor{transform:translateY(calc(var(--menu)/-2)) scale(var(--fit))}
 #status{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 footer{position:relative;max-width:742px;width:100%;margin:auto;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;text-align:center}
 .choices{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
@@ -480,6 +493,8 @@ body.night,body.night main{background:#040508}
   body.writing #screen{width:100%;height:42%;margin-top:0}
   body:is(.writing,.leaving) #chat{inset:42% 0 0;padding-inline:16px}
   .bare.writing #chat{padding-top:8px}
+  body.seeing #screen{width:100%;height:30%}
+  #sight,.bare #sight{inset:30% 16px calc(var(--strip,0px) + 8px)}
 }
 @media(max-width:590px){
   .choices{grid-template-columns:repeat(3,1fr)}
@@ -488,6 +503,12 @@ body.night,body.night main{background:#040508}
   footer .actions button{max-width:none}
   .actions button{padding:0 4px;gap:7px}
   .choices button{padding:8px 2px}
+}
+/* While you talk there are four buttons, and a phone has room for two names. */
+@media(max-width:590px),(max-height:520px) and (orientation:landscape){
+  .talking footer .actions :is(#pen,#subtitles){flex:none;width:52px}
+  .talking footer .actions span{white-space:nowrap}
+  .talking :is(#pen,#subtitles) span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 }
 /* On its side, a phone has room for one row under the face. */
 @media(max-height:520px) and (orientation:landscape){
