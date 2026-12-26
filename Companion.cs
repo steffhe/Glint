@@ -3,7 +3,7 @@ namespace Glint;
 internal enum Mood { Classic, Listening, Thinking, Speaking, Happy, Sleeping, Surprised }
 
 // How Glint feels about what it is saying. The mood still decides what the face is doing.
-internal enum Feeling { None, Happy, Amused, Surprised, Loving, Sad, Curious }
+internal enum Feeling { None, Happy, Amused, Surprised, Loving, Sad, Curious, Content, Dizzy }
 
 // All input times are monotonic seconds. A manual action always interrupts the demo.
 internal sealed class Companion
@@ -23,6 +23,8 @@ internal sealed class Companion
     private double heardAt, quietSince, noise;
     private double? voiceStart, waitingSince;
     private bool hearing;
+    private double tappedAt = -10, strokedAt = -10, strokeStart;
+    private int taps;
 
     public void Activity(double now) => lastActivity = now;
     private double? returnAt;
@@ -30,6 +32,7 @@ internal sealed class Companion
     public void Select(Mood mood, double now)
     {
         Feeling = Feeling.None;
+        Stroked = false;
         Shift(mood, now);
     }
 
@@ -39,6 +42,7 @@ internal sealed class Companion
         feelUntil = now + 3;
         if (Feeling == feeling) return;
         Feeling = feeling;
+        Stroked = false;
         Revision++;
     }
 
@@ -49,6 +53,9 @@ internal sealed class Companion
         Feel(feeling, now);
         feelUntil = double.PositiveInfinity;
     }
+
+    // Whether the feeling comes from a stroke.
+    public bool Stroked { get; private set; }
 
     public bool Showing => Feeling != Feeling.None && double.IsPositiveInfinity(feelUntil);
 
@@ -62,11 +69,48 @@ internal sealed class Companion
         Enter(mood, now);
     }
 
+    // How long Glint is dizzy, and when it begins to shake that off.
+    public const double DizzyFor = 3.7, ShakeAt = 2.9;
+
     public void Tap(double now)
     {
+        // It has to come to its senses first.
+        if (Feeling == Feeling.Dizzy) return;
+        taps = now - tappedAt < .5 ? taps + 1 : 1;
+        tappedAt = now;
+        if (taps >= 6 && !Conversing)
+        {
+            taps = 0;
+            Select(Mood.Classic, now);
+            Feel(Feeling.Dizzy, now);
+            feelUntil = now + DizzyFor;
+            return;
+        }
         bool waking = MoodNow == Mood.Sleeping;
         Select(waking ? Mood.Surprised : Mood.Happy, now);
         returnAt = now + (waking ? .85 : 1.55);
+    }
+
+    // Call for every bit of a stroke. Glint enjoys it, and soon it is love.
+    public void Stroke(double now)
+    {
+        if (now - strokedAt > 1.5) strokeStart = now;
+        strokedAt = now;
+        if (!Conversing && (Playing || MoodNow != Mood.Classic)) Select(Mood.Classic, now);
+        lastActivity = now;
+        Feel(Conversing || now - strokeStart > 1.4 ? Feeling.Loving : Feeling.Content, now);
+        Stroked = !Conversing;
+        feelUntil = now + 2;
+    }
+
+    // Call on every frame while a finger rests on the face.
+    public void Hold(double now)
+    {
+        if (Conversing || MoodNow == Mood.Sleeping || Feeling == Feeling.Dizzy) return;
+        if (Playing || MoodNow != Mood.Classic) Select(Mood.Classic, now);
+        lastActivity = now;
+        Feel(Feeling.Curious, now);
+        feelUntil = now + .8;
     }
 
     public void ToggleDemo(double now)

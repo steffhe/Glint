@@ -7,7 +7,7 @@ namespace Glint;
 internal readonly record struct Pose(double Left, double Right, double Joy = 0,
     double Doze = 0, double Surprise = 0, double Listen = 0, double Think = 0, double Speak = 0,
     double Love = 0, double Sad = 0, double Cheer = 0, double Smile = 0, double Blush = 0,
-    double Skew = 0)
+    double Skew = 0, double Bliss = 0, double Dizzy = 0)
 {
     // Skew makes the right eye larger and the left one smaller.
     // A feeling reshapes the eyes and bends the mouth of whatever Glint is doing.
@@ -19,6 +19,8 @@ internal readonly record struct Pose(double Left, double Right, double Joy = 0,
         Feeling.Loving => new(0, 0, Love: 1, Smile: .9, Blush: 1, Skew: -.04),
         Feeling.Sad => new(-.1, -.1, Sad: 1, Smile: -1, Skew: .05),
         Feeling.Curious => new(-.16, .1, Smile: .35, Skew: .12),
+        Feeling.Content => new(0, 0, Smile: 1, Blush: 1, Skew: .03, Bliss: 1),
+        Feeling.Dizzy => new(-.12, .02, Skew: .07, Dizzy: 1),
         _ => default
     };
 
@@ -37,11 +39,12 @@ internal readonly record struct Pose(double Left, double Right, double Joy = 0,
         a.Joy + b.Joy, a.Doze + b.Doze, a.Surprise + b.Surprise,
         a.Listen + b.Listen, a.Think + b.Think, a.Speak + b.Speak,
         a.Love + b.Love, a.Sad + b.Sad, a.Cheer + b.Cheer, a.Smile + b.Smile, a.Blush + b.Blush,
-        a.Skew + b.Skew);
+        a.Skew + b.Skew, a.Bliss + b.Bliss, a.Dizzy + b.Dizzy);
 
     public static Pose operator *(Pose a, double k) => new(a.Left * k, a.Right * k,
         a.Joy * k, a.Doze * k, a.Surprise * k, a.Listen * k, a.Think * k, a.Speak * k,
-        a.Love * k, a.Sad * k, a.Cheer * k, a.Smile * k, a.Blush * k, a.Skew * k);
+        a.Love * k, a.Sad * k, a.Cheer * k, a.Smile * k, a.Blush * k, a.Skew * k,
+        a.Bliss * k, a.Dizzy * k);
 }
 
 // A damped spring keeps its velocity when the target changes, so motion never restarts.
@@ -105,7 +108,7 @@ internal sealed class Expression
     private readonly Random random;
     private double last, blinkAt = 3.2, glanceAt = 1.6, doubleAt = -1;
     private double glanceX, glanceY, pointerX, pointerY, followUntil;
-    private double joyAt = -10;
+    private double joyAt = -10, feltAt;
     private double playAt = 6, side = 1;
     private int revision = -1;
     private bool reduced;
@@ -145,6 +148,8 @@ internal sealed class Expression
     public double Jelly => jelly.Value;
     public double Closure { get; private set; } = 1;
     public double Wink { get; private set; }
+    // How much of the dizziness is left. It goes away behind closed eyes.
+    public double Daze { get; private set; } = 1;
     public double Time { get; private set; }
     public double Age { get; private set; }
     public double JoyAge { get; private set; }
@@ -171,6 +176,9 @@ internal sealed class Expression
     }
 
     public void Release() => followUntil = 0;
+
+    // Keeps looking at a finger that rests.
+    public void Stay(double now) => followUntil = Max(followUntil, now + .3);
 
     // Looks up towards something above the face, whose lower edge is at y.
     public void Peek(double x, double y, double now)
@@ -214,6 +222,7 @@ internal sealed class Expression
                 turn = new Spring { Value = thinkSide = -thinkSide };
             if (mood == Mood.Happy && model.Feeling == Feeling.None) joyAt = model.Since;
             if (model.Feeling == Feeling.Amused && feeling != Feeling.Amused) joyAt = now;
+            if (feeling != model.Feeling) feltAt = now;
             feeling = model.Feeling;
             if (revision >= 0)
             {
@@ -247,6 +256,7 @@ internal sealed class Expression
         {
             x = y = trailX = trailY = tilt = jelly = default;
             turn = new Spring { Value = 1 };
+            Daze = 1;
             Ceiling = -EdgeY;
             LeftSkin.Rest();
             RightSkin.Rest();
@@ -284,6 +294,8 @@ internal sealed class Expression
             case Feeling.Curious: lean = .14; break;
             case Feeling.Sad: dy = 1; lean = -.06; break;
             case Feeling.Loving or Feeling.Amused: (dx, dy) = (.4 * dx, .4 * dy); break;
+            // It leans into your hand.
+            case Feeling.Content: (dx, dy, lean) = (.6 * dx, .4 * dy, .13 * dx); break;
         }
 
         if (mood == Mood.Classic && feeling == Feeling.None && now >= playAt)
@@ -332,6 +344,21 @@ internal sealed class Expression
         }
         // A small jump.
         if (mood == Mood.Surprised && Age < .26) (goX, goY) = (0, -Max(ReachY, .4 * Min(farUp, 300)));
+        double dazed = feeling == Feeling.Dizzy ? now - feltAt : -1;
+        if (dazed >= 0)
+        {
+            // The eyes roll while the star circles the head. Then Glint shakes it off.
+            Daze = 1 - Ease((dazed - ShakeAt - .1) / .15);
+            double shake = dazed - ShakeAt, roll = 7 * dazed;
+            StarX = 440 * Cos(4.6 * dazed);
+            StarY = -300 + 62 * Sin(4.6 * dazed);
+            StarSize = 44 * Ease(dazed / .3) * (1 - Ease((dazed - ShakeAt + .2) / .3)) * (1 + .22 * Sin(4.6 * dazed));
+            (goX, goY, lean) = shake < 0 ? (62 * Cos(roll), 40 * Sin(roll), .09 * Sin(.5 * roll))
+                : (190 * Sin(25 * shake) * Exp(-3 * shake), 0, .1 * Sin(25 * shake - .6) * Exp(-3 * shake));
+            pace = 26;
+            blinkAt = now + 1.2;
+            doubleAt = -1;
+        }
         double peek = now - peekAt;
         Ceiling = -EdgeY;
         // One look at the alert, then back at you.
@@ -390,7 +417,9 @@ internal sealed class Expression
         }
         if (mood is Mood.Classic or Mood.Listening or Mood.Thinking or Mood.Speaking)
             Closure = Min(Blink(now - blinkAt), Blink(now - doubleAt));
+        // It squeezes its eyes shut to shake its head.
+        if (dazed > ShakeAt - .15) Closure = 1 - .8 * Ease((dazed - ShakeAt + .15) / .15) * (1 - Ease((dazed - DizzyFor + .25) / .2));
         // Arched and heart-shaped eyes stay open.
-        if (feeling is Feeling.Amused or Feeling.Loving) Closure = 1;
+        if (feeling is Feeling.Amused or Feeling.Loving or Feeling.Content) Closure = 1;
     }
 }

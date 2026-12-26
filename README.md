@@ -21,9 +21,17 @@ The face, clock, timer, keypad, chess, reminders, notes, weather and departures 
 
 ## Browser controls
 
-Tap the face to celebrate or wake Glint. Drag to guide the eyes, and swipe sideways for [widgets](#widgets). Tap the [star](#the-star) at the bottom to choose one of ten faces, play the demo, try **Chase**, [choose your pages](#your-pages), or switch the microphone or the motion on and off. **Face only** hides the controls and fills the window, and **Full screen** fills the whole screen where the browser supports it. On a phone they are the two icons at the top right. The W and F keys do the same. The number keys 1 to 9 and 0 choose the faces. Tap to reveal the exit button, double-tap or press Escape to return. Motion starts off when your device requests reduced motion.
+Tap the face to celebrate or wake Glint, or [stroke it](#touch). Drag to guide the eyes, and swipe sideways for [widgets](#widgets). Tap the [star](#the-star) at the bottom to choose one of ten faces, play the demo, try **Chase**, [choose your pages](#your-pages), or switch the microphone or the motion on and off. **Face only** hides the controls and fills the window, and **Full screen** fills the whole screen where the browser supports it. On a phone they are the two icons at the top right. The W and F keys do the same. The number keys 1 to 9 and 0 choose the faces. Tap to reveal the exit button, double-tap or press Escape to return. Motion starts off when your device requests reduced motion.
 
 Turn on **Mic** behind the star (or press V) and talk. Glint listens while you speak, the waves beside its eyes follow your volume, and speech wakes it from sleep. The page only measures loudness. Audio is never recorded and never leaves your device. The microphone starts off and turns off when you hide the tab. With motion off, Glint still switches to listening but the waves stay still.
+
+### Touch
+
+- **Stroke** Glint by rubbing the face back and forth. It closes its eyes and leans into your hand, and soon it has hearts in its eyes.
+- **Tap six times quickly**, and it gets dizzy. The star circles its head until it shakes it off.
+- **Rest a finger** on the face, and Glint gets curious and looks at it.
+
+A mouse does the same with its button held down. During a conversation, only stroking has an effect, and it goes straight to the hearts.
 
 ### The star
 

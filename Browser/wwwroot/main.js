@@ -1372,31 +1372,36 @@ function connect() {
     if (!document.fullscreenElement && bare) faceOnly(false);
   });
 
-  let dragged = false, woken = false, lastTap = -1000;
+  let dragged = false, woken = false, petted = false, lastTap = -1000;
+  // Stroking the face, or resting a finger on it. In night mode Glint sleeps on.
+  const press = (part, e) => petted = !night && api.Press(part, e.clientX, e.clientY);
   touch.onpointerdown = e => {
     if (!e.isPrimary || e.button !== 0) return;
     touch.setPointerCapture(e.pointerId);
     down = { x: e.clientX, y: e.clientY, at: e.timeStamp };
     dragged = woken = false;
+    press('down', e);
   };
   touch.onpointermove = e => {
     if (!e.isPrimary) return;
     if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) dragged = true;
+    if (down && press('move', e)) pager.release();
     const r = touch.getBoundingClientRect();
     api.Look(2 * (e.clientX - r.left) / r.width - 1, 2 * (e.clientY - r.top) / r.height - 1, true);
     if (e.pointerType === 'mouse') revealExit();
   };
   touch.onpointerleave = () => api.Select('release');
-  touch.onpointercancel = () => { down = null; dragged = false; api.Select('release'); };
+  touch.onpointercancel = e => { press('up', e); down = null; dragged = false; api.Select('release'); };
   touch.onpointerup = e => {
     if (!e.isPrimary) return;
+    press('up', e);
     // Chrome now and then sends no click after a swipe, and waking up must always work.
     if (night && down && !dragged) {
       nightOff();
       woken = true;
     }
     // A quick swipe up or down. A slower drag only guides the eyes.
-    if (!night && down && e.timeStamp - down.at < 600) {
+    if (!night && down && !petted && e.timeStamp - down.at < 600) {
       const x = Math.abs(e.clientX - down.x), y = Math.abs(e.clientY - down.y);
       if (y > 50 && y > 1.4 * x) write(!writing(), false);
     }
@@ -1404,7 +1409,7 @@ function connect() {
     if (e.pointerType !== 'mouse') api.Select('release');
   };
   touch.onclick = e => {
-    if ((dragged || woken) && e.detail !== 0) return;
+    if ((dragged || woken || petted) && e.detail !== 0) return;
     const now = performance.now();
     if (night) nightOff();
     else if (bare && now - lastTap < 350) faceOnly(false);

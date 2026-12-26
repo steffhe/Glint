@@ -47,6 +47,7 @@ internal sealed class Simulator : Window
     private readonly Stopwatch clock = Stopwatch.StartNew();
     private bool closed;
     private readonly Face face;
+    private readonly Touch finger;
     private readonly DockPanel layout = new();
     private readonly Grid header = new() { ColumnDefinitions = new("*,Auto,Auto,Auto"), Margin = new(14, 10) };
     private readonly UniformGrid controls = new() { Columns = 6, Rows = 1, Margin = new(10, 0, 10, 10) };
@@ -71,6 +72,7 @@ internal sealed class Simulator : Window
         Background = ink;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         face = new Face(buddy);
+        finger = new Touch(buddy);
         header.Children.Add(status);
         foreach (Button b in new[] { play, motion, expand })
         {
@@ -95,7 +97,14 @@ internal sealed class Simulator : Window
         {
             if (!e.GetCurrentPoint(face).Properties.IsLeftButtonPressed) return;
             face.Focus();
-            buddy.Tap(clock.Elapsed.TotalSeconds);
+            finger.Down(e.GetPosition(face).X, e.GetPosition(face).Y, clock.Elapsed.TotalSeconds);
+        };
+        face.PointerMoved += (_, e) => finger.Move(e.GetPosition(face).X, e.GetPosition(face).Y, clock.Elapsed.TotalSeconds);
+        face.PointerReleased += (_, e) =>
+        {
+            if (e.InitialPressMouseButton != MouseButton.Left) return;
+            finger.Up();
+            if (!finger.Taken) buddy.Tap(clock.Elapsed.TotalSeconds);
             Tick();
         };
         DockPanel.SetDock(header, Dock.Top);
@@ -162,6 +171,7 @@ internal sealed class Simulator : Window
     private void Tick()
     {
         double now = clock.Elapsed.TotalSeconds;
+        finger.Update(now);
         buddy.Update(now);
         bool changed = revision != buddy.Revision;
         if (changed)

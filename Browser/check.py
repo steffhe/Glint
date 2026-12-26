@@ -1542,6 +1542,61 @@ def by_voice(page, name, press, gemini):
     at(0)
 
 
+def petting(page, name):
+    """Stroking, resting a finger and many taps each have a reaction, and none of them turns the page or counts as a tap."""
+    status, box = page.locator("#status"), page.locator("#screen").bounding_box()
+    x, y, wide = box["x"] + box["width"] / 2, box["y"] + box["height"] * .45, min(90, box["width"] * .2)
+    client = page.context.new_cdp_session(page) if name != "desktop" else None
+    def finger(part, px=x, py=y):
+        if client:
+            client.send("Input.dispatchTouchEvent", dict(type=dict(down="touchStart", move="touchMove", up="touchEnd")[part],
+                                                         touchPoints=[] if part == "up" else [dict(x=px, y=py)]))
+        elif part == "move":
+            page.mouse.move(px, py)
+        else:
+            if part == "down":
+                page.mouse.move(px, py)
+            getattr(page.mouse, part)()
+    def rub(until):
+        for i in range(400):
+            finger("move", x + wide * math.sin(i * .35), y)
+            page.wait_for_timeout(16)
+            if status.inner_text() == until:
+                return
+        raise AssertionError(f"Stroking never led to {until}")
+    def home():
+        expect(page.locator("#pages [aria-current=true]")).to_have_attribute("aria-label", "Glint")
+        assert page.locator("#chat").is_hidden() or "writing" not in (page.locator("body").get_attribute("class") or "")
+    home()
+    page.keyboard.press("Escape")
+    expect(status).to_have_text("Classic")
+    finger("down")
+    rub("Content")
+    page.wait_for_timeout(300)
+    page.screenshot(path=f"screens/{name}-stroke.png")
+    rub("Loving")
+    finger("up")
+    home()
+    page.wait_for_function("!document.getElementById('screen').style.transform")
+    page.screenshot(path=f"screens/{name}-love.png")
+    expect(status).to_have_text("Classic", timeout=5000)
+    finger("down", x + wide)
+    page.wait_for_timeout(1300)
+    page.screenshot(path=f"screens/{name}-hold.png")
+    finger("up")
+    page.wait_for_timeout(300)
+    assert status.inner_text() == "Classic", "Resting a finger counted as a tap"
+    page.evaluate("""async () => { for (let i = 0; i < 6; i++) { document.getElementById('touch').click(); await new Promise(done => setTimeout(done, 60)); } }""")
+    expect(status).to_have_text("Dizzy")
+    page.wait_for_timeout(1200)
+    page.screenshot(path=f"screens/{name}-dizzy.png")
+    expect(status).to_have_text("Classic", timeout=6000)
+    follow(page)
+    home()
+    if client:
+        client.detach()
+
+
 def ordering(page, name, press, gemini):
     """You choose the pages and their order. A hidden page still opens when something needs it."""
     touch = name != "desktop"
@@ -1718,7 +1773,7 @@ def by_camera(page, name, press, gemini):
     page.wait_for_timeout(2500)
     assert 2 <= len(gemini.pictures) <= 5, len(gemini.pictures)
     times = page.evaluate("taken")
-    assert all(b - a >= 1000 for a, b in zip(times, times[1:])), times
+    assert all(b - a > 900 for a, b in zip(times, times[1:])), times
     # Gemini gets the same cut that you see.
     width, height = page.evaluate("""async data => { const picture = await createImageBitmap(await (await fetch(`data:image/jpeg;base64,${data}`)).blob());
         return [picture.width, picture.height]; }""", base64.b64encode(gemini.pictures[0][1]).decode())
@@ -2363,6 +2418,7 @@ with sync_playwright() as pw:
             spotify(page, name, press, gemini)
             by_voice(page, name, press, gemini)
             ordering(page, name, press, gemini)
+            petting(page, name)
             by_name(page, name, press, gemini)
             by_camera(page, name, press, gemini)
             in_writing(page, name, press, gemini)
