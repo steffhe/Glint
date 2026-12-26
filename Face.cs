@@ -22,6 +22,9 @@ internal sealed class Face : Control
         "M 0,-1 C .13,-.25 .21,-.15 .82,0 C .21,.15 .13,.25 0,1 " +
         "C -.13,.25 -.21,.15 -.82,0 C -.21,-.15 -.13,-.25 0,-1 Z");
 
+    private static readonly Pen Swirl = new(Glass, 21, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
+    private static readonly Geometry Spiral = Coil();
+
     private readonly Companion buddy;
     private readonly Expression motion;
     private bool wasReduced;
@@ -171,7 +174,7 @@ internal sealed class Face : Control
             double think = narrow * (p.Think + (lag.Think - p.Think) * late);
             double sad = p.Sad + (lag.Sad - p.Sad) * late, cheer = p.Cheer + (lag.Cheer - p.Cheer) * late;
             double doze = p.Doze + (lag.Doze - p.Doze) * late, love = p.Love + (lag.Love - p.Love) * late;
-            double arch = Max(p.Joy + (lag.Joy - p.Joy) * late, wink);
+            double arch = Max(Max(p.Joy + (lag.Joy - p.Joy) * late, p.Bliss + (lag.Bliss - p.Bliss) * late), wink);
             double ry = (RadiusY * (open + (lagOpen - open) * late) + 32 * (p.Surprise + (lag.Surprise - p.Surprise) * late))
                 * (1 + .07 * voice) * motion.Closure;
             double x = rx * c, y = ry * s;
@@ -213,6 +216,13 @@ internal sealed class Face : Control
             dc.DrawGeometry(Pink, null, shape);
         }
 
+        // It gets smaller with the lid.
+        double daze = motion.Daze * Clamp(p.Dizzy, 0, 1.2) * Min(1, motion.Closure * 1.4);
+        if (daze > .05)
+            using (dc.PushTransform(Matrix.CreateRotation(Reduced ? 0 : -side * 6.5 * motion.Time)
+                * Matrix.CreateScale(.62 * daze * size * wide, daze * size * tall * motion.Closure) * Matrix.CreateTranslation(cx, cy)))
+                dc.DrawGeometry(null, Swirl, Spiral);
+
         double pupil = Clamp(p.Surprise, 0, 1.2);
         if (pupil > .02)
         {
@@ -223,6 +233,17 @@ internal sealed class Face : Control
             dc.DrawEllipse(Glass, null, hole, 62 * pupil * wide * size, 88 * pupil * tall * size);
             dc.DrawEllipse(Brushes.White, null, hole + new Point(21, -39) * pupil, 21 * pupil, 27 * pupil);
         }
+    }
+
+    // Two turns from the middle and out, for an eye that spins.
+    private static StreamGeometry Coil()
+    {
+        var path = new StreamGeometry();
+        using var pen = path.Open();
+        pen.BeginFigure(default, false);
+        for (int i = 1; i <= 48; i++) pen.LineTo(new Point(2.4 * i * Cos(4 * PI * i / 48), 2.4 * i * Sin(4 * PI * i / 48)));
+        pen.EndFigure(false);
+        return path;
     }
 
     // How far from the edge an eye begins to flatten.
@@ -315,7 +336,7 @@ internal sealed class Face : Control
         double talkX = 88 - 34 * open + 9 * Sin(5.3 * t) + (26 + 14 * open) * grin + 8 * laugh;
         double talkY = 15 + (58 + 22 * laugh) * open;
         // A silent feeling keeps a small line of a mouth.
-        double rest = Clamp(2 * Abs(smile), 0, 1) * (1 - Min(1, speak + joy + doze + think)) * (1 - Min(1, gasp));
+        double daze = motion.Daze * Clamp(p.Dizzy, 0, 1), rest = Clamp(2 * Abs(smile) + 1.3 * daze, 0, 1.3) * (1 - Min(1, speak + joy + doze + think)) * (1 - Min(1, gasp));
         double width = joy * 132 + gasp * 47 + speak * talkX + doze * 27 + think * 46 + rest * 61;
         double cx = -55 * think * motion.Turn + Drag(motion.TrailX, ReachX);
         double cy = 208 - 12 * joy - 3 * think + 6 * speak + 16 * Max(0, p.Sad) + Drag(motion.TrailY, ReachY);
@@ -341,6 +362,8 @@ internal sealed class Face : Control
             // Corners rise with a smile and fall with a frown.
             double reach = x / Max(1, width), curl = Min(1, width / 90) * (1 - .7 * Min(1, doze + think));
             y += Clamp(1.5 * smile, -1.2, 1.2) * curl * (11 - 32 * reach * reach);
+            // A dizzy mouth has waves.
+            if (Seen(daze)) y += 13 * daze * Sin(.075 * x + (Reduced ? 0 : 9 * t));
             double slosh = Reduced ? 0 : .7 * skin[i] * Min(1, joy + speak + gasp);
             x = x * wide + slosh * c;
             y = y / wide + slosh * s;

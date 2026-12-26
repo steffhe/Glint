@@ -10,11 +10,12 @@ using Avalonia.Controls.ApplicationLifetimes;
 namespace Glint;
 
 // HTML handles accessible controls and fullscreen. The model and every pixel
-// of the animated face come from the same three files as the desktop simulator.
+// of the animated face come from the same four files as the desktop simulator.
 public sealed partial class WebApp : Application
 {
     private static readonly Companion Buddy = new();
     private static readonly Expression Motion = new();
+    private static readonly Touch Finger = new(Buddy);
     private static readonly Stopwatch Clock = new();
     private static Face face = null!;
     private static int lastRevision = -1;
@@ -56,6 +57,17 @@ public sealed partial class WebApp : Application
         double now = Clock.Elapsed.TotalSeconds;
         Buddy.Activity(now);
         Motion.Follow(x, y, now, far);
+    }
+
+    // A finger on the face, in pixels. Returns whether it became a stroke or a hold, which is no tap or swipe.
+    [JSExport]
+    public static bool Press(string part, double x, double y)
+    {
+        double now = Clock.Elapsed.TotalSeconds;
+        if (part == "down") Finger.Down(x, y, now);
+        else if (part == "move") Finger.Move(x, y, now);
+        else Finger.Up();
+        return Finger.Taken;
     }
 
     // The bottom of an alert above the face, in the face's own coordinates.
@@ -120,11 +132,13 @@ public sealed partial class WebApp : Application
     public static string? Tick()
     {
         double now = Clock.Elapsed.TotalSeconds;
+        Finger.Update(now);
+        if (Finger.Holding) Motion.Stay(now);
         Buddy.Update(now);
         bool changed = Buddy.Revision != lastRevision;
         face.Advance(now, changed);
         if (!changed) return null;
         lastRevision = Buddy.Revision;
-        return (Buddy.Playing ? "demo:" : "") + (Buddy.Showing ? Buddy.Feeling.ToString() : Buddy.MoodNow.ToString());
+        return (Buddy.Playing ? "demo:" : "") + (Buddy.Showing || Buddy.Stroked || Buddy.Feeling == Feeling.Dizzy ? Buddy.Feeling.ToString() : Buddy.MoodNow.ToString());
     }
 }

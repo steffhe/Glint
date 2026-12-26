@@ -43,7 +43,80 @@ internal static class Checks
         Edges();
         Voice();
         Conversation();
+        Touching();
         return 0;
+    }
+
+    private static void Touching()
+    {
+        var buddy = new Companion();
+        var finger = new Touch(buddy);
+        double now = 1;
+        void Rub(double seconds, double wide, double high = 0)
+        {
+            finger.Down(300, 300, now);
+            for (double start = now; now < start + seconds; now += .016)
+            {
+                double at = Math.Sin(9 * (now - start));
+                finger.Move(300 + wide * at, 300 + high * at, now);
+                finger.Update(now);
+                buddy.Update(now);
+            }
+            finger.Up();
+        }
+        void Expect(Feeling feeling, string message)
+        {
+            if (buddy.Feeling != feeling) throw new InvalidOperationException($"{message} Got {buddy.Feeling}.");
+        }
+        void Rest(double seconds) => buddy.Update(now += seconds);
+
+        Rub(.3, 80);
+        Expect(Feeling.None, "A swipe counted as a stroke.");
+        if (finger.Taken) throw new InvalidOperationException("A swipe was taken.");
+        Rest(1);
+        Rub(1.4, 80);
+        Expect(Feeling.Content, "Glint did not enjoy a stroke.");
+        if (!finger.Taken) throw new InvalidOperationException("A stroke counted as a tap.");
+        Rub(1.6, 0, 60);
+        Expect(Feeling.Loving, "Glint did not love a long stroke.");
+        Rest(2.1);
+        Expect(Feeling.None, "The love never faded.");
+
+        Rub(.4, 3);
+        Expect(Feeling.None, "A tap counted as a hold.");
+        Rub(.8, 3);
+        Expect(Feeling.Curious, "Glint ignored a finger that rested.");
+        if (!finger.Taken || finger.Holding) throw new InvalidOperationException("The hold did not end.");
+        Rest(.9);
+        Expect(Feeling.None, "Glint stayed curious.");
+
+        for (int i = 0; i < 5; i++) buddy.Tap(now += .2);
+        if (buddy.MoodNow != Mood.Happy) throw new InvalidOperationException("Some taps made Glint dizzy.");
+        buddy.Tap(now += .2);
+        Expect(Feeling.Dizzy, "Many taps did not make Glint dizzy.");
+        buddy.Tap(now += .2);
+        Expect(Feeling.Dizzy, "Another tap cured it.");
+        Rest(Companion.DizzyFor);
+        Expect(Feeling.None, "Glint stayed dizzy.");
+        for (int i = 0; i < 8; i++) buddy.Tap(now += .7);
+        Expect(Feeling.None, "Slow taps made Glint dizzy.");
+
+        // The star circles the head, and leaves before Glint shakes it off.
+        var motion = new Expression(new Random(3));
+        buddy.Select(Mood.Classic, now += 2);
+        for (int i = 0; i < 6; i++) buddy.Tap(now += .1);
+        double low = 0, high = 0, start = now;
+        for (; now < start + Companion.DizzyFor; now += .016)
+        {
+            buddy.Update(now);
+            motion.Advance(buddy, now, false);
+            if (now - start is > .5 and < 2.5)
+            {
+                if (motion.StarSize < 20) throw new InvalidOperationException("No star around a dizzy head.");
+                (low, high) = (Math.Min(low, motion.StarX), Math.Max(high, motion.StarX));
+            }
+        }
+        if (low > -400 || high < 400 || motion.StarSize > 0) throw new InvalidOperationException("The star did not circle and leave.");
     }
 
     private static void Conversation()

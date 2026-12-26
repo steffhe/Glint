@@ -143,6 +143,13 @@ export class Pager {
     if (this.reduced) this.jump();
   }
 
+  // The finger is doing something else, so the page glides back.
+  release() {
+    this.drag = null;
+    this.swiped = false;
+    if (this.reduced) this.jump();
+  }
+
   step(dt) {
     if (this.reduced) return;
     const dragging = this.drag?.active;

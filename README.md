@@ -11,7 +11,7 @@ Glint is inspired by the drones in [Capshots](https://github.com/steffhe/Capshot
 
 - **Talk with you** in English and Norwegian, with a [real voice](#real-conversation) and a [memory](#memory)
 - **[Look at what you show it](#show-glint-something)** through your phone's camera, and answer questions about it
-- **Keep an eye on your day:** [calendars](#your-calendars), weather, trains, [reminders and notes](#widgets), and a [morning brief](#morning-brief)
+- **Keep an eye on your day:** [calendars](#your-calendars), weather, trains, [reminders and notes](#widgets), and a [morning and an evening brief](#morning-brief)
 - **Help you code:** your [builds and pull requests](#your-github), and your [Claude, Codex and Copilot sessions](#ai-coding-sessions)
 - **[Speak up](#glint-speaks-up)** when a meeting starts soon, it is time to leave, a build fails or a coding session needs you
 - **Be an app on your phone,** with [notifications when it is closed](#glint-as-an-app)
@@ -21,9 +21,17 @@ The face, clock, timer, keypad, chess, reminders, notes, weather and departures 
 
 ## Browser controls
 
-Tap the face to celebrate or wake Glint. Drag to guide the eyes, and swipe sideways for [widgets](#widgets). Tap the [star](#the-star) at the bottom to choose one of ten faces, play the demo, try **Chase**, [choose your pages](#your-pages), or switch the microphone or the motion on and off. **Face only** hides the controls and fills the window, and **Full screen** fills the whole screen where the browser supports it. On a phone they are the two icons at the top right. The W and F keys do the same. The number keys 1 to 9 and 0 choose the faces. Tap to reveal the exit button, double-tap or press Escape to return. Motion starts off when your device requests reduced motion.
+Tap the face to celebrate or wake Glint, or [stroke it](#touch). Drag to guide the eyes, and swipe sideways for [widgets](#widgets). Tap the [star](#the-star) at the bottom to choose one of ten faces, play the demo, try **Chase**, [choose your pages](#your-pages), or switch the microphone or the motion on and off. **Face only** hides the controls and fills the window, and **Full screen** fills the whole screen where the browser supports it. On a phone they are the two icons at the top right. The W and F keys do the same. The number keys 1 to 9 and 0 choose the faces. Tap to reveal the exit button, double-tap or press Escape to return. Motion starts off when your device requests reduced motion.
 
 Turn on **Mic** behind the star (or press V) and talk. Glint listens while you speak, the waves beside its eyes follow your volume, and speech wakes it from sleep. The page only measures loudness. Audio is never recorded and never leaves your device. The microphone starts off and turns off when you hide the tab. With motion off, Glint still switches to listening but the waves stay still.
+
+### Touch
+
+- **Stroke** Glint by rubbing the face back and forth. It closes its eyes and leans into your hand, and soon it has hearts in its eyes.
+- **Tap six times quickly**, and it gets dizzy. The star circles its head until it shakes it off.
+- **Rest a finger** on the face, and Glint gets curious and looks at it.
+
+A mouse does the same with its button held down. During a conversation, only stroking has an effect, and it goes straight to the hearts.
 
 ### The star
 
@@ -231,6 +239,7 @@ Glint can also open its views and answer from them. For example:
 - "When is my next train?" or "Når går neste trikk?"
 - "What's on today?", "Hva skal jeg på fredag?" or "Will it rain tomorrow?"
 - "Good morning" or "God morgen" for a [morning brief](#morning-brief)
+- "Good night" or "God natt" for an [evening brief](#evening-brief), and then night mode
 - "Set a timer for ten minutes", then "add two minutes", "pause it" or "stop it"
 - "Add milk to my list" or "Kryss av melk"
 - "Remind me to call mum at four", "Minn meg på å ta ut søpla hver mandag klokka åtte" or "Remind me again in ten minutes"
@@ -263,6 +272,12 @@ The pictures go straight to Google and are stored neither by the page nor by you
 ### Morning brief
 
 Say or write "good morning" or "god morgen", and Glint opens **Today** and tells you about the weather, the rest of today's events, your reminders for today, the next train and your to-dos. Without a train station, it uses the departures from your stop. It leaves out what you haven't set up, and it doesn't wait more than five seconds for a service that is slow. You get the brief once in a conversation, unless you ask for it again. All of this is sent to Gemini when you say good morning.
+
+### Evening brief
+
+Say "good night" or "god natt", and Glint tells you about tomorrow: the first event and how many more there are, the weather, and your reminders. Then it says good night, the conversation ends and night mode starts. After midnight, the brief is about the day that has just begun. Talk while Glint is telling you, and the conversation goes on instead. Say good night once more to end it.
+
+To hear it without going to sleep, ask for your evening brief. If you write good night instead of saying it, you get the brief but no night mode, so that you can read it. All of this is sent to Gemini when you ask.
 
 ### The free limit
 

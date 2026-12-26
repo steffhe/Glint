@@ -161,7 +161,7 @@ function talkOff(ended, reason) {
   memory.save();
   // What you made Glint forget must not come back with the last conversation.
   past = reason === 'connection' || forgot ? null : { handle: ended.handle, at: Date.now() };
-  const problem = reason && reason !== 'goodbye' && (problems[reason] ?? 'The conversation was cut off.');
+  const problem = reason && reason !== 'goodbye' && reason !== 'night' && (problems[reason] ?? 'The conversation was cut off.');
   // What you said after “Hey Glint” is of no use to the next conversation.
   if (ended.voice && ear.caught) ear.stop();
   attend();
@@ -173,6 +173,7 @@ function talkOff(ended, reason) {
     rest();
     say(problem, problem);
   }
+  if (reason === 'night') nightOn();
 }
 
 // The conversation in words: subtitles under the face, or everything while you write.
@@ -1287,8 +1288,8 @@ function connect() {
   });
   setInterval(checkAlerts, 1000);
   actions = voice({ go: open, timer, calendar, today, youtube, github, memory, notes, game,
-    leave: () => {
-      if (talk?.voice) talk.finish();
+    leave: how => {
+      if (talk?.voice) talk.finish(how);
       return Boolean(talk?.voice);
     },
     camera: async open => open && !talk?.voice ? 'The camera only works while they talk with you out loud.' : look(open, true) });
@@ -1371,31 +1372,36 @@ function connect() {
     if (!document.fullscreenElement && bare) faceOnly(false);
   });
 
-  let dragged = false, woken = false, lastTap = -1000;
+  let dragged = false, woken = false, petted = false, lastTap = -1000;
+  // Stroking the face, or resting a finger on it. In night mode Glint sleeps on.
+  const press = (part, e) => petted = !night && api.Press(part, e.clientX, e.clientY);
   touch.onpointerdown = e => {
     if (!e.isPrimary || e.button !== 0) return;
     touch.setPointerCapture(e.pointerId);
     down = { x: e.clientX, y: e.clientY, at: e.timeStamp };
     dragged = woken = false;
+    press('down', e);
   };
   touch.onpointermove = e => {
     if (!e.isPrimary) return;
     if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) dragged = true;
+    if (down && press('move', e)) pager.release();
     const r = touch.getBoundingClientRect();
     api.Look(2 * (e.clientX - r.left) / r.width - 1, 2 * (e.clientY - r.top) / r.height - 1, true);
     if (e.pointerType === 'mouse') revealExit();
   };
   touch.onpointerleave = () => api.Select('release');
-  touch.onpointercancel = () => { down = null; dragged = false; api.Select('release'); };
+  touch.onpointercancel = e => { press('up', e); down = null; dragged = false; api.Select('release'); };
   touch.onpointerup = e => {
     if (!e.isPrimary) return;
+    press('up', e);
     // Chrome now and then sends no click after a swipe, and waking up must always work.
     if (night && down && !dragged) {
       nightOff();
       woken = true;
     }
     // A quick swipe up or down. A slower drag only guides the eyes.
-    if (!night && down && e.timeStamp - down.at < 600) {
+    if (!night && down && !petted && e.timeStamp - down.at < 600) {
       const x = Math.abs(e.clientX - down.x), y = Math.abs(e.clientY - down.y);
       if (y > 50 && y > 1.4 * x) write(!writing(), false);
     }
@@ -1403,7 +1409,7 @@ function connect() {
     if (e.pointerType !== 'mouse') api.Select('release');
   };
   touch.onclick = e => {
-    if ((dragged || woken) && e.detail !== 0) return;
+    if ((dragged || woken || petted) && e.detail !== 0) return;
     const now = performance.now();
     if (night) nightOff();
     else if (bare && now - lastTap < 350) faceOnly(false);
