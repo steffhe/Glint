@@ -130,7 +130,9 @@ test('it tries again when a push service is down, and forgets a device that is g
   await cloud.set('call', { at: at('2026-12-25T13:00') });
   cloud.answer = url => url === old.endpoint ? 410 : cloud.sent.length < 4 ? 503 : 201;
   await cloud.until('2026-12-25T14:30');
-  assert.deepEqual(cloud.sent.map(({ url }) => url.split('/').at(-1)), ['phone', 'old', 'phone', 'phone']);
+  // Both devices are told at the same time, so either can be first.
+  const told = cloud.sent.map(({ url }) => url.split('/').at(-1));
+  assert.deepEqual([...told.slice(0, 2).sort(), ...told.slice(2)], ['old', 'phone', 'phone', 'phone']);
   // After an hour, there is no point.
   cloud.answer = () => 503;
   await cloud.set('later', { at: at('2026-12-25T15:00') });
