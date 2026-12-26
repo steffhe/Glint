@@ -56,14 +56,18 @@ export class Talk {
   #failures = 0;
   #lastExchange = 0;
   #ended = false;
+  #before;  // Gives what you said before this conversation could listen.
+  #held;  // The same, and more, until the connection is ready.
   #farewell;  // When to hang up, once you have said goodbye.
   #aloud = false;
   ready = false;
   paused = false;
 
-  constructor(server, passcode, { voice = true, handle, onWords, onHeard, onFeeling, onAction, onPause, onEnd }) {
+  constructor(server, passcode, { voice = true, handle, before, onWords, onHeard, onFeeling, onAction, onPause, onEnd }) {
     this.voice = voice;
     this.#handle = handle;
+    this.#before = before;
+    this.#held = before && [];
     this.#server = server;
     this.#passcode = passcode;
     this.#onWords = onWords;
@@ -134,7 +138,7 @@ export class Talk {
       const source = context.createMediaStreamSource(this.#stream);
       this.#input = context.createAnalyser();
       const capture = new AudioWorkletNode(context, 'capture', { numberOfOutputs: 0, channelCount: 1, channelCountMode: 'explicit' });
-      capture.port.onmessage = e => this.#send({ realtimeInput: { audio: { mimeType: 'audio/pcm;rate=16000', data: encode(e.data) } } });
+      capture.port.onmessage = e => this.#hear(e.data);
       source.connect(this.#input);
       source.connect(capture);
       this.#stream.getAudioTracks()[0].onended = () => this.stop('microphone');
@@ -189,6 +193,18 @@ export class Talk {
     if (!socket) return;
     socket.onmessage = socket.onclose = null;
     socket.close(1000);
+  }
+
+  #hear(sound) {
+    const pieces = this.#before?.() ?? [sound];
+    this.#before = null;
+    if (this.#held) {
+      // Longer than that only happens at the free limit.
+      if (this.#held.length < 300) this.#held.push(...pieces);
+      if (!this.#socket?.ready) return;
+    }
+    for (const piece of this.#held ?? pieces) this.#send({ realtimeInput: { audio: { mimeType: 'audio/pcm;rate=16000', data: encode(piece) } } });
+    this.#held = null;
   }
 
   #send(message) {

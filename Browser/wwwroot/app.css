@@ -439,7 +439,7 @@ body:not(.still) dialog[open]{scale:1;transition:scale .65s cubic-bezier(.3,1.25
 #pages.away button::before{width:calc(9px + 19px*var(--near));scale:1}
 body:not(.still) #pages button::before{transition:width .35s cubic-bezier(.3,1.7,.5,1),scale .25s}
 #menu{position:absolute;z-index:1;inset:auto max(12px,env(safe-area-inset-right)) calc(100% + 4px) max(12px,env(safe-area-inset-left));display:grid;gap:8px;padding:12px;border-radius:26px;background:#141d2b}
-.tools{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.tools{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}
 .tools button{height:48px;padding:0 6px;gap:7px}
 .tools [aria-pressed=true]{color:var(--sky)}
 body.choosing:not(.writing,.seeing) #visor{transform:translateY(calc(var(--menu)/-2)) scale(var(--fit))}
@@ -479,7 +479,7 @@ dialog a{color:var(--sky)}
 dialog .stack{flex-direction:column;align-items:stretch;gap:8px}
 dialog .stack button{flex:none;max-width:none}
 .hint.problem{color:var(--gold)}
-#mic[aria-pressed=true]{color:var(--sky);background:#20374a;border-color:#89d5ff9c}
+#hey[aria-pressed=true],#mic[aria-pressed=true]{color:var(--sky);background:#20374a;border-color:#89d5ff9c}
 body.bare,body.bare main{overflow:hidden}
 /* The same black as the dimmed face. */
 body.night,body.night main{background:#040508}
@@ -499,7 +499,7 @@ body.night,body.night main{background:#040508}
 @media(max-width:590px){
   .choices{grid-template-columns:repeat(3,1fr)}
   header{gap:6px}button{font-size:13px;padding:0 10px}header :is(#window,#full){width:44px;padding:0}header :is(#window,#full) span{display:none}
-  .tools button{flex-direction:column;gap:3px;height:58px}
+  .tools button{flex-direction:column;gap:3px;height:66px}
   footer .actions button{max-width:none}
   .actions button{padding:0 4px;gap:7px}
   .choices button{padding:8px 2px}
