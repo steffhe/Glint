@@ -56,13 +56,18 @@ export class Talk {
   #failures = 0;
   #lastExchange = 0;
   #ended = false;
+  #before;  // Gives what you said before this conversation could listen.
+  #held;  // The same, and more, until the connection is ready.
+  #farewell;  // When to hang up, once you have said goodbye.
   #aloud = false;
   ready = false;
   paused = false;
 
-  constructor(server, passcode, { voice = true, handle, onWords, onHeard, onFeeling, onAction, onPause, onEnd }) {
+  constructor(server, passcode, { voice = true, handle, before, onWords, onHeard, onFeeling, onAction, onPause, onEnd }) {
     this.voice = voice;
     this.#handle = handle;
+    this.#before = before;
+    this.#held = before && [];
     this.#server = server;
     this.#passcode = passcode;
     this.#onWords = onWords;
@@ -133,7 +138,7 @@ export class Talk {
       const source = context.createMediaStreamSource(this.#stream);
       this.#input = context.createAnalyser();
       const capture = new AudioWorkletNode(context, 'capture', { numberOfOutputs: 0, channelCount: 1, channelCountMode: 'explicit' });
-      capture.port.onmessage = e => this.#send({ realtimeInput: { audio: { mimeType: 'audio/pcm;rate=16000', data: encode(e.data) } } });
+      capture.port.onmessage = e => this.#hear(e.data);
       source.connect(this.#input);
       source.connect(capture);
       this.#stream.getAudioTracks()[0].onended = () => this.stop('microphone');
@@ -150,12 +155,19 @@ export class Talk {
   levels() {
     const speaking = this.#context?.currentTime < this.#playUntil;
     if (speaking || this.#busy && !this.voice) this.#lastExchange = performance.now();
-    else if (this.#leaving && !this.#pending.size && !this.#owed) this.#reopen();
+    else if (this.#leaving && !this.#pending.size && !this.#owed && !this.#farewell) this.#reopen();
     if (performance.now() - this.#lastExchange > quietLimit) this.stop('quiet');
     if (this.#ended || !this.#context) return [0, -1];
     while (this.#cues[0]?.at <= this.#context.currentTime) this.#cues.shift().run();
+    if (!speaking && performance.now() > this.#farewell) {
+      this.stop('goodbye');
+      return [0, -1];
+    }
     return [this.voice ? volume(this.#input, this.#samples) : 0, speaking ? volume(this.#output, new Float32Array(1024)) : -1];
   }
+
+  // You said goodbye, so hang up as soon as Glint has said it too.
+  finish() { this.#farewell = performance.now() + patience; }
 
   stop(reason) {
     if (this.#ended) return;
@@ -181,6 +193,18 @@ export class Talk {
     if (!socket) return;
     socket.onmessage = socket.onclose = null;
     socket.close(1000);
+  }
+
+  #hear(sound) {
+    const pieces = this.#before?.() ?? [sound];
+    this.#before = null;
+    if (this.#held) {
+      // Longer than that only happens at the free limit.
+      if (this.#held.length < 300) this.#held.push(...pieces);
+      if (!this.#socket?.ready) return;
+    }
+    for (const piece of this.#held ?? pieces) this.#send({ realtimeInput: { audio: { mimeType: 'audio/pcm;rate=16000', data: encode(piece) } } });
+    this.#held = null;
   }
 
   #send(message) {
@@ -255,6 +279,7 @@ export class Talk {
   async #reopen(limited = false) {
     this.#leaving = false;
     this.#drop();
+    if (this.#farewell) return this.stop('goodbye');
     if (++this.#failures > 3) return this.stop('connection');
     try {
       // What the limit refused was never answered, and may not be in Gemini's memory.
@@ -286,6 +311,7 @@ export class Talk {
     if (!serverContent) return;
     if (serverContent.inputTranscription?.text) this.#onHeard(serverContent.inputTranscription.text);
     if (serverContent.interrupted) {
+      if (this.#farewell) return this.stop('goodbye');
       // What you just wrote still needs its answer.
       if (this.voice) this.#answered();
       this.#hush();
@@ -309,6 +335,11 @@ export class Talk {
       this.#failures = 0;
       // While an action is under way, its own answer brings the reply.
       if (this.#pending.size) return;
+      if (this.#farewell) {
+        // Its goodbye can come in a turn of its own.
+        this.#farewell = performance.now() + (this.#owed ? 2500 : 0);
+        return;
+      }
       if (!this.#owed) this.#busy = false;
       this.#answerCalls();
       if (this.#owed) this.#expect(2500);

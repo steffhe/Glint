@@ -1,4 +1,4 @@
-// The sounds of the chessboard: drops of water, made on the spot instead of loaded.
+// The sounds of the chessboard, and the one that says Glint heard its name: drops of water, made on the spot instead of loaded.
 let context;
 
 // A tone that glides from one pitch to another while it dies out.
@@ -18,6 +18,10 @@ function drop(from, to, length, { delay = 0, loud = .3, type = 'sine' } = {}) {
 const landing = .16;  // The piece has to get there first.
 const tune = (notes, gap) => notes.forEach((note, i) => drop(note * .97, note, .5, { delay: landing + .1 + gap * i, loud: .22 }));
 const sounds = {
+  heard: () => {
+    drop(560, 590, .22, { loud: .16 });
+    drop(840, 880, .32, { delay: .1, loud: .16 });
+  },
   move: () => drop(230, 520, .13, { delay: landing }),
   take: () => {
     drop(340, 110, .2, { delay: landing, loud: .4 });

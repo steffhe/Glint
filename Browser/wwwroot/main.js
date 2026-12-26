@@ -1,5 +1,6 @@
 import { Talk } from './talk.js';
 import { Camera } from './camera.js';
+import { Ear } from './ear.js';
 import { Pager } from './pager.js';
 import { Clock, hour } from './clock.js';
 import { Calendar } from './calendar.js';
@@ -30,7 +31,7 @@ const touch = $('touch');
 const exit = $('exit');
 const loading = $('loading');
 const preference = matchMedia('(prefers-reduced-motion: reduce)');
-let reduced = preference.matches, bare = false, api, frame, last, exitTimer, pager, clock, nightClock, calendar, timer, today, player, github, youtube, memory, notes, game, keypad, focus, actions, alerts, star, sync, agents, push, camera;
+let reduced = preference.matches, bare = false, api, frame, last, exitTimer, pager, clock, nightClock, calendar, timer, today, player, github, youtube, memory, notes, game, keypad, focus, actions, alerts, star, sync, agents, push, camera, ear;
 
 function options() {
   api.Options(reduced);
@@ -139,11 +140,14 @@ function talkOff(ended, reason) {
   memory.save();
   // What you made Glint forget must not come back with the last conversation.
   past = reason === 'connection' || forgot ? null : { handle: ended.handle, at: Date.now() };
-  const problem = reason && (problems[reason] ?? 'The conversation was cut off.');
+  const problem = reason && reason !== 'goodbye' && (problems[reason] ?? 'The conversation was cut off.');
+  // What you said after “Hey Glint” is of no use to the next conversation.
+  if (ended.voice && ear.caught) ear.stop();
+  attend();
   if (ended.voice) {
     api.Hear(-1);
-    showTalk('off', problem, reason);
-  } else if (reason && reason !== 'quiet') {
+    showTalk('off', problem, problem);
+  } else if (problem && reason !== 'quiet') {
     unsend();
     rest();
     say(problem, problem);
@@ -396,9 +400,10 @@ async function talkOn(passcode, voice = true) {
   if (!handle) memory.begin();
   forgot = false;
   const next = talk = new Talk(voiceServer, passcode, {
-    voice, handle, onWords: heard, onHeard: text => memory.hear('you', text), onFeeling: feel, onAction: actions,
+    voice, handle, before: voice && ear.caught ? () => ear.take() : null, onWords: heard, onHeard: text => memory.hear('you', text), onFeeling: feel, onAction: actions,
     onPause: (...how) => { if (talk === next) pause(...how); }, onEnd: reason => talkOff(next, reason)
   });
+  attend();
   if (!voice) next.aloud = readsAloud();
   for (const text of unsent) next.write(text);
   try {
@@ -429,6 +434,38 @@ function toggleTalk() {
   const saved = localStorage.getItem('glint-passcode');
   if (saved) talkOn(saved);
   else ask(true);
+}
+
+// "Hey Glint" starts a conversation. The microphone is on all the time then, but the sound stays on this device
+// until you say it. Glint only listens while you can see it and nothing else needs the microphone.
+let eager = false;
+function attend() {
+  const on = eager && !document.hidden && !talk?.voice && !youtube.playing;
+  if (on === ear.on || ear.caught && !document.hidden) return;
+  if (on) ear.start();
+  else ear.stop();
+}
+
+function called() {
+  // You are in the middle of something that needs an answer first.
+  if (document.querySelector('dialog[open]')) return ear.stop();
+  nightOff();
+  sound('heard');
+  toggleTalk();
+  // It may have to ask for the passcode instead.
+  if (!talk?.voice) ear.stop();
+}
+
+function showHey(on) {
+  eager = on;
+  localStorage.setItem('glint-hey', on ? 'on' : 'off');
+  $('hey').setAttribute('aria-pressed', String(on));
+  if (on) stayAwake();
+  else {
+    ear.close();
+    if (!night) sleepAgain();
+  }
+  attend();
 }
 
 let spoken;
@@ -704,6 +741,11 @@ function faceOnly(enabled, full = true) {
 
 // Glint sleeps beside a dim clock until you tap the screen.
 let night = false, awake;
+function sleepAgain() {
+  awake?.release();
+  awake = null;
+}
+
 function nightOn() {
   if (night) return;
   choose(false);
@@ -723,16 +765,17 @@ function nightOn() {
 async function stayAwake() {
   try {
     const lock = await navigator.wakeLock?.request('screen');
-    if (night) awake = lock;
-    else lock?.release();
+    if (night || eager) {
+      awake?.release();
+      awake = lock;
+    } else lock?.release();
   } catch { /* It may refuse, for example to save power. */ }
 }
 
 function nightOff() {
   if (!night) return;
   night = false;
-  awake?.release();
-  awake = null;
+  if (!eager) sleepAgain();
   document.body.classList.remove('night');
   $('night').hidden = true;
   faceOnly(false);
@@ -880,6 +923,7 @@ function alertUp(alert) {
 }
 
 function checkAlerts() {
+  attend();
   focus.check();
   push.follow(today.going);
   checkBuilds();
@@ -1012,6 +1056,23 @@ function connect() {
       say(problem, problem);
     }
   });
+  ear = new Ear({
+    onHeard: called,
+    onReady: () => {
+      if (!$('hint').textContent.startsWith('Getting ready')) return;
+      say('Say “Hey Glint” · Heard only on this device until you say it');
+      noted = true;
+    },
+    onProblem: problem => {
+      showHey(false);
+      say(problem, problem);
+      noted = true;
+    },
+    onAsleep: () => {
+      say('Tap Glint once, and it listens for “Hey Glint” again');
+      noted = true;
+    }
+  });
   focus = new Focus(timer);
   agents = new Agents($('connect-agents'), { server: voiceServer, onNote: note, onChange: checkSessions });
   let glance;
@@ -1139,6 +1200,10 @@ function connect() {
   });
   setInterval(checkAlerts, 1000);
   actions = voice({ go: open, timer, calendar, today, youtube, github, memory, notes, game,
+    leave: () => {
+      if (talk?.voice) talk.finish();
+      return Boolean(talk?.voice);
+    },
     camera: async open => open && !talk?.voice ? 'The camera only works while they talk with you out loud.' : look(open, true) });
   if (new URLSearchParams(location.search).has('state')) pager.go(music);
   player.returned();
@@ -1181,6 +1246,13 @@ function connect() {
     }
   };
   $('pen').onclick = () => write(true);
+  $('hey').hidden = !voiceServer;
+  $('hey').onclick = () => {
+    showHey(!eager);
+    say(eager ? 'Getting ready to listen for “Hey Glint”…' : 'Glint no longer listens for its name');
+    noted = true;
+  };
+  if (voiceServer && localStorage.getItem('glint-hey') === 'on') showHey(true);
   $('subtitles').onclick = () => showSubtitles(!document.body.classList.contains('subtitled'));
   showSubtitles(localStorage.getItem('glint-subtitles') !== 'off');
   const pen = $('write').querySelector('input');
@@ -1199,7 +1271,9 @@ function connect() {
   // A written conversation goes on in a hidden tab, but the page may be closed from there.
   document.addEventListener('visibilitychange', () => { if (document.hidden) memory.save(); });
   // The browser lets the screen sleep again when you leave the tab.
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && night) stayAwake(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && (night || eager)) stayAwake(); });
+  document.addEventListener('visibilitychange', attend);
+  document.addEventListener('pointerup', () => ear.wake());
   $('full').hidden = !canFill;
   $('full').onclick = () => faceOnly(true);
   $('window').onclick = () => faceOnly(true, false);
@@ -1274,6 +1348,7 @@ function connect() {
     else if (key === 'm') $('motion').click();
     else if (key === 't') $('talk').click();
     else if (key === 'v') $('mic').click();
+    else if (key === 'h') $('hey').click();
     else if (key === 's') $('subtitles').click();
     else if (key === 'l') $('look').click();
     else if (key === '/' && voiceServer) write(true);
