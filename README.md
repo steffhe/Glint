@@ -21,7 +21,7 @@ The face, clock, timer, keypad, chess, reminders, notes, weather and departures 
 
 ## Browser controls
 
-Tap the face to celebrate or wake Glint. Drag to guide the eyes, and swipe sideways for [widgets](#widgets). Tap the [star](#the-star) at the bottom to choose one of ten faces, play the demo, try **Chase**, or switch the microphone or the motion on and off. **Face only** hides the controls and fills the window, and **Full screen** fills the whole screen where the browser supports it. On a phone they are the two icons at the top right. The W and F keys do the same. The number keys 1 to 9 and 0 choose the faces. Tap to reveal the exit button, double-tap or press Escape to return. Motion starts off when your device requests reduced motion.
+Tap the face to celebrate or wake Glint. Drag to guide the eyes, and swipe sideways for [widgets](#widgets). Tap the [star](#the-star) at the bottom to choose one of ten faces, play the demo, try **Chase**, [choose your pages](#your-pages), or switch the microphone or the motion on and off. **Face only** hides the controls and fills the window, and **Full screen** fills the whole screen where the browser supports it. On a phone they are the two icons at the top right. The W and F keys do the same. The number keys 1 to 9 and 0 choose the faces. Tap to reveal the exit button, double-tap or press Escape to return. Motion starts off when your device requests reduced motion.
 
 Turn on **Mic** behind the star (or press V) and talk. Glint listens while you speak, the waves beside its eyes follow your volume, and speech wakes it from sleep. The page only measures loudness. Audio is never recorded and never leaves your device. The microphone starts off and turns off when you hide the tab. With motion off, Glint still switches to listening but the waves stay still.
 
@@ -50,7 +50,13 @@ Swipe left or right on the face to go around a clock, Today, reminders and notes
 - **Keys** is a [keypad](#keys) with nine keys on each layout. Swipe up for the next layout.
 - **GitHub** shows [your contributions](#your-github). Swipe up for the latest builds and for open pull requests, and tap one to open it.
 - **Memory** shows [what Glint remembers](#memory) about you. Swipe up for your earlier conversations. Tap a long note to read all of it, and tap its cross twice to delete it. The last page deletes everything.
-- **Chess** is last, so it is also one swipe right from the face. Glint sits by the board and is your [opponent](#chess).
+- **Chess** is last to begin with, so it is also one swipe right from the face. Glint sits by the board and is your [opponent](#chess).
+
+### Your pages
+
+Tap the star and then **Pages** (or press P) to choose what you swipe through. Untick a page to hide it, and drag the handle to change the order, or use the up and down arrows on it. The face always comes first. Each device keeps its own choice.
+
+A hidden page still does its work. Its reminders and alerts still come, and it opens when you ask Glint for it, tap an alert or use a key that leads there. It leaves again when you go to another page.
 
 ### Chess
 
@@ -193,7 +199,7 @@ Google allows [100 searches a day](https://developers.google.com/youtube/data/de
 
 The text is set in [Barlow](https://github.com/jpt/barlow) (SIL Open Font License): Condensed Bold for headings, SemiBold for values and times, Medium for the interface and Regular for descriptions. It is part of the site in `Browser/wwwroot/fonts`. The clock's digits are drawn as lines, so they can bend into each other.
 
-To add a widget, put a `section` in `#widgets` and a dot in `#pages` in `index.html`, then add it to the list of pages in `main.js`. `pager.js` handles the swiping. `star.js` moves the star and `main.js` decides where it is needed, while `liquid.js` lets lists and dialogs grow out of what you tapped. The desktop app has no widgets yet.
+To add a widget, put a `section` in `#widgets` and a dot in `#pages` in `index.html`, then add it to the list of pages and to `views` in `main.js`. `pager.js` handles the swiping, and `pages.js` which pages you see. `star.js` moves the star and `main.js` decides where it is needed, while `liquid.js` lets lists and dialogs grow out of what you tapped. The desktop app has no widgets yet.
 
 The browser project shares the desktop renderer, expressions and behavior. GitHub Actions tests the published site on a desktop and two phone layouts, side by side, before deploying pushes to `main`. Pull requests only run the checks. Pages uses GitHub Actions as its source.
 

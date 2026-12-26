@@ -1517,6 +1517,110 @@ def by_voice(page, name, press, gemini):
     assert "problem" not in page.locator("#hint").get_attribute("class")
 
 
+def ordering(page, name, press, gemini):
+    """You choose the pages and their order. A hidden page still opens when something needs it."""
+    touch = name != "desktop"
+    def dots():
+        return [dot.get_attribute("aria-label") for dot in page.locator("#pages button").all()]
+    def here(label):
+        expect(page.locator("#pages [aria-current=true]")).to_have_attribute("aria-label", label)
+    def chosen():
+        return page.locator("#arrange li").evaluate_all("rows => rows.map(row => row.dataset.page)")
+    def drag(row, onto):
+        a, b = (page.locator(f"#arrange li[data-page={each}] button").bounding_box() for each in (row, onto))
+        x, y, end = a["x"] + a["width"] / 2, a["y"] + a["height"] / 2, b["y"] + b["height"] / 2
+        steps = [(x, y + (end - y) * i / 10) for i in range(11)]
+        if touch:
+            client = page.context.new_cdp_session(page)
+            for i, (px, py) in enumerate(steps):
+                client.send("Input.dispatchTouchEvent", dict(type="touchMove" if i else "touchStart", touchPoints=[dict(x=px, y=py)]))
+                page.wait_for_timeout(30)
+            page.screenshot(path=f"screens/{name}-pages-drag.png")
+            client.send("Input.dispatchTouchEvent", dict(type="touchEnd", touchPoints=[]))
+            client.detach()
+        else:
+            page.mouse.move(*steps[0])
+            page.mouse.down()
+            for step in steps:
+                page.mouse.move(*step)
+                page.wait_for_timeout(30)
+            page.screenshot(path=f"screens/{name}-pages-drag.png")
+            page.mouse.up()
+    usual = dots()
+    assert len(usual) == 10, usual
+    here("Glint")
+    press("#pages [aria-current=true]")
+    press("#sort")
+    dialog = page.locator("#arrange")
+    expect(dialog).to_be_visible()
+    page.wait_for_timeout(900)
+    page.screenshot(path=f"screens/{name}-pages.png")
+    drag("today", "clock")
+    page.wait_for_timeout(600)
+    assert chosen()[:3] == ["today", "clock", "notes"], chosen()
+    # The arrow keys do the same.
+    page.locator("#arrange li[data-page=chess] button").focus()
+    page.keyboard.press("ArrowUp")
+    assert chosen()[-2:] == ["chess", "memory"], chosen()
+    assert page.evaluate("document.activeElement.closest('li').dataset.page") == "chess"
+    for hidden in ("github", "youtube", "memory", "music", "shortcuts"):
+        press(f"#arrange li[data-page={hidden}] input")
+    page.wait_for_timeout(500)
+    page.screenshot(path=f"screens/{name}-pages-chosen.png")
+    press("#arrange [value=done]")
+    expect(dialog).to_be_hidden()
+    mine = ["Glint", "Today", "Clock", "Reminders and notes", "Chess"]
+    assert dots() == mine, dots()
+    page.keyboard.press("Escape")
+    expect(page.locator("#menu")).to_be_hidden()
+    for label in mine[1:] + ["Glint"]:
+        swipe(page, -1, touch)
+        here(label)
+        page.wait_for_timeout(500)
+    follow(page)
+    # Your choice is still there after a reload.
+    page.reload()
+    page.wait_for_selector("#status:text-is('Classic')", timeout=60000)
+    assert dots() == mine, dots()
+    # Glint can open a hidden page, which leaves when you do.
+    gemini.mute = True
+    press("#talk")
+    expect(page.locator("#talk")).to_have_text("End talk")
+    gemini.send(toolCall=dict(functionCalls=[dict(id="hidden", name="open_view", args=dict(view="github"))]))
+    here("GitHub")
+    assert dots() == ["Glint", "GitHub", *mine[1:]], dots()
+    expect(page.locator("#pages [aria-label=GitHub]")).to_be_enabled()
+    follow(page)
+    press("#talk")
+    expect(page.locator("#talk")).to_have_text("Talk")
+    gemini.mute = False
+    if page.locator("#pages [aria-current=true]").get_attribute("aria-label") == "GitHub":
+        page.keyboard.press("ArrowRight")
+        here("Today")
+    expect(page.locator("#pages button")).to_have_count(5)
+    assert dots() == mine, dots()
+    # With every page hidden, there is only the face, and nowhere to swipe.
+    page.keyboard.press("p")
+    for hidden in ("today", "clock", "notes", "chess"):
+        press(f"#arrange li[data-page={hidden}] input")
+    press("#arrange [value=done]")
+    expect(dialog).to_be_hidden()
+    if page.locator("#pages button").count() > 1:
+        page.keyboard.press("ArrowRight")
+    here("Glint")
+    expect(page.locator("#pages button")).to_have_count(1)
+    swipe(page, -1, touch)
+    here("Glint")
+    page.wait_for_timeout(500)
+    follow(page)
+    page.screenshot(path=f"screens/{name}-one-page.png")
+    page.keyboard.press("p")
+    press("#arrange [value=reset]")
+    page.keyboard.press("Escape")
+    expect(dialog).to_be_hidden()
+    assert dots() == usual, dots()
+
+
 def by_name(page, name, press, gemini):
     """The real speech model hears "Hey Glint", and nothing leaves the page before that."""
     # Both are computer voices, made with Piper (LibriTTS-R and VCTK, CC BY 4.0, and the Norwegian Talesyntese).
@@ -2230,6 +2334,7 @@ with sync_playwright() as pw:
             expect(page.locator("#status")).to_be_visible()
             spotify(page, name, press, gemini)
             by_voice(page, name, press, gemini)
+            ordering(page, name, press, gemini)
             by_name(page, name, press, gemini)
             by_camera(page, name, press, gemini)
             in_writing(page, name, press, gemini)
