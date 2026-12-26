@@ -161,7 +161,7 @@ function talkOff(ended, reason) {
   memory.save();
   // What you made Glint forget must not come back with the last conversation.
   past = reason === 'connection' || forgot ? null : { handle: ended.handle, at: Date.now() };
-  const problem = reason && reason !== 'goodbye' && (problems[reason] ?? 'The conversation was cut off.');
+  const problem = reason && reason !== 'goodbye' && reason !== 'night' && (problems[reason] ?? 'The conversation was cut off.');
   // What you said after “Hey Glint” is of no use to the next conversation.
   if (ended.voice && ear.caught) ear.stop();
   attend();
@@ -173,6 +173,7 @@ function talkOff(ended, reason) {
     rest();
     say(problem, problem);
   }
+  if (reason === 'night') nightOn();
 }
 
 // The conversation in words: subtitles under the face, or everything while you write.
@@ -1287,8 +1288,8 @@ function connect() {
   });
   setInterval(checkAlerts, 1000);
   actions = voice({ go: open, timer, calendar, today, youtube, github, memory, notes, game,
-    leave: () => {
-      if (talk?.voice) talk.finish();
+    leave: how => {
+      if (talk?.voice) talk.finish(how);
       return Boolean(talk?.voice);
     },
     camera: async open => open && !talk?.voice ? 'The camera only works while they talk with you out loud.' : look(open, true) });

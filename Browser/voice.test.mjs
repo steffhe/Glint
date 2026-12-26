@@ -1,7 +1,7 @@
 // Run with: npm test --prefix Server
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { voice, date, forecast } from './wwwroot/voice.js';
+import { voice, date, forecast, nextDay } from './wwwroot/voice.js';
 import worker from '../Server/worker.js';
 
 // Stands in for the widgets. Everything answers, unless a test takes something away.
@@ -32,7 +32,7 @@ function glint(more = {}) {
     },
     github: { below: 2, data: { builds: [{ repo: 'a', title: 'b', state: 'success', url: 'x' }], pulls: [] }, facts: { contributions_today: 1 }, latest: async () => undefined },
     notes: {
-      below: 1, open: [reminder], notes: [{ text: 'Nøkkelen ligger under matta' }], tell: ({ text, at }) => ({ text, at }), today: () => [{ text: 'Ringe mamma', time: '16:00' }],
+      below: 1, open: [reminder], notes: [{ text: 'Nøkkelen ligger under matta' }], tell: ({ text, at }) => ({ text, at }), between: () => [{ text: 'Vanne plantene', time: '08:00' }], today: () => [{ text: 'Ringe mamma', time: '16:00' }],
       find: (list, text) => list.find(each => text && each.text.includes(text)) ?? null, add: (text, at) => ({ reminder: { text, at } }),
       write: text => text ? {} : { problem: 'Empty.' }, erase: note => changed.push(['erase', note.text]),
       ...Object.fromEntries(['tick', 'remove', 'postpone', 'change'].map(name => [name, (...args) => changed.push([name, ...args.slice(1)])])),
@@ -120,6 +120,38 @@ test('one slow service does not hold back the brief', async t => {
   const brief = await asked;
   assert.match(brief.events_today.problem, /did not answer/);
   assert.equal(brief.next_departures.departures.length, 1);
+});
+
+test('a good night gives the next day, and then night', async () => {
+  const left = [], asked = [], hours = Array.from({ length: 60 }, (_, hour) => ({ at: new Date(Date.now() + (hour - 1) * 3600000), temperature: 5, symbol: 'rain' }));
+  const { actions, went } = glint({
+    leave: how => left.push(how) > 0,
+    calendar: { state: 'ready', latest: async () => undefined, events: { between: (from, to) => {
+      asked.push(from, to);
+      return [{ title: 'Tannlege', start: new Date(from.getTime() + 36000000), end: new Date(from.getTime() + 39600000) }];
+    } } },
+    today: { stop: { name: 'Oslo S' }, latest: async () => hours },
+  });
+  const brief = await actions('evening_brief', { good_night: true });
+  assert.deepEqual(asked, [nextDay(), new Date(nextDay().getFullYear(), nextDay().getMonth(), nextDay().getDate() + 1)]);
+  assert.equal(brief.events[0].title, 'Tannlege');
+  assert.deepEqual(brief.weather, { place: 'Oslo S', text: 'Rain', low: 5, high: 5 });
+  assert.equal(brief.reminders[0].time, '08:00');
+  assert.match(brief.night_mode, /by itself/);
+  assert.deepEqual(left, [{ night: true, canWait: true }]);
+  assert.deepEqual(went, ['today 1']);
+  // Asking about tomorrow is no good night.
+  assert.equal('night_mode' in await actions('evening_brief', { good_night: false }), false);
+  assert.equal(left.length, 1);
+  await actions('end_conversation', { good_night: true });
+  await actions('end_conversation', {});
+  assert.deepEqual(left.slice(1), [{ night: true }, { night: false }]);
+});
+
+test('after midnight, the next day has already begun', () => {
+  assert.deepEqual(nextDay(new Date(2026, 11, 26, 23, 30)), new Date(2026, 11, 27));
+  assert.deepEqual(nextDay(new Date(2026, 11, 27, 0, 30)), new Date(2026, 11, 27));
+  assert.deepEqual(nextDay(new Date(2026, 11, 31, 22)), new Date(2027, 0, 1));
 });
 
 test('events are listed from the day asked for', async () => {

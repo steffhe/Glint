@@ -1515,6 +1515,31 @@ def by_voice(page, name, press, gemini):
     assert page.locator("#talk").inner_text() == "End talk", "The goodbye was cut off"
     expect(page.locator("#talk")).to_have_text("Talk", timeout=2000)
     assert "problem" not in page.locator("#hint").get_attribute("class")
+    # A good night gets a brief about tomorrow. Talking over it goes on with the conversation.
+    press("#talk")
+    expect(page.locator("#talk")).to_have_text("End talk")
+    brief = call("evening_brief", good_night=True)
+    at(2, 1, "today")
+    ahead = date.today() + timedelta(0 if datetime.now().hour < 4 else 1)
+    assert brief["day"].startswith(ahead.strftime("%A")) and brief["weather"]["place"] == "Oslo S" and "night_mode" in brief, brief
+    assert any(each["title"].startswith("Tannlege") for each in brief["events"]), brief
+    gemini.send(serverContent=dict(modelTurn=dict(parts=[second])))
+    gemini.send(serverContent=dict(interrupted=True))
+    page.wait_for_timeout(1500)
+    assert page.locator("#talk").inner_text() == "End talk" and page.locator("#night").is_hidden(), "It went to sleep while you talked"
+    # Otherwise it goes to sleep once it has said good night.
+    assert call("end_conversation", good_night=True)["ending"]
+    gemini.send(serverContent=dict(modelTurn=dict(parts=[second])))
+    gemini.send(serverContent=dict(turnComplete=True))
+    page.wait_for_timeout(400)
+    assert page.locator("#night").is_hidden(), "The good night was cut off"
+    expect(page.locator("#night")).to_be_visible(timeout=3000)
+    page.wait_for_timeout(1200)
+    page.screenshot(path=f"screens/{name}-good-night.png")
+    page.keyboard.press("Escape")
+    expect(page.locator("#night")).to_be_hidden()
+    expect(page.locator("#talk")).to_have_text("Talk")
+    at(0)
 
 
 def ordering(page, name, press, gemini):

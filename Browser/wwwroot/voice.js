@@ -30,13 +30,17 @@ export function date(text) {
 
 export function forecast(hours, now = new Date()) {
   const { temperature, low, high, text } = summary(hours, now);
-  const next = midnight(now, 1), noon = new Date(next.getTime() + 12 * 3600000);
-  const tomorrow = summary(hours, next);
-  return {
-    now: { text, temperature }, rest_of_today: { low, high },
-    tomorrow: { text: summary(hours, noon).text, low: tomorrow.low, high: tomorrow.high }
-  };
+  return { now: { text, temperature }, rest_of_today: { low, high }, tomorrow: whole(hours, midnight(now, 1)) };
 }
+
+// A whole day, with the weather at noon.
+function whole(hours, day) {
+  const { low, high } = summary(hours, day);
+  return { text: summary(hours, new Date(day.getTime() + 12 * 3600000)).text, low, high };
+}
+
+// The day you wake up to. After midnight, that one has already begun.
+export const nextDay = (now = new Date()) => midnight(now, now.getHours() < 4 ? 0 : 1);
 
 // Resolves to nothing if it takes too long.
 async function soon(answer) {
@@ -64,15 +68,20 @@ export function voice({ go, timer, calendar, today, youtube, github, memory, not
     go('today', page);
     return leaving(what, place, 8);
   };
-  const overview = async () => {
+  // The weather by the hour, and what went wrong with the calendar.
+  const ask = () => {
     go('today', 1);
-    const late = 'The calendar did not answer.';
-    const [hours, problem] = await Promise.all([
-      today.stop && soon(today.latest('weather')), soon(calendar.latest().then(problem => problem ?? '')).then(problem => problem ?? late)
+    return Promise.all([
+      today.stop && soon(today.latest('weather')),
+      soon(calendar.latest().then(problem => problem ?? '')).then(problem => problem ?? 'The calendar did not answer.')
     ]);
+  };
+  const dry = () => ({ problem: today.stop ? 'MET Norway did not answer.' : missing.stop });
+  const overview = async () => {
+    const [hours, problem] = await ask();
     const now = new Date(), ready = calendar.state === 'ready';
     return {
-      weather: hours ? { place: today.stop.name, ...forecast(hours, now) } : { problem: today.stop ? 'MET Norway did not answer.' : missing.stop },
+      weather: hours ? { place: today.stop.name, ...forecast(hours, now) } : dry(),
       events_today: ready ? calendar.events.between(now, midnight(now, 1)).map(event) : { problem: problem || missing.calendar },
       ...ready && problem && { events_problem: problem },
       reminders_today: notes.today(), todos: today.open
@@ -148,6 +157,18 @@ export function voice({ go, timer, calendar, today, youtube, github, memory, not
       const [now, next] = await Promise.all([overview(), today.station ? leaving('trains', 'station', 5) : leaving('calls', 'stop', 5)]);
       return { ...now, next_departures: next };
     },
+    evening_brief: async ({ good_night }) => {
+      const [hours, problem] = await ask(), from = nextDay(), to = midnight(from, 1), ready = calendar.state === 'ready';
+      const night = good_night === true && leave({ night: true, canWait: true });
+      return {
+        day: day.format(from),
+        weather: hours ? { place: today.stop.name, ...whole(hours, from) } : dry(),
+        events: ready ? calendar.events.between(from, to).map(event) : { problem: problem || missing.calendar },
+        ...ready && problem && { events_problem: problem },
+        reminders: notes.between(from.getTime(), to.getTime()),
+        ...night && { night_mode: 'It starts by itself once you have spoken, and the conversation ends. Give the whole brief, end with good night and ask nothing.' }
+      };
+    },
     open_view: args => Object.hasOwn(views, args.view) ? views[args.view](args) : { problem: 'There is no such view.' },
     set_timer: ({ action, minutes = 0, seconds = 0 }) => {
       const length = Number(minutes) + Number(seconds) / 60;
@@ -213,7 +234,7 @@ export function voice({ go, timer, calendar, today, youtube, github, memory, not
       if (problem) return { problem };
       return action === 'close' ? { closed: true } : { opened: true, note: 'You just got a picture. The person may still be aiming.' };
     },
-    end_conversation: () => leave() ? { ending: true, note: 'It ends once you have spoken. Say goodbye in a few words, unless you just did, and ask nothing.' }
+    end_conversation: ({ good_night }) => leave({ night: good_night === true }) ? { ending: true, note: 'It ends once you have spoken. Say goodbye in a few words, unless you just did, and ask nothing.' }
       : { problem: 'They are writing to you, which they end by closing the conversation. Just say goodbye.' },
     find_videos: async ({ search }) => {
       go('youtube');

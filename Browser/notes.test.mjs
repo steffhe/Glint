@@ -1,7 +1,7 @@
 // Run with: npm test --prefix Server
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { moment, following, clock } from './wwwroot/notes.js';
+import { Notes, moment, following, clock } from './wwwroot/notes.js';
 
 const now = new Date(2026, 11, 23, 14, 15).getTime();  // A Wednesday.
 const at = (...parts) => new Date(2026, ...parts).getTime();
@@ -31,4 +31,12 @@ test('times can be written in several ways', () => {
   for (const text of ['16:00', '16.00', '1600', ' 16 ']) assert.deepEqual(clock(text), { hours: 16, minutes: 0 });
   assert.deepEqual(clock('930'), { hours: 9, minutes: 30 });
   for (const text of ['', '24:00', '16:60', 'four', undefined]) assert.equal(clock(text), null);
+});
+
+test('a day has its own reminders, and those that repeat', () => {
+  const open = [
+    { text: 'late', at: at(11, 24, 18) }, { text: 'daily', at: at(11, 23, 8), repeat: 'daily' }, { text: 'weekly', at: at(11, 23, 9), repeat: 'weekly' },
+    { text: 'put off', at: at(11, 23, 7), again: at(11, 23, 22), repeat: 'daily' }, { text: 'today', at: at(11, 23, 20) }, { text: 'after', at: at(11, 25, 0) }];
+  const day = Notes.prototype.between.call({ open, tell: ({ text, at }) => [text, new Date(at).getHours()] }, at(11, 24), at(11, 25));
+  assert.deepEqual(day, [['put off', 7], ['daily', 8], ['late', 18]]);
 });

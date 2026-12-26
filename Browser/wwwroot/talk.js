@@ -59,6 +59,7 @@ export class Talk {
   #before;  // Gives what you said before this conversation could listen.
   #held;  // The same, and more, until the connection is ready.
   #farewell;  // When to hang up, once you have said goodbye.
+  #last = {};  // How the last words go.
   #aloud = false;
   ready = false;
   paused = false;
@@ -160,14 +161,18 @@ export class Talk {
     if (this.#ended || !this.#context) return [0, -1];
     while (this.#cues[0]?.at <= this.#context.currentTime) this.#cues.shift().run();
     if (!speaking && performance.now() > this.#farewell) {
-      this.stop('goodbye');
+      this.stop(this.#last.reason);
       return [0, -1];
     }
     return [this.voice ? volume(this.#input, this.#samples) : 0, speaking ? volume(this.#output, new Float32Array(1024)) : -1];
   }
 
-  // You said goodbye, so hang up as soon as Glint has said it too.
-  finish() { this.#farewell = performance.now() + patience; }
+  // You said goodbye, so hang up as soon as Glint has said it too. After a good night, the reason is
+  // night. If the last words can wait, talking over them goes on with the conversation.
+  finish({ night = false, canWait = false } = {}) {
+    this.#farewell = performance.now() + patience;
+    this.#last = { reason: night ? 'night' : 'goodbye', canWait };
+  }
 
   stop(reason) {
     if (this.#ended) return;
@@ -279,7 +284,7 @@ export class Talk {
   async #reopen(limited = false) {
     this.#leaving = false;
     this.#drop();
-    if (this.#farewell) return this.stop('goodbye');
+    if (this.#farewell) return this.stop(this.#last.reason);
     if (++this.#failures > 3) return this.stop('connection');
     try {
       // What the limit refused was never answered, and may not be in Gemini's memory.
@@ -311,7 +316,8 @@ export class Talk {
     if (!serverContent) return;
     if (serverContent.inputTranscription?.text) this.#onHeard(serverContent.inputTranscription.text);
     if (serverContent.interrupted) {
-      if (this.#farewell) return this.stop('goodbye');
+      if (this.#farewell && !this.#last.canWait) return this.stop(this.#last.reason);
+      this.#farewell = undefined;
       // What you just wrote still needs its answer.
       if (this.voice) this.#answered();
       this.#hush();
@@ -319,6 +325,8 @@ export class Talk {
     for (const part of serverContent.modelTurn?.parts ?? [])
       if (part.inlineData?.data) {
         this.#spoke = true;
+        // The last words can be many, and arrive in pieces.
+        if (this.#farewell) this.#farewell = performance.now() + patience;
         this.#answered();
         if (this.voice || this.#aloud) this.#play(decode(part.inlineData.data));
       }

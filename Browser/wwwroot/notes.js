@@ -121,6 +121,15 @@ export class Notes {
     return this.open.filter(each => goesOff(each) < end).map(each => this.tell(each, now));
   }
 
+  // What goes off between two times, also when a reminder that repeats goes off before that.
+  between(from, to) {
+    return this.open.flatMap(each => {
+      let at = goesOff(each);
+      if (at < from && each.repeat) for (at = each.at; at < from;) at = following(at, each.repeat);
+      return at >= from && at < to ? [{ ...each, at, again: undefined }] : [];
+    }).sort((a, b) => a.at - b.at).map(each => this.tell(each));
+  }
+
   tell(each, now = Date.now()) {
     const at = goesOff(each);
     return { text: each.text, day: long.format(at), time: hour.format(at), ...each.repeat && { repeat: each.repeat }, ...at <= now && { overdue: true } };

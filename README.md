@@ -11,7 +11,7 @@ Glint is inspired by the drones in [Capshots](https://github.com/steffhe/Capshot
 
 - **Talk with you** in English and Norwegian, with a [real voice](#real-conversation) and a [memory](#memory)
 - **[Look at what you show it](#show-glint-something)** through your phone's camera, and answer questions about it
-- **Keep an eye on your day:** [calendars](#your-calendars), weather, trains, [reminders and notes](#widgets), and a [morning brief](#morning-brief)
+- **Keep an eye on your day:** [calendars](#your-calendars), weather, trains, [reminders and notes](#widgets), and a [morning and an evening brief](#morning-brief)
 - **Help you code:** your [builds and pull requests](#your-github), and your [Claude, Codex and Copilot sessions](#ai-coding-sessions)
 - **[Speak up](#glint-speaks-up)** when a meeting starts soon, it is time to leave, a build fails or a coding session needs you
 - **Be an app on your phone,** with [notifications when it is closed](#glint-as-an-app)
@@ -231,6 +231,7 @@ Glint can also open its views and answer from them. For example:
 - "When is my next train?" or "Når går neste trikk?"
 - "What's on today?", "Hva skal jeg på fredag?" or "Will it rain tomorrow?"
 - "Good morning" or "God morgen" for a [morning brief](#morning-brief)
+- "Good night" or "God natt" for an [evening brief](#evening-brief), and then night mode
 - "Set a timer for ten minutes", then "add two minutes", "pause it" or "stop it"
 - "Add milk to my list" or "Kryss av melk"
 - "Remind me to call mum at four", "Minn meg på å ta ut søpla hver mandag klokka åtte" or "Remind me again in ten minutes"
@@ -263,6 +264,12 @@ The pictures go straight to Google and are stored neither by the page nor by you
 ### Morning brief
 
 Say or write "good morning" or "god morgen", and Glint opens **Today** and tells you about the weather, the rest of today's events, your reminders for today, the next train and your to-dos. Without a train station, it uses the departures from your stop. It leaves out what you haven't set up, and it doesn't wait more than five seconds for a service that is slow. You get the brief once in a conversation, unless you ask for it again. All of this is sent to Gemini when you say good morning.
+
+### Evening brief
+
+Say "good night" or "god natt", and Glint tells you about tomorrow: the first event and how many more there are, the weather, and your reminders. Then it says good night, the conversation ends and night mode starts. After midnight, the brief is about the day that has just begun. Talk while Glint is telling you, and the conversation goes on instead. Say good night once more to end it.
+
+To hear it without going to sleep, ask for your evening brief. If you write good night instead of saying it, you get the brief but no night mode, so that you can read it. All of this is sent to Gemini when you ask.
 
 ### The free limit
 

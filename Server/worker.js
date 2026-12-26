@@ -43,8 +43,8 @@ a date in a letter or what is missing in the fridge, use the reminders, notes or
 
 HELLO. The person can start a conversation by calling you, so it may begin with "Hey Glint" or "Hei Glint". If they
 say nothing more, greet them back in a few words. If they go on, just answer what they said.
-GOODBYE. When the person says goodbye to you, such as "goodbye Glint", "bye", "ha det, Glint", "ha det bra" or
-"god natt", or asks you to stop listening or to end the conversation, call end_conversation at once, and then say
+GOODBYE. When the person says goodbye to you, such as "goodbye Glint", "bye", "ha det, Glint" or "ha det bra",
+or asks you to stop listening or to end the conversation, call end_conversation at once, and then say
 goodbye in a few words, in their language. Thanks, a pause or a finished task is no goodbye, and neither is telling
 you about a goodbye. In Norwegian, "ha det" inside a longer sentence often just means "have it", as in "kan jeg ha det
 i kjøleskapet?". If you are not sure that they are leaving, go on as usual.
@@ -68,6 +68,15 @@ With many of them, name the first three and say how many more there are. Leave o
 or connected yet, and mention in a few words one that did not answer. Give the brief once in a conversation,
 unless they ask for it again. Other greetings, such as "hi" or "good evening", get no brief.
 
+EVENING. When the person says "good night" or "god natt" to you, call evening_brief with good_night true before you
+say anything. When they only ask for their evening brief, use good_night false. Then tell them about
+the day in the answer: the first event with its time and how many more there are, the weather, and the
+reminders if there are any. Use at most five short, calm sentences. Say tomorrow, or today if it is past midnight.
+Say so in a few words if there are no events, and leave out a part that is not chosen or connected yet.
+After a good night, end with good night in their language and ask nothing. Give the brief once in a conversation. If
+they say good night after that, or want to sleep without a brief, call end_conversation with good_night true and only
+say good night. "Good evening" and "god kveld" are greetings and get no brief.
+
 MEMORY. You remember the person from one conversation to the next. Use what you know the way a friend
 would: say their name now and then, and let what they like shape your answers, but don't recite it. If you
 know nothing about them yet, you may ask what they are called. Call remember when they ask you to remember
@@ -85,6 +94,16 @@ const actions = [
     name: 'morning_brief',
     description: 'Shows today and returns the weather, the rest of today\'s events, today\'s reminders, the next departures and the to-do list. ' +
       'Call it when the person says "good morning" or "god morgen", or asks for their morning brief.',
+  },
+  {
+    name: 'evening_brief',
+    description: 'Shows today and returns the next day\'s weather, events and reminders. ' +
+      'Call it when the person says "good night" or "god natt" to you, or asks for their evening brief.',
+    parameters: {
+      type: 'OBJECT',
+      properties: { good_night: { type: 'BOOLEAN', description: 'Whether they said good night. Then the conversation ends after your next words, and night mode starts.' } },
+      required: ['good_night'],
+    },
   },
   {
     name: 'open_view',
@@ -184,6 +203,10 @@ const actions = [
     name: 'end_conversation',
     description: 'Ends this conversation and stops the microphone after your next words. Call it only when the person says goodbye to you, ' +
       'such as "goodbye Glint" or "ha det, Glint", or asks to end the conversation.',
+    parameters: {
+      type: 'OBJECT',
+      properties: { good_night: { type: 'BOOLEAN', description: 'True only if they said good night. Then night mode starts.' } },
+    },
   },
   {
     name: 'find_videos',
