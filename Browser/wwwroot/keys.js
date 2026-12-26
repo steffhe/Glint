@@ -84,7 +84,7 @@ export function kinds({ timer, focus, today, calendar, player, github, agents, o
     read: key => github.data ? look(key) : { icon, label, detail: github.linked ? 'asking GitHub' : 'connect GitHub', off: true },
     press: key => {
       if (!github.data && !github.linked && github.server) github.connect();
-      else if (!github.data || !press?.(key)) open('github', github.data ? page : 0);
+      else if (!github.data || !press?.(key)) open('github', github.data ? page() : 0);
     }
   });
   const go = url => {
@@ -174,7 +174,7 @@ export function kinds({ timer, focus, today, calendar, player, github, agents, o
     },
     build: {
       group: 'GitHub', name: 'Build',
-      ...code('cancelled', 'Build', 1, key => {
+      ...code('cancelled', 'Build', () => 1, key => {
         const build = find(key);
         if (!build) return { icon: 'cancelled', label: key.which?.startsWith('#') ? 'No build' : key.which, detail: 'no build lately', off: true };
         const { repo, title, state } = build;
@@ -183,21 +183,21 @@ export function kinds({ timer, focus, today, calendar, player, github, agents, o
     },
     review: {
       group: 'GitHub', name: 'Waiting for your review',
-      ...code('review', 'To review', 2, () => {
+      ...code('review', 'To review', () => github.below, () => {
         const { length } = reviews();
         return { value: String(length), label: 'To review', state: length ? 'review' : '' };
       }, () => only(reviews()))
     },
     pulls: {
       group: 'GitHub', name: 'Your pull requests',
-      ...code('pulls', 'Pull requests', 2, () => {
+      ...code('pulls', 'Pull requests', () => github.below, () => {
         const { length } = mine();
         return { value: String(length), label: 'Pull requests' };
       }, () => only(mine()))
     },
     contributions: {
       group: 'GitHub', name: 'Contributions today',
-      ...code('contributions', 'Contributions', 0, () => ({ value: String(github.facts.contributions_today), label: 'Contributions', detail: 'today' }))
+      ...code('contributions', 'Contributions', () => 0, () => ({ value: String(github.facts.contributions_today), label: 'Contributions', detail: 'today' }))
     },
     agent: {
       group: 'AI coding', name: 'AI session', needs: 'agents',

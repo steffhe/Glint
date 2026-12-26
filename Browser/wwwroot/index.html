@@ -175,12 +175,12 @@
         <button aria-label="Glint" disabled></button>
         <button aria-label="Clock" disabled></button>
         <button aria-label="Today" disabled></button>
+        <button aria-label="Reminders and notes" disabled></button>
         <button aria-label="Music" disabled></button>
         <button aria-label="YouTube" disabled></button>
         <button aria-label="Keys" disabled></button>
         <button aria-label="GitHub" disabled></button>
         <button aria-label="Memory" disabled></button>
-        <button aria-label="Reminders and notes" disabled></button>
         <button aria-label="Chess" disabled></button>
       </nav>
       <div id="menu" role="group" aria-label="Faces and motion" hidden>
@@ -191,6 +191,10 @@
           <button data-mood="Speaking"><svg viewBox="0 0 40 26"><ellipse cx="12" cy="9" rx="4" ry="6"/><ellipse cx="28" cy="9" rx="4" ry="6"/><ellipse cx="20" cy="21" rx="5" ry="3.5"/></svg>Speak</button>
           <button data-mood="Happy"><svg viewBox="0 0 40 26"><path d="M6 12q5-9 10 0m8 0q5-9 10 0M16 19q4 5 8 0"/></svg>Happy</button>
           <button data-mood="Sleeping"><svg viewBox="0 0 40 26"><path d="M6 12q5 6 10 0m8 0q5 6 10 0"/></svg>Sleep</button>
+          <button data-mood="Surprised" data-feeling><svg viewBox="0 0 40 26"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M12 2.5a5 7 0 1 0 0 14a5 7 0 1 0 0-14zM12 6a2.2 3.4 0 1 1 0 6.8a2.2 3.4 0 1 1 0-6.8zM28 2.5a5 7 0 1 0 0 14a5 7 0 1 0 0-14zM28 6a2.2 3.4 0 1 1 0 6.8a2.2 3.4 0 1 1 0-6.8z"/><ellipse cx="20" cy="21.5" rx="2" ry="2.8"/></svg>Surprised</button>
+          <button data-mood="Loving" data-feeling><svg viewBox="0 0 40 26"><path fill="currentColor" stroke="none" d="M12 16C2 9 6 2.5 12 6.5C18 2.5 22 9 12 16zM28 16C18 9 22 2.5 28 6.5C34 2.5 38 9 28 16z"/><path d="M17 20q3 3 6 0"/></svg>Loving</button>
+          <button data-mood="Sad" data-feeling><svg viewBox="0 0 40 26"><path fill="currentColor" stroke="none" d="M7.5 9.5L16 5q1.5 10-4 10.5q-4 0-4.5-6zM32.5 9.5L24 5q-1.5 10 4 10.5q4 0 4.5-6z"/><path d="M17 22q3-3 6 0"/></svg>Sad</button>
+          <button data-mood="Curious" data-feeling><svg viewBox="0 0 40 26"><ellipse cx="12" cy="12" rx="3.6" ry="4.6"/><ellipse cx="28" cy="10.5" rx="4.6" ry="7.5"/><path d="M17.5 21.5q2.5 1.5 5 0"/></svg>Curious</button>
         </div>
         <div class="tools">
           <button id="demo" disabled><svg><use href="#play"/></svg><span>Play demo</span></button>
@@ -304,6 +308,7 @@
   <dialog id="todo" aria-labelledby="todo-title">
     <form method="dialog">
       <h2 id="todo-title">Add to-do</h2>
+      <div class="todos"></div>
       <label>What do you need to do? <input maxlength="80" autocomplete="off"></label>
       <div class="actions">
         <button type="submit" value="add" class="primary">Add</button>

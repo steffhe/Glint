@@ -106,6 +106,7 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 .keys button{position:relative}
 .sources,.track{display:flex;align-items:center;justify-content:center;gap:8px}
 .sources button{padding:0 16px;border-radius:99px}
+:is(.sources,.agenda,.code)>button:not(.note){min-height:max(44px,calc(9*var(--u)));padding:0 max(16px,calc(4*var(--u)));font-size:max(14px,calc(3.2*var(--u)))}
 .track{max-width:calc(68*var(--u));gap:0}
 .track a{display:none;flex:none;place-items:center;width:44px;height:44px;color:#fff;border-radius:50%;touch-action:pan-y;-webkit-user-drag:none}
 .track a svg{width:26px;height:26px}
@@ -169,6 +170,11 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 .todos [aria-pressed=true] i{border-color:var(--gold);background:var(--gold)}
 .todos [aria-pressed=true]{color:#9caec3;text-decoration:line-through}
 .todos span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+/* All of them, in the dialog. */
+dialog .todos{grid-template-columns:minmax(0,1fr);gap:6px;max-height:min(300px,38dvh);margin-bottom:14px;overflow-y:auto;overscroll-behavior:contain}
+dialog .todos:empty{display:none}
+dialog .todos button{height:auto;min-height:44px;gap:10px;padding:6px 12px!important;border-radius:14px;font-size:15px}
+dialog .todos i{width:18px;height:18px;border:2px solid #9caec3}
 .board{gap:max(4px,calc(1.4*var(--u)))}
 .board .stop{min-height:0;height:max(28px,calc(7*var(--u)));max-width:calc(62*var(--u));background:none;border:0;color:var(--gold);font-size:max(16px,calc(4.8*var(--u)));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .grid{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,calc(3*var(--u)));grid-auto-columns:calc(3*var(--u));gap:calc(.7*var(--u))}
@@ -187,6 +193,7 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 .note.whole{height:auto;min-height:max(40px,calc(10.5*var(--u)));padding-block:calc(1.4*var(--u))}
 .note.whole span{-webkit-line-clamp:none}
 .note small{flex:none;font-size:.85em;font-weight:600;color:#9caec3}
+.note button svg{width:max(20px,calc(4*var(--u)));height:max(20px,calc(4*var(--u)))}
 .note button{flex:none;align-self:stretch;min-width:44px;min-height:0;padding:0 calc(2*var(--u));border:0;background:none;color:#9caec3;font-size:inherit}
 /* Reminders and notes. The tick is a to-do's, and a reminder that is due turns gold. */
 #notes .head{display:flex;align-items:center;justify-content:space-between;width:calc(74*var(--u))}
@@ -255,6 +262,7 @@ body:not(.still) .squares button:active{scale:none}
   .side{justify-self:center;flex-wrap:wrap;align-content:center;width:min(25cqw,320px);height:auto}
   .side>div{flex:0 0 100%}
   .side p{white-space:normal;font-size:clamp(25px,3cqw,42px)}.side small{-webkit-line-clamp:4;margin:4px 0;font-size:clamp(15px,1.4cqw,19px)}
+  .side button{font-size:clamp(14px,1.3cqw,17px)}
 }
 .crowns{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .crowns button{width:68px;height:68px;padding:8px}
@@ -322,7 +330,7 @@ body.seeing #screen{width:38%;height:calc(100% - var(--strip));margin:0}
 #look[aria-pressed=true]{color:var(--sky);background:#20374a}
 /* What Glint tells you by itself. */
 #notice{position:absolute;z-index:1;inset:8px 12px auto;display:flex;justify-content:center;pointer-events:none}
-#notice button{min-width:0;max-width:min(520px,100%);height:44px;gap:9px;padding:0 18px 0 11px;transform-origin:22px 50%;border-radius:99px;font-size:16px;color:#f0f6ff;pointer-events:auto;--dot:var(--gold)}
+#notice button{touch-action:none;min-width:0;max-width:min(520px,100%);height:44px;gap:9px;padding:0 18px 0 11px;transform-origin:22px 50%;border-radius:99px;font-size:16px;color:#f0f6ff;pointer-events:auto;--dot:var(--gold)}
 #notice i{flex:none;width:20px;height:20px}
 #notice b{flex:none;color:var(--dot)}
 #notice span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -445,7 +453,7 @@ body:not(.still) #pages button::before{transition:width .35s cubic-bezier(.3,1.7
 body.choosing:not(.writing,.seeing) #visor{transform:translateY(calc(var(--menu)/-2)) scale(var(--fit))}
 #status{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 footer{position:relative;max-width:742px;width:100%;margin:auto;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;text-align:center}
-.choices{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+.choices{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:8px}
 .choices button{padding:10px 2px;gap:4px;flex-direction:column;font-size:13px}
 .choices button[aria-pressed=true]{color:var(--sky);background:#20374a;border-color:#89d5ff9c}
 .choices svg{height:25px;width:38px;stroke-width:3.3}
@@ -497,12 +505,12 @@ body.night,body.night main{background:#040508}
   #sight,.bare #sight{inset:30% 16px calc(var(--strip,0px) + 8px)}
 }
 @media(max-width:590px){
-  .choices{grid-template-columns:repeat(3,1fr)}
+  .choices{grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
   header{gap:6px}button{font-size:13px;padding:0 10px}header :is(#window,#full){width:44px;padding:0}header :is(#window,#full) span{display:none}
   .tools button{flex-direction:column;gap:3px;height:58px}
   footer .actions button{max-width:none}
   .actions button{padding:0 4px;gap:7px}
-  .choices button{padding:8px 2px}
+  .choices button{padding:8px 0;font-size:12px}
 }
 /* While you talk there are four buttons, and a phone has room for two names. */
 @media(max-width:590px),(max-height:520px) and (orientation:landscape){
@@ -519,6 +527,8 @@ body.night,body.night main{background:#040508}
   .hint{display:none}.hint:is(.problem,.caption){display:block;grid-column:1/-1}
   #pages button{width:36px}
   .actions button{height:42px;min-height:0;max-width:none}
-  .choices button{padding:5px 2px;gap:1px;font-size:12px}
+  .choices button{padding:5px 0;gap:1px;font-size:12px}
+  /* Beside the name at the top, where an alert covers nothing. */
+  body:not(.bare) #notice{position:fixed;inset:max(4px,env(safe-area-inset-top)) 400px auto calc(max(16px,env(safe-area-inset-left)) + 70px)}
   .tools button{height:42px;min-height:0}
 }

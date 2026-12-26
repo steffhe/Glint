@@ -90,6 +90,12 @@ internal static class Checks
         c.Feel(Feeling.Sad, now);
         Talk(.4, voice, -1, Mood.Listening, "A feeling stopped Glint listening.");
         if (c.Feeling != Feeling.None) throw new InvalidOperationException("An old feeling met a new sentence.");
+        c.Show(Feeling.Curious, now);
+        if (!c.Showing) throw new InvalidOperationException("A chosen face did not show.");
+        c.Update(now += 60);
+        if (!c.Showing || c.MoodNow != Mood.Classic) throw new InvalidOperationException("A chosen face faded.");
+        c.Select(Mood.Happy, now);
+        if (c.Showing) throw new InvalidOperationException("A chosen face never left.");
         c.Deafen(now);
         if (c.MoodNow != Mood.Classic || c.Conversing || c.Speech != null || c.Voice != null)
             throw new InvalidOperationException("The conversation did not end.");

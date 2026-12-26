@@ -286,7 +286,7 @@ internal sealed class Expression
             case Feeling.Loving or Feeling.Amused: (dx, dy) = (.4 * dx, .4 * dy); break;
         }
 
-        if (mood == Mood.Classic && now >= playAt)
+        if (mood == Mood.Classic && feeling == Feeling.None && now >= playAt)
         {
             double t = now - playAt;
             if (following || t >= 3) Schedule(now);
