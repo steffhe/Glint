@@ -10,6 +10,7 @@
 Glint is inspired by the drones in [Capshots](https://github.com/steffhe/Capshots). It can:
 
 - **Talk with you** in English and Norwegian, with a [real voice](#real-conversation) and a [memory](#memory)
+- **[Look at what you show it](#show-glint-something)** through your phone's camera, and answer questions about it
 - **Keep an eye on your day:** [calendars](#your-calendars), weather, trains, [reminders and notes](#widgets), and a [morning brief](#morning-brief)
 - **Help you code:** your [builds and pull requests](#your-github), and your [Claude, Codex and Copilot sessions](#ai-coding-sessions)
 - **[Speak up](#glint-speaks-up)** when a meeting starts soon, it is time to leave, a build fails or a coding session needs you
@@ -242,13 +243,21 @@ To set it up once:
 
 Google's [terms](https://ai.google.dev/gemini-api/terms) require the paid tier for apps offered to other people in the EEA, Switzerland or the UK, so keep the passcode to yourself on the free tier.
 
+### Show Glint something
+
+Press **Camera** (or L), point at something and ask about it out loud: "What plant is this?", "What does this letter want from me?" or "Hva kan jeg lage av dette?". This starts **Talk** if it isn't on already. During a conversation you can also say "take a look at this" or "close the camera". The round arrows switch to the other camera.
+
+Glint moves aside and the picture takes the rest of the screen. What you see there is exactly what Gemini gets. The page sends single pictures and no video: one when you begin to speak, one a second later, and then one every four seconds for as long as you speak. When Glint opens the camera because you asked, it also sends one right away. The picture gives a small nudge each time. Nothing is sent while you are quiet, and the camera closes with the conversation.
+
+The pictures go straight to Google and are stored neither by the page nor by your Worker, but what you say about them can end up in Glint's [memory](#memory). On the free tier, Google's [terms](https://ai.google.dev/gemini-api/terms) ask you not to send sensitive or personal information, so think twice before you show it private letters.
+
 ### Morning brief
 
 Say or write "good morning" or "god morgen", and Glint opens **Today** and tells you about the weather, the rest of today's events, your reminders for today, the next train and your to-dos. Without a train station, it uses the departures from your stop. It leaves out what you haven't set up, and it doesn't wait more than five seconds for a service that is slow. You get the brief once in a conversation, unless you ask for it again. All of this is sent to Gemini when you say good morning.
 
 ### The free limit
 
-Google [limits](https://aistudio.google.com/docs/rate-limits) `gemini-4-live` to 65,000 tokens a minute on the free tier and sets no limit per day. Every answer counts the whole conversation again, so long talks use the most. Glint drops the oldest part of a conversation as it grows. If the limit is reached anyway, Glint takes a break of 20 to 65 seconds, goes on where you were, and keeps conversations shorter for the next ten minutes. The [memory](#memory) notes use another model with limits of its own, and a second one when those run out. Limits can change. [AI Studio](https://aistudio.google.com/rate-limit) shows yours.
+Google [limits](https://aistudio.google.com/docs/rate-limits) `gemini-4-live` to 65,000 tokens a minute on the free tier and sets no limit per day. Every answer counts the whole conversation again, so long talks use the most. A picture from the [camera](#show-glint-something) counts about as much as twenty seconds of speech. Glint drops the oldest part of a conversation as it grows. If the limit is reached anyway, Glint takes a break of 20 to 65 seconds, goes on where you were, and keeps conversations shorter for the next ten minutes. The [memory](#memory) notes use another model with limits of its own, and a second one when those run out. Limits can change. [AI Studio](https://aistudio.google.com/rate-limit) shows yours.
 
 ### Memory
 

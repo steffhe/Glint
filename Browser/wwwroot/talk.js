@@ -108,6 +108,9 @@ export class Talk {
     else this.#waiting.push(text);
   }
 
+  // A picture from the camera, as base64. Gemini looks at it together with what is said around it.
+  see(data) { this.#send({ realtimeInput: { video: { mimeType: 'image/jpeg', data } } }); }
+
   // Call directly from a tap: Safari only starts audio created inside one.
   async start() {
     if (!this.voice) {

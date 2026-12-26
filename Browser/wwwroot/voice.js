@@ -47,7 +47,7 @@ async function soon(answer) {
 }
 
 // The place in each list is the page inside the view, counted from the top.
-export function voice({ go, timer, calendar, today, youtube, github, memory, notes, game }) {
+export function voice({ go, timer, calendar, today, youtube, github, memory, notes, game, camera }) {
   const leaving = async (what, place, most) => {
     if (!today[place]) return { problem: missing[place] };
     const calls = await soon(today.latest(what));
@@ -205,6 +205,13 @@ export function voice({ go, timer, calendar, today, youtube, github, memory, not
       if (!found) return { problem: missing.one, notes: notes.notes.map(({ text }) => text) };
       notes.erase(found);
       return { deleted: found.text };
+    },
+    use_camera: async ({ action }) => {
+      if (action !== 'open' && action !== 'close') return { problem: 'There is no such action.' };
+      const problem = await soon(camera(action === 'open'));
+      if (problem == null) return { problem: 'The browser is probably asking the person to allow the camera. They can ask again afterwards.' };
+      if (problem) return { problem };
+      return action === 'close' ? { closed: true } : { opened: true, note: 'You just got a picture. The person may still be aiming.' };
     },
     find_videos: async ({ search }) => {
       go('youtube');
