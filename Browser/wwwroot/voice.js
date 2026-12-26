@@ -47,7 +47,7 @@ async function soon(answer) {
 }
 
 // The place in each list is the page inside the view, counted from the top.
-export function voice({ go, timer, calendar, today, youtube, github, memory, notes, game, camera }) {
+export function voice({ go, timer, calendar, today, youtube, github, memory, notes, game, camera, leave }) {
   const leaving = async (what, place, most) => {
     if (!today[place]) return { problem: missing[place] };
     const calls = await soon(today.latest(what));
@@ -213,6 +213,8 @@ export function voice({ go, timer, calendar, today, youtube, github, memory, not
       if (problem) return { problem };
       return action === 'close' ? { closed: true } : { opened: true, note: 'You just got a picture. The person may still be aiming.' };
     },
+    end_conversation: () => leave() ? { ending: true, note: 'It ends once you have spoken. Say goodbye in a few words, unless you just did, and ask nothing.' }
+      : { problem: 'They are writing to you, which they end by closing the conversation. Just say goodbye.' },
     find_videos: async ({ search }) => {
       go('youtube');
       const text = String(search ?? '').trim().slice(0, 100);

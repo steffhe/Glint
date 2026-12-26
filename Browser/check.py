@@ -1503,6 +1503,58 @@ def by_voice(page, name, press, gemini):
     assert len(gemini.conversations) == talks + 1, gemini.conversations
     assert gemini.conversations[-1]["conversation"][0] == dict(who="you", text="Jeg har en katt."), gemini.conversations[-1]
     press("#tv button")
+    # After a goodbye, Glint has the last word and hangs up.
+    press("#talk")
+    expect(page.locator("#talk")).to_have_text("End talk")
+    assert call("end_conversation")["ending"]
+    expect(page.locator("#talk")).to_have_text("End talk")
+    second = dict(inlineData=dict(mimeType="audio/pcm;rate=24000", data=base64.b64encode(bytes(48000)).decode()))
+    gemini.send(serverContent=dict(modelTurn=dict(parts=[second])))
+    gemini.send(serverContent=dict(turnComplete=True))
+    page.wait_for_timeout(500)
+    assert page.locator("#talk").inner_text() == "End talk", "The goodbye was cut off"
+    expect(page.locator("#talk")).to_have_text("Talk", timeout=2000)
+    assert "problem" not in page.locator("#hint").get_attribute("class")
+
+
+def by_name(page, name, press, gemini):
+    """The real speech model hears "Hey Glint", and nothing leaves the page before that."""
+    # Both are computer voices, made with Piper (LibriTTS-R and VCTK, CC BY 4.0, and the Norwegian Talesyntese).
+    sounds = [base64.b64encode((Path(__file__).parent / "sounds" / f"{each}.wav").read_bytes()).decode() for each in ("other-talk", "hey-glint")]
+    page.evaluate("""() => { const context = new AudioContext(), media = navigator.mediaDevices, ask = media.getUserMedia.bind(media);
+        window.ask = ask; window.live = [];
+        media.getUserMedia = async () => { const to = context.createMediaStreamDestination(); live.push(to); return to.stream; };
+        window.speak = async text => { const bytes = Uint8Array.from(atob(text), c => c.charCodeAt(0)), from = context.createBufferSource();
+            from.buffer = await context.decodeAudioData(bytes.buffer); live.forEach(to => from.connect(to)); from.start();
+            await new Promise(done => from.onended = done); }; }""")
+    talk, hint = page.locator("#talk"), page.locator("#hint")
+    gemini.mute, heard, asked = True, gemini.heard, len(gemini.asked)
+    press("#pages [aria-current=true]")
+    page.wait_for_timeout(700)
+    page.screenshot(path=f"screens/{name}-hey.png")
+    press("#hey")
+    expect(page.locator("#hey")).to_have_attribute("aria-pressed", "true")
+    expect(hint).to_contain_text("Say “Hey Glint”", timeout=30000)
+    page.keyboard.press("Escape")
+    page.evaluate("text => speak(text)", sounds[0])
+    page.wait_for_timeout(1500)
+    assert talk.inner_text() == "Talk" and gemini.heard == heard and len(gemini.asked) == asked, "Something else started it"
+    # What follows the name comes along, although the connection isn't there yet.
+    gemini.loud = 0
+    page.evaluate("text => { speak(text); }", sounds[1])
+    expect(talk).to_have_text("End talk", timeout=8000)
+    page.wait_for_timeout(500)
+    assert len(gemini.asked) == asked + 1 and gemini.loud > 4, (len(gemini.asked) - asked, gemini.loud)
+    press("#talk")
+    expect(talk).to_have_text("Talk")
+    # It listens again afterwards, until it is switched off.
+    page.wait_for_function("live.at(-1).stream.getTracks()[0].readyState === 'live'")
+    press("#pages [aria-current=true]")
+    press("#hey")
+    expect(page.locator("#hey")).to_have_attribute("aria-pressed", "false")
+    assert page.evaluate("live.every(to => to.stream.getTracks().every(track => track.readyState === 'ended'))")
+    page.keyboard.press("Escape")
+    page.evaluate("() => { navigator.mediaDevices.getUserMedia = ask; }")
 
 
 def by_camera(page, name, press, gemini):
@@ -2178,6 +2230,7 @@ with sync_playwright() as pw:
             expect(page.locator("#status")).to_be_visible()
             spotify(page, name, press, gemini)
             by_voice(page, name, press, gemini)
+            by_name(page, name, press, gemini)
             by_camera(page, name, press, gemini)
             in_writing(page, name, press, gemini)
             coding(page, name, press, gemini)

@@ -200,6 +200,7 @@ The browser project shares the desktop renderer, expressions and behavior. GitHu
 To test the WebAssembly build locally with the .NET 10 SDK and Python 3, run
 
 ```sh
+Browser/get-ear.sh
 dotnet workload install wasm-tools
 dotnet publish Browser/Glint.Browser.csproj -c Release
 python3 -m http.server 8028 --bind 127.0.0.1 --directory Browser/bin/Release/net10.0-browser/publish/wwwroot
@@ -209,7 +210,9 @@ Open http://127.0.0.1:8028/ in a browser. Anything shipped to the browser is pub
 
 ## Real conversation
 
-**Talk** connects the browser to [Gemini Live](https://aistudio.google.com/docs/models/gemini-4-live). Glint listens, thinks and answers out loud, and its mouth follows the real voice. You can interrupt it. Gemini also picks a feeling when a reply has one, so Glint looks happy, amused, surprised, loving, sad or curious as it talks. Your voice is sent to Google while you talk. The conversation ends when you press **End talk**, hide the tab, start music or a video, or stay quiet for three minutes.
+**Talk** connects the browser to [Gemini Live](https://aistudio.google.com/docs/models/gemini-4-live). Glint listens, thinks and answers out loud, and its mouth follows the real voice. You can interrupt it. Gemini also picks a feeling when a reply has one, so Glint looks happy, amused, surprised, loving, sad or curious as it talks. Your voice is sent to Google while you talk. The conversation ends when you say goodbye, such as "goodbye Glint" or "ha det, Glint", press **End talk**, hide the tab, start music or a video, or stay quiet for three minutes.
+
+To start without a tap, turn on **Hey Glint** behind the star, or press H, and say "Hey Glint" or "Hei Glint". You can go on in the same breath, such as "Hey Glint, when is my next train?". It starts turned off, and your browser remembers the choice. The microphone stays on while Glint is on the screen, but a small speech model inside the page does the listening, so no sound leaves your device until you say the words. From then on it is a normal conversation. The screen stays on too, because a phone stops the page when it sleeps, so keep it charging. Glint doesn't listen while the tab is hidden or a video plays, and after a reload the browser may want one tap first. A similar name, such as "Hey Glenn", can start it too. The first time, it fetches about 10 to 20 MB. `Browser/get-ear.sh` puts [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), as built for browsers by [sherpaw](https://github.com/sumimakito/sherpaw), and its English keyword model into the site (both Apache 2.0). Without them, only this switch stops working.
 
 **Subtitles** show what Glint says in step with its voice, under the face or the view, also with **Face only**. Switch them off with the button beside **End talk**, or with the S key. Your browser remembers the choice.
 

@@ -23,3 +23,5 @@ recordings/
 .dev.vars
 .wrangler/
 node_modules/
+# Fetched by Browser/get-ear.sh
+/Browser/wwwroot/ear/
